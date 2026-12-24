@@ -9,6 +9,7 @@ import * as NodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { APP_ID } from "@t3tools/shared/appIdentity";
 import { DATABASE_MIGRATION_PROGRESS_MESSAGE } from "@t3tools/shared/databaseMigrationLog";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
@@ -113,6 +114,13 @@ const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
 const launchStateKey = (command: ChildProcess.Command) =>
   /exec sh -s -- ([^"]+)"/u.exec(commandArgs(command).join(" "))?.[1];
 
+// T3 Code's executable at the same version: the same --version text, and no identity.
+const UPSTREAM_T3 = `case "$1" in
+  --version) echo "t3 v${ARCHIVE.archiveVersion}" ;;
+  __ssh-helper) exit 1 ;;
+  *) echo "upstream ran $*" ;;
+esac`;
+
 describe("ssh tunnel scripts", () => {
   it("rejects archive versions that are not a single exact version segment", () => {
     for (const archiveVersion of [
@@ -169,39 +177,79 @@ describe("ssh tunnel scripts", () => {
   });
 
   it.each([
-    { installed: ARCHIVE.archiveVersion, status: 0, reuses: true },
-    { installed: "9.9.9", status: 0, reuses: false },
+    { host: "T3 Code's t3 at the same version", command: "t3", identity: null },
+    { host: "a chapter command that runs T3 Code", command: "chapter", identity: null },
+    { host: "another Chapter version", command: "chapter", identity: `${APP_ID} 9.9.9` },
+    {
+      host: "Chapter at the same version",
+      command: "chapter",
+      identity: `${APP_ID} ${ARCHIVE.archiveVersion}`,
+      reused: true,
+    },
   ])(
-    "reuses a host t3 only at exactly the requested version: installed $installed, status $status",
-    ({ installed, status, reuses }) => {
+    "runs only this Chapter version, never T3 Code from the host or a download: $host",
+    ({ command, identity, reused = false }) => {
       const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
       try {
         const bin = NodePath.join(root, "bin");
+        const home = NodePath.join(root, "home");
+        const upstreamRuntime = NodePath.join(home, ".t3/runtime/versions", ARCHIVE.archiveVersion);
+        const executable = (path: string, body: string) =>
+          NodeFS.writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
         NodeFS.mkdirSync(bin);
-        NodeFS.mkdirSync(NodePath.join(root, "home"));
-        // A host the release archive cannot run on, so only reuse can succeed.
+        NodeFS.mkdirSync(upstreamRuntime, { recursive: true });
+        executable(NodePath.join(upstreamRuntime, "t3"), "echo upstream runtime");
         NodeFS.writeFileSync(
-          NodePath.join(bin, "uname"),
-          `#!/bin/sh\ncase "$1" in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n`,
-          { mode: 0o755 },
+          NodePath.join(upstreamRuntime, ".install-complete"),
+          ARCHIVE.archiveVersion,
         );
-        NodeFS.writeFileSync(
-          NodePath.join(bin, "t3"),
-          `#!/bin/sh\ncase "$1" in --version) echo "t3 v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
-          { mode: 0o755 },
+        // T3 Code's archive at this version, as a mirror could serve it, checksum included.
+        const archive = `t3-${ARCHIVE.archiveVersion}-linux-x64.tar.gz`;
+        NodeFS.mkdirSync(NodePath.join(root, "release/t3-cli"), { recursive: true });
+        executable(NodePath.join(root, "release/t3-cli/t3"), UPSTREAM_T3);
+        NodeChildProcess.execFileSync("tar", ["-czf", archive, "t3-cli"], {
+          cwd: NodePath.join(root, "release"),
+        });
+        const checksums = NodeChildProcess.execFileSync(
+          "sh",
+          ["-c", 'sha256sum "$0" 2>/dev/null || shasum -a 256 "$0"', archive],
+          { cwd: NodePath.join(root, "release") },
+        );
+        NodeFS.writeFileSync(NodePath.join(root, "release/SHA256SUMS"), checksums);
+        executable(
+          NodePath.join(bin, "uname"),
+          `case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac`,
+        );
+        executable(
+          NodePath.join(bin, "curl"),
+          `for ARG; do case "$ARG" in https://*) URL="$ARG" ;; esac; OUT="$ARG"; done
+cp '${root}/release/'"\${URL##*/}" "$OUT"`,
+        );
+        executable(
+          NodePath.join(bin, command),
+          identity === null
+            ? UPSTREAM_T3
+            : `if [ "$1" = __ssh-helper ]; then echo "${identity}"; else echo "ran $*"; fi`,
         );
         const runner = NodePath.join(root, "run-t3.sh");
         NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
         const result = NodeChildProcess.spawnSync("sh", [runner, "serve"], {
           encoding: "utf8",
-          env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
+          env: {
+            HOME: home,
+            T3CODE_HOME: NodePath.join(home, ".t3"),
+            PATH: `${bin}:/usr/bin:/bin`,
+          },
         });
-        if (reuses) {
-          assert.equal(result.status, 0);
-          assert.equal(result.stdout, "host t3 serve\n");
-        } else {
-          assert.notEqual(result.status, 0);
-          assert.include(result.stderr, "has no t3 release archive.");
+        assert.equal(result.stdout, reused ? "ran serve\n" : "");
+        assert.equal(result.status, reused ? 0 : 1);
+        if (!reused) {
+          assert.include(result.stderr, `is not Chapter ${ARCHIVE.archiveVersion}`);
+          assert.isFalse(
+            NodeFS.existsSync(
+              NodePath.join(home, ".chapter/runtime/versions", ARCHIVE.archiveVersion),
+            ),
+          );
         }
       } finally {
         NodeFS.rmSync(root, { recursive: true, force: true });
@@ -1139,7 +1187,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
         holderPort,
         sshAsLocalShell,
         staleId: staleId === "an unrelated process" ? holder.pid : tid,
-        stateDir: `${home}/.t3/ssh-launch/${yield* remoteStateKey(target)}`,
+        stateDir: `${home}/.chapter/ssh-launch/${yield* remoteStateKey(target)}`,
       };
     });
 
@@ -1191,7 +1239,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
           "--port",
           "0",
           "--base-dir",
-          `${home}/.t3`,
+          `${home}/.chapter`,
         ]),
       );
       const externalPort = Number(
@@ -1210,7 +1258,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
               process.kill(
                 Number(
                   JSON.parse(
-                    NodeFS.readFileSync(`${home}/.t3/userdata/server-runtime.json`, "utf8"),
+                    NodeFS.readFileSync(`${home}/.chapter/userdata/server-runtime.json`, "utf8"),
                   ).pid,
                 ),
                 "SIGKILL",
@@ -1240,7 +1288,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
             launcherId,
           ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
         const runtimePid = fs
-          .readFileString(`${home}/.t3/userdata/server-runtime.json`)
+          .readFileString(`${home}/.chapter/userdata/server-runtime.json`)
           .pipe(Effect.map((runtime) => Number(JSON.parse(runtime).pid)));
 
         assert.equal((yield* launch("a".repeat(32))).remoteServerKind, "managed");
@@ -1338,6 +1386,7 @@ const canBind = (port) =>
   });
 (async () => {
   if (args[0] === "--version") return console.log(version);
+  if (args[1] === "identity") return console.log("com.suyogsavalkar.chapter " + version);
   if (args[0] === "serve") {
     const server = http.createServer((_request, response) => response.end("ok"));
     server.listen(Number(flag("--port")), "127.0.0.1", () => {
@@ -1367,7 +1416,7 @@ const canBind = (port) =>
   } else if (helper === "wait-ready") {
     const timeout = path.join(process.env.HOME, "migration-timeouts");
     if (fs.existsSync(timeout)) {
-      const log = path.join(process.env.HOME, ".t3/ssh-launch/test-state/server.log");
+      const log = path.join(process.env.HOME, ".chapter/ssh-launch/test-state/server.log");
       fs.appendFileSync(log, "${DATABASE_MIGRATION_PROGRESS_MESSAGE} (4 of 14, long step)\\n");
       const remaining = Number(fs.readFileSync(timeout, "utf8")) - 1;
       if (remaining > 0) fs.writeFileSync(timeout, String(remaining));
@@ -1441,13 +1490,13 @@ const canBind = (port) =>
       const fs = yield* FileSystem.FileSystem;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-archive-launch-" });
       const home = `${root}/home`;
-      const stateDir = `${home}/.t3/ssh-launch/test-state`;
+      const stateDir = `${home}/.chapter/ssh-launch/test-state`;
       const fakeT3 = `${root}/fake-t3.cjs`;
       yield* fs.makeDirectory(stateDir, { recursive: true });
       yield* fs.writeFileString(`${stateDir}/port`, `${yield* freeLoopbackPort}\n`);
       yield* fs.writeFileString(fakeT3, FAKE_T3);
       for (const version of versions) {
-        const runtimeDir = `${home}/.t3/runtime/versions/${version}`;
+        const runtimeDir = `${home}/.chapter/runtime/versions/${version}`;
         yield* fs.makeDirectory(runtimeDir, { recursive: true });
         // The runner gets only HOME, so `node` would resolve on sh's default PATH, which may not have it.
         yield* fs.writeFileString(
@@ -1461,7 +1510,7 @@ const canBind = (port) =>
         .readFileString(`${stateDir}/pid`)
         .pipe(Effect.map((pid) => Number(pid.trim())));
       const readServerVersion = fs
-        .readFileString(`${home}/.t3/userdata/server-runtime.json`)
+        .readFileString(`${home}/.chapter/userdata/server-runtime.json`)
         .pipe(Effect.map((raw) => (JSON.parse(raw) as { serverVersion: string }).serverVersion));
       // Launched servers outlive the script, so stop each PID it recorded.
       const launchedPids = new Set<number>();
@@ -1807,14 +1856,15 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("remote stop sc
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-stop-zombie-" });
       const home = `${root}/home`;
       const target = { alias: "devbox", hostname: "devbox", username: null, port: null } as const;
-      const stateDir = `${home}/.t3/ssh-launch/${yield* remoteStateKey(target)}`;
+      const stateDir = `${home}/.chapter/ssh-launch/${yield* remoteStateKey(target)}`;
       yield* fs.makeDirectory(stateDir, { recursive: true });
       // The shell starts the server, then becomes a sleep that never waits for it.
       const parent = yield* realSpawner.spawn(
         ChildProcess.make("/bin/sh", [
           "-c",
-          `"$0" -e 'setInterval(() => {}, 1000)' serve --host 127.0.0.1 --port 5999 & echo $!; exec sleep 30`,
+          `"$0" -e 'setInterval(() => {}, 1000)' serve --host 127.0.0.1 --port 5999 --base-dir "$1" & echo $!; exec sleep 30`,
           process.execPath,
+          `${home}/.chapter`,
         ]),
       );
       const serverPid = Number(

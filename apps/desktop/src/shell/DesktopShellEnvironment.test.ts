@@ -187,10 +187,10 @@ describe("DesktopShellEnvironment", () => {
       const fs = yield* FileSystem.FileSystem;
       const stateDir = yield* fs.makeTempDirectoryScoped();
       const cachePath = `${stateDir}/shell-environment-cache.json`;
-      const inheritedPath = "/tmp/.mount_T3-Codold123/usr/bin:/launcher/bin:/opt/t3.AppDir/usr/bin";
-      const cachedPath = "/cached/bin:/tmp/.mount_T3-Codcache1/usr/bin";
-      const discoveredPath = "/fresh/bin:/tmp/.mount_T3-Codprobe1/usr/bin";
-      const retainedPath = "/tmp/tools:/tmp/.mount_Other123/usr/bin:/opt/t3.AppDir-backup/bin";
+      const inheritedPath = "/tmp/.mount_Chapteold123/usr/bin:/launcher/bin:/opt/t3.AppDir/usr/bin";
+      const cachedPath = "/cached/bin:/tmp/.mount_Chaptecache1/usr/bin";
+      const discoveredPath = "/fresh/bin:/tmp/.mount_Chapteprobe1/usr/bin";
+      const retainedPath = "/tmp/tools:/tmp/.mount_T3-Codother/usr/bin:/opt/t3.AppDir-backup/bin";
       const env: NodeJS.ProcessEnv = {
         APPDIR: "/opt/t3.AppDir/",
         SHELL: "/bin/bash",

@@ -14,8 +14,7 @@ import {
 import { removeInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { createMemoryStorage, type StateStorage } from "./lib/storage";
 
-export const PROMPT_STASH_STORAGE_KEY = "t3code:prompt-stash:v2";
-const LEGACY_PROMPT_STASH_STORAGE_KEY = "t3code:prompt-stash:v1";
+export const PROMPT_STASH_STORAGE_KEY = "chapter:prompt-stash:v2";
 const PROMPT_STASH_STORAGE_VERSION = 2;
 
 // A sanity bound; storage quota is the real limit and reports its own failure.
@@ -328,9 +327,6 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
 }));
 
 {
-  try {
-    baseStashStorage.removeItem(LEGACY_PROMPT_STASH_STORAGE_KEY);
-  } catch {}
   usePromptStashStore.subscribe(({ entries }) => {
     for (const entry of entries) {
       if (entry.pendingImageCount && !releaseOwnEncoding.has(entry.id)) {

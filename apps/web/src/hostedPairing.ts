@@ -14,6 +14,14 @@ export function configuredHostedAppUrl(): string {
   return import.meta.env.VITE_HOSTED_APP_URL?.trim() || DEFAULT_HOSTED_APP_URL;
 }
 
+/**
+ * The hosted app this build may hand pairing credentials to. Unlike `configuredHostedAppUrl`, it
+ * has no default: that is T3 Code's site, which would store a Chapter session.
+ */
+export function pairingHostedAppUrl(): string | null {
+  return import.meta.env.VITE_HOSTED_APP_URL?.trim() || null;
+}
+
 function configuredBackendUrl(): string {
   return import.meta.env.VITE_HTTP_URL?.trim() || import.meta.env.VITE_WS_URL?.trim() || "";
 }

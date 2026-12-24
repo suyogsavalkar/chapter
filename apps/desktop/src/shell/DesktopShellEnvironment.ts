@@ -775,10 +775,11 @@ export const make = Effect.gen(function* () {
   const stripAppImagePaths = (target: NodeJS.ProcessEnv) => {
     if (!isLinuxAppImage || target.PATH === undefined) return;
     // Cached PATHs can outlive the AppImage mount that originally contributed them.
+    // The runtime names a mount after the first six letters of the AppImage's file name.
     const kept = target.PATH.split(":").filter(
       (entry) =>
         !(appDir && (entry === appDir || entry.startsWith(`${appDir}/`))) &&
-        !/^\/tmp\/\.mount_T3-[^/]+(?:\/|$)/u.test(entry),
+        !/^\/tmp\/\.mount_Chapte[^/]+(?:\/|$)/u.test(entry),
     );
     if (kept.length > 0) target.PATH = kept.join(":");
     else delete target.PATH;

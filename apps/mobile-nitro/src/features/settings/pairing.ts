@@ -6,7 +6,14 @@ import { m } from "../../i18n/messages.ts";
 // apps/mobile's features/connection/pairing.ts.
 
 const MOBILE_PAIRING_URL_PARAM = "pairingUrl";
+// T3 Code's schemes stay readable so a QR code from a T3 Code server still pairs. This app never
+// registers them, so the system never sends it their links.
 const MOBILE_PAIRING_DEEP_LINK_PROTOCOLS = new Set([
+  "chapter:",
+  "chapter-dev:",
+  "chapter-preview:",
+  "chapter-nitro:",
+  "chapter-nitro-dev:",
   "t3code:",
   "t3code-dev:",
   "t3code-preview:",

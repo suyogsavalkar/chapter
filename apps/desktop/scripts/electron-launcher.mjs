@@ -4,6 +4,14 @@ import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import { APP_HOME_ENV } from "@t3tools/shared/appIdentity";
+import {
+  DESKTOP_APP_ID,
+  DESKTOP_APP_NAME,
+  DESKTOP_DEV_APP_ID,
+  DESKTOP_DEV_SCHEME,
+  DESKTOP_SCHEME,
+} from "../src/app/desktopIdentity.ts";
 import { ensureElectronRuntime } from "./ensure-electron-runtime.mjs";
 
 const isDevelopment = Boolean(process.env.VITE_DEV_SERVER_URL);
@@ -13,12 +21,12 @@ const repoRoot = NodePath.resolve(desktopDir, "..", "..");
 const devBundleIdSuffix = NodePath.basename(repoRoot)
   .toLowerCase()
   .replaceAll(/[^a-z0-9]+/g, "");
-const APP_DISPLAY_NAME = isDevelopment ? "T3 Code (Dev)" : "T3 Code (Beta)";
+const APP_DISPLAY_NAME = `${DESKTOP_APP_NAME} (${isDevelopment ? "Dev" : "Beta"})`;
 const APP_BUNDLE_ID = isDevelopment
-  ? `com.t3tools.t3code.dev.${devBundleIdSuffix || "local"}`
-  : "com.t3tools.t3code";
-const APP_PROTOCOL_SCHEMES = isDevelopment ? ["t3code-dev"] : ["t3code"];
-const LAUNCHER_VERSION = 22;
+  ? `${DESKTOP_DEV_APP_ID}.${devBundleIdSuffix || "local"}`
+  : DESKTOP_APP_ID;
+const APP_PROTOCOL_SCHEMES = [isDevelopment ? DESKTOP_DEV_SCHEME : DESKTOP_SCHEME];
+const LAUNCHER_VERSION = 23;
 const developmentMacIconPngPath = NodePath.join(
   repoRoot,
   "assets",
@@ -110,7 +118,7 @@ export function makeDevelopmentEnvironmentScript(environment) {
   const envEntries = [
     ["VITE_DEV_SERVER_URL", environment.VITE_DEV_SERVER_URL],
     ["T3CODE_PORT", environment.T3CODE_PORT],
-    ["T3CODE_HOME", environment.T3CODE_HOME],
+    [APP_HOME_ENV, environment[APP_HOME_ENV]],
     ["T3CODE_DESKTOP_USER_DATA_DIR", environment.T3CODE_DESKTOP_USER_DATA_DIR],
     ["T3CODE_COMMIT_HASH", environment.T3CODE_COMMIT_HASH],
     ["T3CODE_OTLP_TRACES_URL", environment.T3CODE_OTLP_TRACES_URL],
@@ -267,9 +275,8 @@ function resolveMacBundleInfoPlistStrings(executableName) {
     CFBundleIdentifier: APP_BUNDLE_ID,
     CFBundleExecutable: executableName,
     CFBundleIconFile: "icon.icns",
-    NSScreenCaptureUsageDescription:
-      "T3 Code captures the active window when you use the snapshot shortcut.",
-    NSDocumentsFolderUsageDescription: "T3 Code reads project files you open in the desktop app.",
+    NSScreenCaptureUsageDescription: `${DESKTOP_APP_NAME} captures the active window when you use the snapshot shortcut.`,
+    NSDocumentsFolderUsageDescription: `${DESKTOP_APP_NAME} reads project files you open in the desktop app.`,
   };
 }
 

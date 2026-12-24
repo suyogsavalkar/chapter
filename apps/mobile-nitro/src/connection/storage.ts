@@ -36,7 +36,7 @@ import { m as mNow } from "../i18n/messages.ts";
 import { randomUUID, t3Platform } from "../platform/native.ts";
 import { markStartupPhase } from "../platform/startupTrace.ts";
 
-const CONNECTION_CATALOG_KEY = "t3code.connection-catalog.v1";
+const CONNECTION_CATALOG_KEY = "chapter.connection-catalog.v1";
 
 // Re-pairing and relay sign-out both erase removal records. Bind queued chats to one
 // registration instead, keeping its id through route changes but not removal.

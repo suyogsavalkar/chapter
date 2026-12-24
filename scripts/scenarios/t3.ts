@@ -349,7 +349,7 @@ export const test = base.extend<{ t3: T3 }>({
       open: async (target = "/", settings) => {
         if (settings) {
           await browser.addInitScript(
-            (value) => localStorage.setItem("t3code:client-settings:v1", value),
+            (value) => localStorage.setItem("chapter:client-settings:v1", value),
             JSON.stringify(settings),
           );
         }

@@ -771,7 +771,7 @@ class HybridT3Platform : HybridT3PlatformSpec() {
 }
 
 private object AndroidStartupPrefetch {
-  private const val CATALOG_KEY = "t3code.connection-catalog.v1"
+  private const val CATALOG_KEY = "chapter.connection-catalog.v1"
   private const val PREFETCH_TTL_MS = 5_000L
   private const val MAX_PREFETCH_HOSTS = 4
 
@@ -903,8 +903,8 @@ private object AndroidStartupPrefetch {
 
 private object AndroidSecureStore {
   private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-  private const val KEY_ALIAS = "com.t3tools.nitrotrial.secure-store.v1"
-  private const val PREFS_NAME = "com.t3tools.nitrotrial.secure-store"
+  private const val KEY_ALIAS = "com.suyogsavalkar.chapter.nitro.secure-store.v1"
+  private const val PREFS_NAME = "com.suyogsavalkar.chapter.nitro.secure-store"
   private const val AES_GCM = "AES/GCM/NoPadding"
   private const val IV_BYTES = 12
   private const val TAG_BITS = 128

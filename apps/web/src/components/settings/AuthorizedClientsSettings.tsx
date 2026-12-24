@@ -41,7 +41,7 @@ import {
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { configuredHostedAppUrl } from "../../hostedPairing";
+import { pairingHostedAppUrl } from "../../hostedPairing";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { Input } from "../ui/input";
 import { Checkbox } from "../ui/checkbox";
@@ -175,7 +175,7 @@ export const PairingLinkListRow = memo(function PairingLinkListRow({
   const [qrEndpointId, setQrEndpointId] = useState<string | null>(null);
   const qrPanelId = useId();
 
-  const hostedAppUrl = configuredHostedAppUrl();
+  const hostedAppUrl = pairingHostedAppUrl();
   const currentOriginPairingUrl = credential
     ? resolveCurrentOriginPairingUrl(credential, window.location.href)
     : null;

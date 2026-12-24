@@ -11,6 +11,8 @@ import * as Schema from "effect/Schema";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 
+import { APP_ID } from "@t3tools/shared/appIdentity";
+
 import packageJson from "../../package.json" with { type: "json" };
 import { compareExactServiceVersions, isExactServiceVersion } from "../cloud/serviceProtocol.ts";
 import * as DesktopUpdateMarker from "../desktopUpdate/DesktopUpdateMarker.ts";
@@ -217,6 +219,15 @@ const ownerElsewhereCommand = Command.make("owner-elsewhere", {
   ),
 );
 
+/** Tells an SSH client this is Chapter: T3 Code prints the same `--version` and lacks this command. */
+const identity = Command.make("identity").pipe(
+  Command.withHandler(() =>
+    Effect.sync(() => {
+      process.stdout.write(`${APP_ID} ${packageJson.version}\n`);
+    }),
+  ),
+);
+
 export const sshHelperCommand = Command.make("__ssh-helper").pipe(
   Command.unlisted,
   Command.withSubcommands([
@@ -227,5 +238,6 @@ export const sshHelperCommand = Command.make("__ssh-helper").pipe(
     homeOwned,
     ownerElsewhereCommand,
     keepServer,
+    identity,
   ]),
 );

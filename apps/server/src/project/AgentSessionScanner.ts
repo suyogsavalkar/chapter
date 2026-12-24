@@ -1016,6 +1016,8 @@ function isT3ManagedWorktree(
   const normalized = normalizeForWorktreeMatch(candidatePath, caseFold);
   return (
     normalized.startsWith(normalizeForWorktreeMatch(worktreesDir, caseFold)) ||
+    normalized.includes("/.chapter/worktrees/") ||
+    // T3 Code's worktrees are managed checkouts too, not projects to offer for import.
     normalized.includes("/.t3/worktrees/")
   );
 }

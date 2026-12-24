@@ -25,14 +25,14 @@ import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
 
-const OPENER_STORAGE_KEY = "t3code:prompt-link-opener";
+const OPENER_STORAGE_KEY = "chapter:prompt-link-opener";
 const Opener = Schema.NullOr(Schema.Literals(["app", "browser"]));
 type Opener = typeof Opener.Type;
 
 // A reload, a tab the browser discarded, and Back all return to the same history entry, while
 // following the link again creates a new one. Only the new visit should launch the app.
 const launchedStorageKey = (historyEntryKey: string) =>
-  `t3code:prompt-link-launched:${historyEntryKey}`;
+  `chapter:prompt-link-launched:${historyEntryKey}`;
 
 function wasLaunched(historyEntryKey: string | undefined): boolean {
   if (!historyEntryKey) return false;

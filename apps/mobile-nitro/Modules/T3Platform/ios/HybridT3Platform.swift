@@ -47,7 +47,7 @@ final class HybridT3Platform: HybridT3PlatformSpec {
     DeviceSignals.shared.networkPathListener = listener
   }
 
-  private static let keychainService = "com.t3tools.nitrotrial.secure-store"
+  private static let keychainService = "com.suyogsavalkar.chapter.nitro.secure-store"
 
   func randomBytes(length: Double) throws -> ArrayBuffer {
     var bytes = Data(count: Int(length))

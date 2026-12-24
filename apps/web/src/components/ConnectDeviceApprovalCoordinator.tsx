@@ -94,7 +94,7 @@ export function ConnectDeviceApprovalCoordinator() {
   );
 }
 
-const CONNECT_DEVICES_SEEN_KEY = "t3code:connect-devices-seen-through";
+const CONNECT_DEVICES_SEEN_KEY = "chapter:connect-devices-seen-through";
 const ConnectDevicesSeenThrough = Schema.Record(Schema.String, Schema.Number);
 
 /**

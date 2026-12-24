@@ -66,7 +66,7 @@ describe("canRevokeOtherClients", () => {
 
 describe("resolveCurrentOriginPairingUrl", () => {
   it.each([
-    ["t3code://app/settings/connections", null],
+    ["chapter://app/settings/connections", null],
     ["http://127.0.0.1:3774/settings", null],
     ["http://127.0.0.2:3773/settings", null],
     ["http://[::ffff:127.0.0.1]:3773/settings", null],
@@ -132,12 +132,29 @@ describe("connectedPairingEndpoints", () => {
     ),
   });
   const relayTarget = new RelayConnectionTarget({ environmentId, label: "Host" });
-  const share = (input: Parameters<typeof connectedPairingEndpoints>[0]) =>
+  const share = (
+    input: Parameters<typeof connectedPairingEndpoints>[0],
+    hostedAppUrl: string | null = "https://hosted.example",
+  ) =>
     pairingShareOptions({
       endpoints: connectedPairingEndpoints(input),
       credential: "CODE",
-      hostedAppUrl: "https://app.t3.codes",
+      hostedAppUrl,
     }).map(({ url }) => url);
+
+  it("sends the credential only to the environment when there is no hosted app", () => {
+    expect(
+      share(
+        {
+          entry: { ...bearer("https://host.t3.example/"), enabled: true },
+          directEndpoints: undefined,
+          prepared: null,
+          connectHttpBaseUrl: "https://host.t3.example/",
+        },
+        null,
+      ),
+    ).toEqual(["https://host.t3.example/pair#token=CODE"]);
+  });
 
   it("offers the address in use first, then each other address once", () => {
     const saved = bearer("http://192.168.1.5:3773/");
@@ -156,7 +173,7 @@ describe("connectedPairingEndpoints", () => {
         connectHttpBaseUrl: "https://host.t3.example/",
       }),
     ).toEqual([
-      "https://app.t3.codes/pair?host=https%3A%2F%2Fhost.t3.example%2F#token=CODE",
+      "https://hosted.example/pair?host=https%3A%2F%2Fhost.t3.example%2F#token=CODE",
       "http://192.168.1.5:3773/pair#token=CODE",
       "http://100.80.1.2:3773/pair#token=CODE",
     ]);

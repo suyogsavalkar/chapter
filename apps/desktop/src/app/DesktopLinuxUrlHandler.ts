@@ -1,3 +1,4 @@
+import { APP_HOME_ENV } from "@t3tools/shared/appIdentity";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -10,6 +11,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as DesktopAssets from "./DesktopAssets.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import { DESKTOP_EXECUTABLE_NAME } from "./desktopIdentity.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
 
 // AppImage integrators choose the .desktop filename, so setDesktopName cannot identify it for protocol registration.
@@ -116,13 +118,14 @@ export const appImageUrlHandlerPath = (
   join: (...segments: ReadonlyArray<string>) => string,
 ): string => join(applicationsDir, "..", desktopEntryName.replace(/\.desktop$/u, ""), "open-url");
 
-// The .deb installs into "/opt/T3 Code (Beta)", so its entry names this symlink to the executable.
+// The .deb installs into "/opt/Chapter (Beta)", so its entry names this symlink to the executable.
 // A script here would not run from a home directory mounted noexec.
 export const executableLinkPath = (
   applicationsDir: string,
   desktopEntryName: string,
   join: (...segments: ReadonlyArray<string>) => string,
-): string => join(applicationsDir, "..", desktopEntryName.replace(/\.desktop$/u, ""), "t3code");
+): string =>
+  join(applicationsDir, "..", desktopEntryName.replace(/\.desktop$/u, ""), DESKTOP_EXECUTABLE_NAME);
 
 const shellWord = (value: string) => `'${value.replaceAll("'", `'"'"'`)}'`;
 
@@ -138,12 +141,12 @@ export function renderAppImageUrlHandler(input: {
 }): string {
   return [
     "#!/bin/sh",
-    "# Written by T3 Code: opens links in the AppImage without mounting it again.",
+    "# Written by Chapter: opens links in the AppImage without mounting it again.",
     `app=${shellWord(input.appImagePath)}`,
     `exe=${shellWord(input.executablePath)}`,
     `pid=${input.pid}`,
     ...(Option.isSome(input.t3Home)
-      ? [`[ -n "$T3CODE_HOME" ] || export T3CODE_HOME=${shellWord(input.t3Home.value)}`]
+      ? [`[ -n "$${APP_HOME_ENV}" ] || export ${APP_HOME_ENV}=${shellWord(input.t3Home.value)}`]
       : []),
     'if [ -O "/proc/$pid" ] && [ "$(readlink "/proc/$pid/exe")" = "$exe" ]; then',
     '  mount="/proc/$pid/root${exe%/*}"',

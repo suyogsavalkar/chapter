@@ -30,9 +30,12 @@ public struct LiveActivityAttributes: ActivityAttributes {
 }
 #endif
 
-/// Shared App Group container (`group.com.t3tools.nitrotrial`) for WidgetKit snapshots and Share Extension handoffs.
+/// Shared App Group container for WidgetKit snapshots and Share Extension handoffs. Each build
+/// configuration has its own, named by the target's `APP_GROUP_ID` setting.
 enum T3AppGroupStore {
-  static let suiteName = "group.com.t3tools.nitrotrial"
+  static let suiteName =
+    (Bundle.main.object(forInfoDictionaryKey: "APP_GROUP_ID") as? String)
+    ?? "group.com.suyogsavalkar.chapter.nitro"
   static let incomingShareKey = "t3.incomingShare.payloads"
 
   private static let widgetQueue = DispatchQueue(

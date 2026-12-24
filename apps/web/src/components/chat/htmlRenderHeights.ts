@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { readLocalStorageValue, writeLocalStorageValue } from "~/hooks/useLocalStorage";
 
-const STORAGE_KEY = "t3code:html-render-heights:v1";
+const STORAGE_KEY = "chapter:html-render-heights:v1";
 const MAX_MEASUREMENTS = 200;
 const Measurements = Schema.Array(Schema.Tuple([Schema.String, Schema.Int]));
 

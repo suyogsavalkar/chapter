@@ -22,6 +22,9 @@ import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
 
+/** The app module's Kotlin package. Its classes keep this name; `packageName` is the installed app's ID. */
+private const val APP_CLASS_PACKAGE = "com.t3tools.nitrotrial"
+
 internal object T3AndroidWidgetStore {
   const val PREFS_NAME = "t3-widgets"
   const val EXPIRY_PREFS_NAME = "t3-widget-expiry"
@@ -91,7 +94,7 @@ internal object T3AndroidWidgetStore {
     }
     stored.apply()
 
-    val receiver = ComponentName(context.packageName, "${context.packageName}.T3WidgetExpiryReceiver")
+    val receiver = ComponentName(context.packageName, "$APP_CLASS_PACKAGE.T3WidgetExpiryReceiver")
     val intent = Intent("$ACTION_EXPIRE_PREFIX$kind")
       .setComponent(receiver)
       .putExtra(EXTRA_KIND, kind)
@@ -110,9 +113,9 @@ internal object T3AndroidWidgetStore {
 
   private fun providerComponent(context: Context, kind: String): ComponentName? {
     val className = when (kind) {
-      "SubscriptionUsage" -> "${context.packageName}.SubscriptionUsageWidgetProvider"
-      "AgentActivity" -> "${context.packageName}.AgentActivityWidgetProvider"
-      "HomeWidget" -> "${context.packageName}.HomeWidgetProvider"
+      "SubscriptionUsage" -> "$APP_CLASS_PACKAGE.SubscriptionUsageWidgetProvider"
+      "AgentActivity" -> "$APP_CLASS_PACKAGE.AgentActivityWidgetProvider"
+      "HomeWidget" -> "$APP_CLASS_PACKAGE.HomeWidgetProvider"
       else -> return null
     }
     return ComponentName(context.packageName, className)
@@ -373,7 +376,7 @@ internal object T3AndroidAppShortcutsStore {
           ?: return@mapNotNull null
         launchIntent.action = Intent.ACTION_VIEW
         val cleanHref = if (item.href.startsWith("/")) item.href else "/${item.href}"
-        launchIntent.data = Uri.parse("t3nitro:/$cleanHref")
+        launchIntent.data = Uri.parse("chapter-nitro:/$cleanHref")
         launchIntent.putExtra(EXTRA_SHORTCUT_HREF, cleanHref)
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
@@ -383,8 +386,8 @@ internal object T3AndroidAppShortcutsStore {
         }
         val iconResId = appContext.resources.getIdentifier(iconResName, "drawable", appContext.packageName)
         val builder = ShortcutInfoCompat.Builder(appContext, item.id)
-          .setShortLabel(item.title.take(25).ifBlank { "T3 Code" })
-          .setLongLabel(item.title.take(60).ifBlank { "T3 Code" })
+          .setShortLabel(item.title.take(25).ifBlank { "Chapter" })
+          .setLongLabel(item.title.take(60).ifBlank { "Chapter" })
           .setIntent(launchIntent)
         if (iconResId != 0) {
           builder.setIcon(IconCompat.createWithResource(appContext, iconResId))

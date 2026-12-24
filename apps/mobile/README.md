@@ -1,7 +1,7 @@
-# T3 Code Mobile
+# Chapter Mobile
 
 > [!NOTE]
-> To install the released app from the App Store or Google Play, see [Mobile app](../../docs/user/install.md#mobile-app). This guide covers building it from source.
+> Chapter has no store release yet. The App Store and Google Play listings are T3 Code's. This guide covers building Chapter from source.
 
 ## Quickstart
 
@@ -10,9 +10,13 @@
 
 This app has three variants:
 
-- `development`: Expo dev client, installable side-by-side as `T3 Code Dev`
-- `preview`: persistent internal preview build, installable side-by-side as `T3 Code Preview`
-- `production`: store/release build as `T3 Code`
+- `development`: Expo dev client, `Chapter Dev` (`com.suyogsavalkar.chapter.dev`, `chapter-dev://`)
+- `preview`: persistent internal preview build, `Chapter Preview` (`com.suyogsavalkar.chapter.preview`, `chapter-preview://`)
+- `production`: store/release build, `Chapter` (`com.suyogsavalkar.chapter`, `chapter://`)
+
+All three install side by side with each other and with T3 Code. The `com.suyogsavalkar.chapter` prefix is
+provisional. The identifier decides the app group, Keychain group and data container, so changing it
+later leaves installed apps' data behind.
 
 Run commands from `apps/mobile`.
 
@@ -101,7 +105,7 @@ entitlement, and native Sign in with Apple entitlement; builds without this opt-
 
 ```bash
 T3CODE_IOS_PERSONAL_TEAM=1 \
-T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.t3code.dev \
+T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.chapter.dev \
 vp run ios:dev
 ```
 
@@ -115,7 +119,7 @@ The Personal Team equivalent also needs a unique bundle identifier:
 
 ```bash
 T3CODE_IOS_PERSONAL_TEAM=1 \
-T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.t3code \
+T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.chapter \
 vp run ios:release
 ```
 
@@ -141,6 +145,17 @@ node ../../scripts/mobile-native-static-check.ts
 The native lint task runs SwiftLint for Swift plus ktlint and detekt for Kotlin. Missing native tools are reported as warnings and skipped locally. CI installs the default toolset from `apps/mobile/Brewfile` before running the native checks.
 
 ## EAS Builds
+
+The checkout names no Apple team or EAS project, so nothing is signed or updated with T3 Code's.
+Set these in the root `.env` or the build environment:
+
+- `CHAPTER_APPLE_TEAM_ID`: signs iOS builds. Without it, pick a team in Xcode.
+- `CHAPTER_EAS_PROJECT_ID` and `CHAPTER_EAS_OWNER`: your EAS project, with the slug `chapter`. Over-the-air
+  updates stay off until the project ID is set.
+- `T3CODE_ANDROID_GOOGLE_SERVICES_FILE`: Android push, from a Firebase project that lists the package above.
+
+T3 Connect push also needs a relay whose APNs key belongs to your team, and Clerk sign-in needs a Clerk
+instance that allows this app's identifiers. Pairing over a local network, Tailscale or a tunnel needs neither.
 
 Preview and production variants use Expo fingerprinting so OTA updates only reach binaries with matching native dependencies, config plugins, and patches. CI uses the `preview:dev` profile to reuse a compatible native build when possible.
 

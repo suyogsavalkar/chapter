@@ -3,7 +3,10 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 
-const RECOVERY_DIRECTORY_NAME = "t3code-backend-recovery";
+import { DESKTOP_DATA_DIRNAME } from "../app/desktopIdentity.ts";
+
+// Shared by dev and packaged builds; T3 Code keeps its own beside it and stops the backends listed there.
+const RECOVERY_DIRECTORY_NAME = `${DESKTOP_DATA_DIRNAME}-backend-recovery`;
 
 export function ownsPrivateFile(info: { readonly uid: number; readonly mode: number }): boolean {
   return info.uid === NodeProcess.getuid?.() && (info.mode & 0o077) === 0;

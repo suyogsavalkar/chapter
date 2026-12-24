@@ -1038,6 +1038,31 @@ describe("describeUpdateErrorCause", () => {
   });
 });
 
+describe("DesktopUpdates release source", () => {
+  it.effect.each([
+    { owner: "suyogsavalkar", repo: "chapter", status: "idle" },
+    { owner: "pingdotgg", repo: "t3code", status: "disabled" },
+  ])("is $status when the build names $owner/$repo", ({ owner, repo, status }) => {
+    const harness = makeHarness({
+      env: { T3CODE_DESKTOP_MOCK_UPDATES: "false" },
+      appUpdateYml: `provider: github\nowner: ${owner}\nrepo: ${repo}\n`,
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.equal((yield* updates.getState).status, status);
+        if (status === "disabled") {
+          yield* TestClock.adjust("10 minutes");
+          assert.isFalse((yield* updates.check("menu")).checked);
+          assert.equal(harness.checkCount(), 0);
+        }
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+});
+
 describe("DesktopUpdates under a managed policy", () => {
   const message = "Example Corp manages T3 Code updates.";
   const managed = (

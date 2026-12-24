@@ -10,11 +10,13 @@ if (file("google-services.json").exists()) {
 }
 
 android {
+  // The Kotlin package only. Android identifies the installed app by applicationId.
   namespace = "com.t3tools.nitrotrial"
   compileSdk = 36
   ndkVersion = "29.0.14206865"
   defaultConfig {
-    applicationId = "com.t3tools.nitrotrial"
+    applicationId = "com.suyogsavalkar.chapter.nitro"
+    manifestPlaceholders["appUrlScheme"] = "chapter-nitro"
     minSdk = 26
     targetSdk = 36
     versionCode = providers.gradleProperty("nitroVersionCode").orNull?.toInt() ?: 1
@@ -40,6 +42,8 @@ android {
   }
   buildTypes {
     getByName("debug") {
+      applicationIdSuffix = ".dev"
+      manifestPlaceholders["appUrlScheme"] = "chapter-nitro-dev"
       signingConfig = signingConfigs.getByName("debug")
     }
     getByName("release") {

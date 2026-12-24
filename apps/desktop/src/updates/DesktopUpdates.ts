@@ -40,6 +40,7 @@ import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopNetworkCost from "../app/DesktopNetworkCost.ts";
 import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
+import { isUpstreamReleaseRepository, RELEASE_REPOSITORY } from "../app/desktopIdentity.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
@@ -496,6 +497,7 @@ export const make = Effect.gen(function* () {
           onSome: parseAppUpdateYml,
         }),
       ),
+      Effect.map(Option.filter((feed) => !isUpstreamReleaseRepository(feed))),
     );
 
   // electron-updater uses this marker to install .deb updates with dpkg.
@@ -511,7 +513,10 @@ export const make = Effect.gen(function* () {
 
   const officialFeed = Option.exists(
     appUpdateYmlConfig,
-    (feed) => feed.provider === "github" && feed.owner === "pingdotgg" && feed.repo === "t3code",
+    (feed) =>
+      feed.provider === "github" &&
+      feed.owner === RELEASE_REPOSITORY.owner &&
+      feed.repo === RELEASE_REPOSITORY.repo,
   );
   // AUR also unpacks AppImages. Leave system-owned copies to their package manager.
   const userId = yield* HostProcess.UserId;
@@ -1704,7 +1709,7 @@ export const make = Effect.gen(function* () {
       if (Option.isSome(channelBlockedReason(nextChannel))) {
         return yield* new DesktopUpdateChannelManagedError({
           channel: nextChannel,
-          policyMessage: policy.message ?? "Your administrator manages T3 Code updates.",
+          policyMessage: policy.message ?? "Your administrator manages Chapter updates.",
         });
       }
       // A background check holds the updater only briefly, so wait it out instead of refusing.

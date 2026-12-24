@@ -1,22 +1,30 @@
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import type { ExpoConfig } from "expo/config";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
-import appleAppSiteAssociation from "../web/public/.well-known/apple-app-site-association.json";
-import assetLinks from "../web/public/.well-known/assetlinks.json";
+let repoEnv: Record<string, string> = {};
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
-  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
+  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT, ...repoEnv }),
 }));
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  repoEnv = {};
 });
 
-async function loadConfig(variant: string | undefined) {
+async function loadConfig(
+  variant: string | undefined,
+  env: Record<string, string> = {},
+): Promise<ExpoConfig> {
   vi.resetModules();
   vi.stubEnv("APP_VARIANT", variant);
+  repoEnv = env;
   return (await import("./app.config.ts")).default;
+}
+
+function pluginOptions(config: ExpoConfig, name: string) {
+  return config.plugins?.find((plugin) => Array.isArray(plugin) && plugin[0] === name)?.[1];
 }
 
 it.each(["prod"])("rejects APP_VARIANT=%j before selecting production IDs", async (value) => {
@@ -26,20 +34,52 @@ it.each(["prod"])("rejects APP_VARIANT=%j before selecting production IDs", asyn
 });
 
 it.each([
-  [undefined, "com.t3tools.t3code"],
-  ["production", "com.t3tools.t3code"],
-])("keeps the iOS and Android identifiers for APP_VARIANT=%j", async (value, identifier) => {
+  [undefined, "Chapter", "chapter", "com.suyogsavalkar.chapter"],
+  ["production", "Chapter", "chapter", "com.suyogsavalkar.chapter"],
+  ["preview", "Chapter Preview", "chapter-preview", "com.suyogsavalkar.chapter.preview"],
+  ["development", "Chapter Dev", "chapter-dev", "com.suyogsavalkar.chapter.dev"],
+])("isolates APP_VARIANT=%j from T3 Code", async (value, name, scheme, identifier) => {
   const config = await loadConfig(value);
-  expect(config.ios?.bundleIdentifier).toBe(identifier);
-  expect(config.android?.package).toBe(identifier);
-  // Copied thread links open this app only while app.t3.codes lists it.
-  const host = new URL(DEFAULT_HOSTED_APP_URL).host;
-  expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
-  expect(appleAppSiteAssociation.applinks.details[0]?.appIDs).toContain(
-    `${config.ios?.appleTeamId}.${identifier}`,
+  expect(config).toMatchObject({
+    name,
+    scheme,
+    ios: {
+      bundleIdentifier: identifier,
+      entitlements: { "keychain-access-groups": [`$(AppIdentifierPrefix)${identifier}`] },
+    },
+    android: { package: identifier },
+  });
+  expect(pluginOptions(config, "expo-widgets")).toMatchObject({
+    bundleIdentifier: `${identifier}.widgets`,
+    groupIdentifier: `group.${identifier}`,
+  });
+  expect(pluginOptions(config, "expo-sharing")).toMatchObject({
+    ios: {
+      extensionBundleIdentifier: `${identifier}.sharing`,
+      appGroupId: `group.${identifier}`,
+    },
+  });
+  // No T3 Code install ID, team, EAS project, scheme, domain or name may reach a build.
+  expect(JSON.stringify(config)).not.toMatch(
+    /t3tools|t3code|t3-code|t3 code|t3\.codes|pingdotgg|ARK85ZXQ4Z|d763fcb8/i,
   );
-  expect(config.android?.intentFilters?.[0]?.data).toEqual([
-    { scheme: "https", host, pathPrefix: "/threads/" },
-  ]);
-  expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+});
+
+it("checks for updates only in its own EAS project", async () => {
+  const unconfigured = await loadConfig("production");
+  expect(unconfigured.updates?.enabled).toBe(false);
+  expect(unconfigured.updates).not.toHaveProperty("url");
+  expect(unconfigured.ios).not.toHaveProperty("appleTeamId");
+
+  const configured = await loadConfig("production", {
+    CHAPTER_APPLE_TEAM_ID: "TEAM000000",
+    CHAPTER_EAS_OWNER: "chapter-owner",
+    CHAPTER_EAS_PROJECT_ID: "chapter-project",
+  });
+  expect(configured).toMatchObject({
+    owner: "chapter-owner",
+    ios: { appleTeamId: "TEAM000000" },
+    updates: { enabled: true, url: "https://u.expo.dev/chapter-project" },
+    extra: { eas: { projectId: "chapter-project" } },
+  });
 });

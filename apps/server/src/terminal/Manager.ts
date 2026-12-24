@@ -43,6 +43,7 @@ import {
   type TerminalSummary,
   type TerminalWriteInput,
 } from "@t3tools/contracts/terminal";
+import { APP_HOME_ENV } from "@t3tools/shared/appIdentity";
 import { makeKeyedCoalescingWorker } from "@t3tools/shared/KeyedCoalescingWorker";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { AgentScope } from "@t3tools/shared/AgentScope";
@@ -2035,7 +2036,7 @@ function toSessionKey(threadId: string, terminalId: string): string {
 
 function shouldExcludeTerminalEnvKey(key: string): boolean {
   const normalizedKey = key.toUpperCase();
-  if (normalizedKey.startsWith("T3CODE_")) {
+  if (normalizedKey.startsWith("T3CODE_") || normalizedKey === APP_HOME_ENV) {
     return true;
   }
   if (normalizedKey.startsWith("VITE_")) {

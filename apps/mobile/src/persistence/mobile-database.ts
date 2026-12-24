@@ -9,7 +9,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 
 import { decompressText } from "../native/textCompression";
 
-const DATABASE_NAME = "t3code-client.db";
+const DATABASE_NAME = "chapter-client.db";
 const DATABASE_SCHEMA_VERSION = 2;
 
 export const ClientCacheKind = Schema.Literals([

@@ -16,4 +16,6 @@ initializeGT({
   defaultLocale: DEFAULT_LOCALE,
   locales: [...SUPPORTED_LOCALES],
   loadTranslations,
+  // Cookies span ports, so GT's default name would be shared with T3 Code on the same host.
+  localeCookieName: "chapter.locale",
 });

@@ -1,0 +1,15 @@
+/** Names that keep Chapter's data, services and links apart from a T3 Code install on the same machine. */
+
+export const APP_HOME_DIRNAME = ".chapter";
+export const T3_CODE_HOME_DIRNAME = ".t3";
+/** Homes that hold a real install's data. Dev tools never write to them. */
+export const LIVE_HOME_DIRNAMES = [APP_HOME_DIRNAME, T3_CODE_HOME_DIRNAME] as const;
+/** T3CODE_HOME is deliberately not read: an inherited one names T3 Code's database. */
+export const APP_HOME_ENV = "CHAPTER_HOME";
+
+export const APP_SCHEME = "chapter";
+export const APP_DEV_SCHEME = "chapter-dev";
+/** Matches a `URL.protocol` on any app channel, such as `chapter-preview:`. */
+export const APP_LINK_PROTOCOL = /^chapter(?:-[a-z]+)?:$/;
+
+export const APP_ID = "com.suyogsavalkar.chapter";
