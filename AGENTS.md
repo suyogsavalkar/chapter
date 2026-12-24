@@ -1,34 +1,45 @@
-# T3 Code
+# Chapter
 
-T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.
+Chapter is an always-on AI assistant for work, built on the user's existing AI subscriptions. Think of a trusted employee who understands the goal, takes responsibility for ongoing work, and figures out what to do next without waiting for a fresh assignment every morning. Users should be able to delegate that work without knowing what a repository, worktree, or provider session is.
 
-You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
+## What to build for
 
-## What makes T3 Code special?
+Imagine a founder who has set up an Instagram content pipeline and asks Chapter to make one video every day. The goal is to get more independent shop owners to try the founder's bookkeeping app. That goal should guide which stories Chapter pitches and how it evaluates the videos.
 
-We have over 500,000 users who love T3 Code. It's important we maintain the things they love as we continue to iterate on the product. Here's a brief list of the things we can never compromise on.
+Make it easy for the founder to teach Chapter about the account as they work. They can share a few past posts, add notes about their audience, or say, "Our best videos answer real questions from shop owners." Chapter should carry that knowledge into tomorrow's work. The founder should be able to see and edit what Chapter has learned in one place.
+
+Each morning, Chapter should come prepared with ideas and a recommendation. If the founder wants to choose the topic, Chapter might ask:
+
+> What should we cover today? I'd go with "Why did I make a profit but run out of cash?" We can show how buying inventory affects a shop's bank balance and walk through it in the app. Another option is a 30-second guide to setting aside sales tax. Do you have a different topic in mind?
+
+Once the founder picks a topic, Chapter should move the video through the agreed workflow, from script to finished cut. If the founder has delegated topic selection too, Chapter should go ahead with its recommendation. If a decision is overdue, follow up and keep working on whatever can proceed. Use feedback and available results, especially trial signups, to improve future pitches.
+
+- **Work toward the goal.** Keep the purpose behind each recurring task in view. Take the next authorized step and bring the user a recommendation when their judgment is needed.
+- **Follow through.** Make background work recoverable after interruptions. Before retrying, check what already happened so a restart can't send the same message twice.
+- **Respect the user's limits.** Work within granted permissions, active hours, and spending limits. Ask before taking consequential actions outside an existing authorization. Make it easy to pause or stop ongoing work.
+- **Make progress easy to verify.** Show what happened, what comes next, and what needs a decision. Distinguish a failed check from a successful check that found nothing. Interrupt the user only when the result warrants their attention.
+
+## Engineering priorities
+
+Chapter is an unofficial fork of T3 Code. Preserve the [MIT license](LICENSE) and attribution. Use Chapter's own branding as required by the [trademark policy](TRADEMARK.md).
+
+A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.
 
 ### 1. Open at the core
 
-T3 Code is truly open. We share our roadmap, we share how we think about things, and of course we share all our code. A large number of our users run forks (our MIT license covers source code only, not T3 Code's trademarks or branding; see [TRADEMARK.md](TRADEMARK.md)). We work in the open, and should strive to stay that way.
+Work in the open. Share the reasoning behind engineering decisions so contributors can understand and build on them.
 
 ### 2. Performance without compromise
 
-Lots of apps have gotten bogged down with bad tech decisions and "slop". We have not, and we're proud of the performance of T3 Code. We regularly audit for performance regressions, often caused by sending too much data over websockets, css animations causing gpu spikes, lists being hard to render, and more. Make sure all changes are considerate of performance impact.
+Lots of apps have gotten bogged down with bad tech decisions and "slop". We regularly audit for performance regressions, often caused by sending too much data over websockets, css animations causing gpu spikes, lists being hard to render, and more. Make sure all changes are considerate of performance impact.
 
 ### 3. Remote ready
 
-The architecture of T3 Code's websocket layer (`t3`) enables a lot of awesome remote features. These have become core to the product. Whether users are connecting directly over their local network, using Tailscale, or leaning in fully with T3 Connect (our tunnel solution, also in this repo), we need to make sure new features are properly supported.
+Chapter's WebSocket layer lets users manage work on another machine. Support direct connections over the local network, Tailscale, and tunnels through T3 Connect.
 
 ### 4. Multi-surface
 
-T3 Code has 3 key app surfaces: **web**, **desktop**, and **mobile**.
-
-**Web** is kind of two surfaces, as we have the public facing "app.t3.codes" as well as locally hosting the web app through the `t3` command. Both need to be supported by all new features where reasonable.
-
-**Desktop** is the main surface most users install first. It's a full Electron app that bundles the server runner as well. The desktop app can also be used as the host server, allowing remote connections from app.t3.codes or the mobile app.
-
-**Mobile** is a React Native app for both iOS and Android, available on the App Store and Google Play. The mobile app allows for connecting to any T3 Code server to control work remotely.
+Support both the hosted web client and the web app served locally by the `t3` command. The Electron desktop app bundles the server and can host work for remote web and mobile clients. Users should be able to manage that work from iOS and Android. Follow the client parity rules below.
 
 ## A note from Theo
 
@@ -38,11 +49,11 @@ Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to ho
 
 The rest of this document is meant to help you navigate the codebase and make changes effectively. Think of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be able to override anything here.
 
-Of note: Most T3 Code contributions will come from T3 Code itself, often controlled remotely. This means you should be careful about accessing data, killing dev servers, and other things that may damage the T3 Code instance that the contributor is using.
+Developers may be working remotely through the same machine. Protect their data and keep their running tools and dev servers available.
 
 ## Terminology
 
-- **you** = the agent reading this file. **we / us / maintainers** = Theo, Julius, and the people building T3 Code. **user** = person driving coding agents in T3 Code. **agent** = coding agent running inside T3 Code.
+- **you** = the agent reading this file. **we / us / maintainers** = the people building Chapter. **user** = person using Chapter. **assistant** = the user's persistent AI assistant in Chapter. **agent** = a coding agent that executes work.
 - Domain terms (environment, project, thread, turn, provider, checkpoint, etc.): [00_glossary.md](docs/internals/00_glossary.md).
 
 ## The three ways to hurt yourself
@@ -56,7 +67,7 @@ Of note: Most T3 Code contributions will come from T3 Code itself, often control
 The most common defect in this repo is a change that works on the path you tested and is missing everywhere else. Before calling any feature or fix done, walk this list and fill in the PR's **Surfaces** section (the `Surface Parity` review check reads it):
 
 - **Entry points.** Chat view, Settings, command palette, and keybindings. Fixing one is not fixing the feature.
-- **Clients.** Web, desktop (Electron shell/IPC), `apps/mobile` (React Native, shipping today) and `apps/mobile-nitro` (Nitro UI, the future mobile client). Every feature or user-visible change ships on all of them in the same PR; a follow-up, "deferred" or "separate PR" is never a reason to skip one, only the reasons in [18_client-parity.md](docs/internals/18_client-parity.md) are (platform-bound work, or a client that lacks the changed feature, never for a new feature). Core-command keyboard shortcuts belong on both mobile clients (iPad hardware keyboards).
+- **Clients.** Web, desktop (Electron shell/IPC), `apps/mobile` (React Native) and `apps/mobile-nitro` (Nitro UI). Every feature or user-visible change ships on all of them in the same PR; a follow-up, "deferred" or "separate PR" is never a reason to skip one, only the reasons in [18_client-parity.md](docs/internals/18_client-parity.md) are (platform-bound work, or a client that lacks the changed feature, never for a new feature). Core-command keyboard shortcuts belong on both mobile clients (iPad hardware keyboards).
 - **Shared logic.** Non-rendering logic goes in `packages/client-runtime`, never a new copy in an app, even if only one client uses it today. Before fixing such logic in one app, search the other apps and `client-runtime` for a copy and fix every copy, or replace them with the shared version.
 - **Providers.** Every provider adapter needs a decision, even if the decision is "not supported here".
 - **Agents.** Capabilities a user triggers are service methods reachable by MCP tools and scheduled tasks, not inline handler code. A new field on a user command reaches the matching MCP tool's input too.
@@ -85,7 +96,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 
 ## Evals
 
-`evals/` checks how real models behave with T3 Code's model-facing text: agent instructions, MCP tool descriptions and schemas, and generated titles. Before changing that text, read [evals/README.md](evals/README.md) and run the evals it names. When fixing a model behavior bug, add a case that fails before the fix.
+`evals/` checks how real models behave with Chapter's model-facing text: agent instructions, MCP tool descriptions and schemas, and generated titles. Before changing that text, read [evals/README.md](evals/README.md) and run the evals it names. When fixing a model behavior bug, add a case that fails before the fix.
 
 ## Pull requests
 
@@ -116,7 +127,7 @@ Most code changes do not need an internal documentation change. Agents can read 
 ## Where code lives
 
 - `apps/server` - WebSocket, event-sourced orchestration (`Orchestrator` → `EventSink` → `EffectWorker`), providers, checkpointing. Read [02_effect-services.md](docs/internals/02_effect-services.md) and `.repos/effect/LLMS.md`.
-- `apps/web` - React/Vite UI. `apps/desktop` wraps it; `apps/mobile` is React Native; `apps/mobile-nitro` is the Nitro UI mobile client that will supersede it; `apps/marketing` is the site.
+- `apps/web` - React/Vite UI. `apps/desktop` wraps it; `apps/mobile` is React Native; `apps/mobile-nitro` is the Nitro UI mobile client; `apps/marketing` is the site.
 - `packages/contracts` - Effect/Schema wire contracts plus small derived helpers. No heavy runtime logic.
 - `packages/shared` - shared runtime utils, subpath exports, no barrel.
 - `packages/client-runtime` - client connection and domain state shared by web and mobile.
