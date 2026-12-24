@@ -31,7 +31,7 @@ The server owns delivery and tier enforcement for usage events. The web and desk
 - **Unreadable consent means no sending.** Only a missing key or a missing file reads the `minimal` default. A saved tier that cannot be read, and a settings file that cannot be read or decoded, read as `off`. That `off` has no time, so it never spreads as a choice.
 - **Failed local saves cap, never raise.** A lower tier the device could not persist applies until reload or restart, and the user can choose it again to retry the save. When the device cannot save, its hosts are still lowered, no host is raised, and each skipped raise is reported.
 - **Off sends no telemetry.** The client sends the setting to eligible hosts. Neither the client nor the host reports the choice or flushes the queue before disabling telemetry.
-- **Each channel has one consent source.** Server relay tracing follows the server's status. Web relay tracing needs both the client's own tier and the primary server's permission. Mobile crash reports and mobile relay traces each follow their own switch on the phone. The mobile Nitro client sends nothing of its own.
+- **Each channel has one consent source.** Server relay tracing follows the server's status. Web relay tracing needs both the client's own tier and the primary server's permission. Mobile crash reports and mobile relay traces each follow their own switch on the phone.
 
 ## Collection boundary and delivery
 

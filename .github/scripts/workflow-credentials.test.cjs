@@ -38,7 +38,6 @@ const mobileWorkflows = [
   "workflows/mobile-eas-preview-build.yml",
   "workflows/mobile-eas-production.yml",
   "workflows/mobile-eas-production-build.yml",
-  "workflows/mobile-nitro-cd.yml",
 ];
 
 for (const path of mobileWorkflows) {
@@ -69,7 +68,7 @@ test("jobs that push run this workflow's own actions", () => {
 
 test("release deploys give the Vercel token to the deploy step only", () => {
   const all = jobs("workflows/release.yml");
-  for (const name of ["build_web", "build_marketing"]) {
+  for (const name of ["build_web"]) {
     assert.doesNotMatch(all[name].split(/^ {4}steps:\n/m)[0], /secrets\.VERCEL/);
     const withToken = steps(all[name]).filter((step) => step.includes("secrets.VERCEL_TOKEN"));
     assert.equal(withToken.length, 1);

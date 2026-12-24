@@ -23,9 +23,8 @@ The client-runtime and agents lines may say why none was needed ("rendering only
 A follow-up, "deferred", "separate PR" or "N/A" is not a reason: every client ships in this PR.
 Delete this section only when the PR touches no client, contract or user-triggered capability. -->
 
-- Web / desktop:
+- Desktop (including the web renderer):
 - Mobile (`apps/mobile`):
-- Nitro (`apps/mobile-nitro`, the future mobile client):
 - Shared logic in `client-runtime`:
 - Agents (MCP tool):
 

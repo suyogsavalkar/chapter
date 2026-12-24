@@ -22,7 +22,6 @@ export const LINUX_DEV_APP_ID = `${LINUX_APP_ID}.Development`;
  * because plain "chapter" can already belong to an unrelated earlier app's profile.
  */
 export const DESKTOP_DATA_DIRNAME = DESKTOP_APP_ID;
-export const DESKTOP_DEV_DATA_DIRNAME = DESKTOP_DEV_APP_ID;
 
 /** Installed executable, Linux package and .desktop entry. */
 export const DESKTOP_EXECUTABLE_NAME = "chapter";

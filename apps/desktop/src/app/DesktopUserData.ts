@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import { DESKTOP_DATA_DIRNAME, DESKTOP_DEV_DATA_DIRNAME } from "./desktopIdentity.ts";
+import { DESKTOP_DATA_DIRNAME, DESKTOP_DEV_APP_ID } from "./desktopIdentity.ts";
 
 /**
  * Never adopts another profile: T3 Code's hold its sign-ins, and on Windows its encryption key.
@@ -19,7 +19,7 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
     }
     return path.join(
       input.appDataDirectory,
-      input.isDevelopment ? DESKTOP_DEV_DATA_DIRNAME : DESKTOP_DATA_DIRNAME,
+      input.isDevelopment ? DESKTOP_DEV_APP_ID : DESKTOP_DATA_DIRNAME,
     );
   },
 );

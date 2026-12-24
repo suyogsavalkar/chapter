@@ -47,7 +47,6 @@ jobs:
             /.github/actions/ci-changes/
             /*/package.json
             /*/*/package.json
-            /apps/mobile-nitro/Modules/*/package.json
             !/.repos/
           sparse-checkout-cone-mode: false
 
@@ -144,15 +143,6 @@ jobs:
             !/apps/mobile/*
             /apps/mobile/package.json
             /apps/mobile/deps/
-            !/apps/mobile-nitro/*
-            /apps/mobile-nitro/package.json
-            /apps/mobile-nitro/Modules/
-            !/apps/mobile-nitro/Modules/*/*
-            /apps/mobile-nitro/Modules/*/package.json
-            !/apps/marketing/*
-            /apps/marketing/package.json
-            !/apps/docs/*
-            /apps/docs/package.json
             !/assets/nightly/
             !/docs/
             !/evals/*
@@ -409,7 +399,7 @@ jobs:
         run: python3 -B .github/scripts/stage-preview-bundle.test.py
 
       - name: Test release checks
-        run: node --test .github/scripts/asc-next-build-number.test.mjs .github/scripts/check-nightly-release.test.cjs .github/scripts/thread-transfer-report.test.cjs .github/scripts/vercel-deployment-output.test.cjs .github/scripts/workflow-credentials.test.cjs
+        run: node --test .github/scripts/check-nightly-release.test.cjs .github/scripts/thread-transfer-report.test.cjs .github/scripts/vercel-deployment-output.test.cjs .github/scripts/workflow-credentials.test.cjs
 
       - name: Finish installing browser secret helper build libraries
         if: >-
@@ -582,17 +572,8 @@ jobs:
             !/apps/mobile/*
             /apps/mobile/package.json
             /apps/mobile/deps/
-            !/apps/mobile-nitro/*
-            /apps/mobile-nitro/package.json
-            /apps/mobile-nitro/Modules/
-            !/apps/mobile-nitro/Modules/*/*
-            /apps/mobile-nitro/Modules/*/package.json
             !/apps/desktop/*
             /apps/desktop/package.json
-            !/apps/marketing/*
-            /apps/marketing/package.json
-            !/apps/docs/*
-            /apps/docs/package.json
             !/assets/dev/
             !/assets/nightly/
             !/docs/*
