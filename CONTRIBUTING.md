@@ -8,7 +8,7 @@ Fetch `origin/main` and create a short-lived branch for each independent change.
 
 Run `vp run check:changed` before pushing. Include the results and limitations in the PR. Follow the [client parity rules](docs/internals/18_client-parity.md) for changes that affect desktop or mobile.
 
-Ask someone independent of the implementation to review the latest commit. Resolve findings and repeat review after new commits. Maintainers should squash merge only the reviewed head once required checks and approvals pass. Keep upstream updates in separate PRs.
+Ask someone independent of the implementation to review the full pull request diff at the current head SHA. Resolve findings and repeat review after new commits. Maintainers should squash merge only the reviewed head once required checks and approvals pass. Keep upstream updates in separate PRs.
 
 ## Rules for outside contributions
 
