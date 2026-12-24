@@ -109,7 +109,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 ## Branches and worktrees
 
 - Start each independent change on a short-lived branch from freshly fetched `origin/main`. Keep `main` for integration. Publish through a pull request unless the developer explicitly requests a direct push.
-- Give parallel writers separate branches and worktrees. A read-only reviewer can inspect the committed diff without another checkout. For one request, the coordinator integrates the changes on one branch and verifies the combined result before review.
+- Give parallel writers separate branches and worktrees. A read-only reviewer can inspect the committed diff without another checkout. For each request, name one implementing agent as the feature owner. That agent integrates contributions on one branch, verifies the combined result, opens and updates the PR when authorized, and follows it through review and merge.
 - Keep upstream syncs separate. A fork can be ahead and behind at the same time. Never reset Chapter to upstream to clear the comparison.
 
 ## Pull requests
@@ -118,7 +118,8 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 - `origin` is not always GitHub. Check `git remote get-url origin` before your first forge command and use that forge's CLI and skill. See [Forge mirror](docs/operations/00_development.md#forge-mirror-optional).
 - Before publishing, verify the forge targets `suyogsavalkar/chapter` and the base is `main` unless the developer specifies another target. Check the actual PR destination even when `origin` is correct. Never send a Chapter PR to `pingdotgg/t3code` by default.
 - Run the pre-push checks above, inspect the diff against the intended base, and open or update the PR for this branch. Include verification results and any failures.
-- Ask a fresh reviewer using Gemini 4 Neon Medium or GPT-6.3 Astra Medium to review the full PR diff at the current head SHA. If neither is available, report that review is blocked. Resolve findings, rerun affected checks and request a fresh review after any change to the head.
+- The feature owner requests one independent review of the full PR diff at the current head SHA. Alternate by Chapter PR creation order, including closed PRs. GPT-6.3 Astra Medium reviewed the first PR, Gemini 4 Neon Medium takes the second, then repeat. Count PRs only because issues share the number sequence.
+- Record the assigned model in the PR body. If it is unavailable, report the blocker. The feature owner resolves findings, reruns affected checks and requests a fresh independent review with the same model after each change to the head.
 - Merge only with developer authorization, a clean independent review of the current head, and passing required checks and approvals. An agent review cannot replace a required GitHub approval. Verify the head SHA at merge time. Prefer squash merge, then fast-forward local `main` and clean up only the task's merged branches and worktrees.
 - Conventional commit titles, plain language: `fix(web): new threads no longer spike CPU`.
 - Body: the problem in a sentence or two, then how you fixed it. In Verification, list your proof (including ephemeral repro output or captures); `Tests kept: none` is normal when a fix does not clear the keep bar. End with the model and harness that did the work.
