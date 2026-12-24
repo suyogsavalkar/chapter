@@ -1,7 +1,6 @@
 <!--
-Read CONTRIBUTING.md before opening a PR. Review capacity is limited, and meeting
-the requirements does not guarantee review or merging. Solve one underlying problem.
-The same requirements apply to drafts. Draft status does not defer triage or closure.
+Check the base repository is suyogsavalkar/chapter and the base branch is main.
+Read CONTRIBUTING.md and keep the PR focused on one problem.
 Use a conventional commit title in plain language, such as "fix(web): new threads no longer spike CPU".
 -->
 
@@ -30,9 +29,7 @@ Delete this section only when the PR touches no client, contract or user-trigger
 
 ## Scope
 
-<!-- We accept bug fixes, not features. Link the issue that shows the bug. For a
-small fix of an obvious bug, say why it needs no issue. If a maintainer asked for
-this PR, link the request. -->
+<!-- Link the issue or describe the request. Keep private conversations out of the PR. -->
 
 ## Verification
 
