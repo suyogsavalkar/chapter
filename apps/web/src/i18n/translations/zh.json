@@ -2569,6 +2569,7 @@
   "a1c67239ce1621a9": [["count", "plural", { "other": ["正在从旧版本迁移 ", ["total"], " 个会话。迁移期间你可以继续工作。"] }]],
   "2a4f4579de5fe8cc": ["此环境由 ", { "i": 1, "v": "v" }, " 管理。"],
   "d71a78d5a0b8045d": "获取帮助",
+  "ebb629650432c6f4": "No provider is ready. Set one up in Settings, then try again.",
   "e606b93e9589a929": "此项目暂无可用的提供商。请在设置中配置提供商后重试。",
   "a5268f63b73fdad7": "助手名称",
   "85bb25215dc568a0": "新建助手",

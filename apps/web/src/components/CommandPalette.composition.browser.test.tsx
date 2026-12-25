@@ -9,6 +9,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { act, render, stubGlobal } from "../../test/render";
 import { CommandPalette } from "./CommandPalette";
+import { NewAssistantDialogHost } from "./NewAssistantDialog";
 import { toastManager } from "./ui/toast";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId } from "../composerDraftStore";
@@ -124,7 +125,10 @@ vi.mock("../state/environments", async (original) => ({
         connection: { phase: "connected" },
         entry: { target: { _tag: "PrimaryConnectionTarget" } },
         serverConfig: {
-          environment: { platform: { os: "linux" }, capabilities: { projectCloneTracking: true } },
+          environment: {
+            platform: { os: "linux" },
+            capabilities: { projectCloneTracking: true, assistantWorkspaces: true },
+          },
           settings: { addProjectBaseDirectory: "/workspace/" },
           newProjectsRoot: "/workspace/",
           providers: [],
@@ -180,6 +184,10 @@ vi.mock("../state/session", async (original) => ({
   ...(await original<typeof import("../state/session")>()),
   useEnvironmentScope: (_environmentId: unknown, scope: string) => scope !== scopes.denied,
   readEnvironmentScope: () => true,
+  useEnvironmentsWithScope: (
+    environments: ReadonlyArray<{ environmentId: string }>,
+    scope: string,
+  ) => new Set(scope === scopes.denied ? [] : environments.map((entry) => entry.environmentId)),
 }));
 vi.mock("../state/filesystem", async (original) => ({
   ...(await original<typeof import("../state/filesystem")>()),
@@ -214,6 +222,22 @@ async function submitProjectAdd(source: string, input: string, draftId?: DraftId
 }
 
 const environmentId = EnvironmentId.make("local");
+
+it("starts a new assistant with no projects, only on a machine that can make its folder", async () => {
+  setup();
+  scopes.hasRemote = true;
+  await using _screen = await render(
+    <>
+      <CommandPalette>{null}</CommandPalette>
+      <NewAssistantDialogHost />
+    </>,
+  );
+  await act(() => openCommandPalette());
+  await page.getByRole("combobox").fill("New assistant");
+  // The remote's older server lacks the capability; two entries would fail this strict locator.
+  await page.getByText("New assistant", { exact: true }).click();
+  await expect.element(page.getByRole("textbox", { name: "Assistant name" })).toBeVisible();
+});
 
 it("rejects a picked POSIX folder whose name ends in a space instead of adding its sibling", async () => {
   setup();

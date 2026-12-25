@@ -6,6 +6,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { listAssistantEnvironments } from "@t3tools/client-runtime/state/assistant-environments";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -18,6 +19,7 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Haptics from "expo-haptics";
 import { getMessages, msg } from "gt-react-native";
+import { useMemo } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
 import {
@@ -29,25 +31,61 @@ import {
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentPresentations } from "../../state/presentation";
 import { environmentServerConfigsAtom } from "../../state/server";
-import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { threadEnvironment } from "../../state/threads";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "../../state/session";
+import { environmentThreadShells, threadEnvironment } from "../../state/threads";
+import { useWorkspaceEnvironments } from "../../state/workspace";
 import type { WorkspaceDetail } from "../layout/workspace/workspace-detail-selection";
 import { waitForThreadShell, watchShownPage } from "./threadForkNavigation";
 
-export function useCanCreateAssistant(environmentId: EnvironmentId | undefined) {
-  const supported = useAssistantSupport(environmentId);
+/** `assistantWorkspaces` is what a server needs to make an assistant without a project. */
+type AssistantCapability = "assistantThreads" | "assistantWorkspaces";
+
+export function useCanCreateAssistant(
+  environmentId: EnvironmentId | undefined,
+  capability: AssistantCapability = "assistantThreads",
+) {
+  const supported = useAssistantSupport(environmentId, capability);
   const allowed = useEnvironmentScope(environmentId ?? null, AuthOrchestrationOperateScope);
   return supported && allowed;
 }
 
-export function useAssistantSupport(environmentId: EnvironmentId | undefined) {
+export function useAssistantSupport(
+  environmentId: EnvironmentId | undefined,
+  capability: AssistantCapability = "assistantThreads",
+) {
   return useAtomValue(
     environmentServerConfigsAtom,
     (configs) =>
       environmentId !== undefined &&
-      configs.get(environmentId)?.environment.capabilities.assistantThreads === true,
+      configs.get(environmentId)?.environment.capabilities[capability] === true,
   );
+}
+
+/** The connected machines where "New assistant" works without a project, best match first. */
+export function useAssistantEnvironments(onScreen: EnvironmentId | null) {
+  const environments = useWorkspaceEnvironments();
+  const operable = useEnvironmentsWithScope(environments, AuthOrchestrationOperateScope);
+  // Without providers, so a provider status push leaves the screens that list these alone.
+  const configs = useAtomValue(environmentPresentations.serverConfigsAtom);
+  return useMemo(() => {
+    const labels = new Map(
+      environments
+        .filter(({ connectionState }) => connectionState === "connected")
+        .map(({ environmentId, environmentLabel }) => [environmentId, environmentLabel]),
+    );
+    return listAssistantEnvironments({
+      preferred: onScreen,
+      connected: [...labels.keys()],
+      canCreate: (id) =>
+        operable.has(id) && configs.get(id)?.environment.capabilities.assistantWorkspaces === true,
+    }).map((environmentId) => ({ environmentId, label: labels.get(environmentId)! }));
+  }, [configs, environments, onScreen, operable]);
 }
 
 export async function setThreadRole(
@@ -85,37 +123,47 @@ export async function setThreadRole(
   }
 }
 
-/** The model and access a new thread in `project` starts with, before anyone picks others. */
-function readAssistantDefaults(project: EnvironmentProject) {
+/** Fixed when the name is asked for, so a retry after a lost reply cannot make a second one. */
+interface NewAssistant {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  /** Null gives the assistant a folder of its own. */
+  readonly project: EnvironmentProject | null;
+}
+
+/** The model and access a new thread there starts with, before anyone picks others. */
+function readAssistantDefaults({ environmentId, project }: NewAssistant) {
   const config = serverConfigForCwd(
-    appAtomRegistry.get(environmentServerConfigsAtom).get(project.environmentId),
-    project.workspaceRoot || null,
+    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId),
+    project?.workspaceRoot || null,
   );
-  if (config?.environment.capabilities.assistantThreads !== true) return null;
-  const { settings } = resolveProjectSettings(config.settings, project.id, project);
+  const capability: AssistantCapability = project ? "assistantThreads" : "assistantWorkspaces";
+  if (config?.environment.capabilities[capability] !== true) return null;
+  const projectId = project?.id ?? null;
+  const { settings } = resolveProjectSettings(config.settings, projectId, project);
   const projectDefault = resolveDefaultableModelSelection(
     config,
     settings.defaultModelSelection,
-    project.id,
+    projectId,
   );
   const { selection } = resolveNewThreadModelSelection({
     defaultSelection: resolveNewTaskModelSelection({
       draftSelection: null,
       projectDefaultSelection: projectDefault,
       stickySelection: null,
-      modelOptions: buildModelOptions(config, projectDefault, undefined, project.id),
+      modelOptions: buildModelOptions(config, projectDefault, undefined, projectId),
     }),
     fallbackSelection: config.settings.fallbackModelSelection,
     providers: config.providers,
     settings: config.settings,
-    projectId: project.id,
+    projectId,
     now: Date.now(),
   });
   return selection && { modelSelection: selection, runtimeMode: settings.defaultRuntimeMode };
 }
 
 async function createAssistant(
-  project: EnvironmentProject,
+  assistant: NewAssistant,
   name: string,
   openThread: (detail: WorkspaceDetail) => void,
 ): Promise<void> {
@@ -126,20 +174,27 @@ async function createAssistant(
     Dialog.alert(failureTitle, m(msg("Enter a name for the assistant.")));
     return;
   }
-  const { environmentId } = project;
+  const { environmentId, threadId, project } = assistant;
   if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
     Dialog.alert(failureTitle, m(msg("This connection cannot create threads.")));
     return;
   }
-  const defaults = readAssistantDefaults(project);
+  const threadRef = scopeThreadRef(environmentId, threadId);
+  // An earlier attempt can have reached the server without its reply reaching this client.
+  if (appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef)) !== null) {
+    openThread({ name: "Thread", params: { environmentId, threadId } });
+    return;
+  }
+  const defaults = readAssistantDefaults(assistant);
   if (!defaults) {
     Dialog.alert(
       failureTitle,
-      m(msg("No model is available for this project. Check its connection and providers.")),
+      project
+        ? m(msg("No model is available for this project. Check its connection and providers."))
+        : m(msg("No model is available. Check the connection and providers.")),
     );
     return;
   }
-  const threadId = ThreadId.make(uuidv4());
   const stillOnSourcePage = watchShownPage();
   void Haptics.selectionAsync();
   const result = await runAtomCommand(
@@ -149,7 +204,7 @@ async function createAssistant(
       environmentId,
       input: {
         threadId,
-        projectId: project.id,
+        ...(project && { projectId: project.id }),
         title,
         creationSource: "mobile",
         ...defaults,
@@ -164,10 +219,17 @@ async function createAssistant(
       failureTitle,
       errorDisplayMessage(squashAtomCommandFailure(result), m) ??
         m(msg("Reconnect and check the thread list before trying again.")),
+      [
+        { text: m(msg("Cancel")), style: "cancel" },
+        {
+          text: m(msg("Try again")),
+          onPress: () => void createAssistant(assistant, title, openThread),
+        },
+      ],
     );
     return;
   }
-  if (!(await waitForThreadShell(scopeThreadRef(environmentId, threadId)))) {
+  if (!(await waitForThreadShell(threadRef))) {
     Dialog.alert(
       m(msg("Assistant created")),
       m(
@@ -181,18 +243,26 @@ async function createAssistant(
   if (stillOnSourcePage()) openThread({ name: "Thread", params: { environmentId, threadId } });
 }
 
-/** Asks for a name, then creates the assistant in `project` and opens it. */
+/**
+ * Asks for a name, then creates the assistant and opens it. It works in the project's root, or in
+ * a folder of its own when `target` is only a machine or the shared No project folder.
+ */
 export async function promptNewAssistant(
-  project: EnvironmentProject,
+  target: EnvironmentProject | { readonly environmentId: EnvironmentId },
   openThread: (detail: WorkspaceDetail) => void,
 ): Promise<void> {
   const m = await getMessages();
+  const assistant: NewAssistant = {
+    environmentId: target.environmentId,
+    threadId: ThreadId.make(uuidv4()),
+    project: "id" in target && !target.isScratch ? target : null,
+  };
   void Dialog.prompt({
     title: m(msg("New assistant")),
     message: m(msg("An assistant keeps its name and stays in your list until you archive it.")),
     placeholder: m(msg("Assistant name")),
     initialValue: "",
     confirmText: m(msg({ context: "verb, creates an assistant" })`Create`),
-    onConfirm: (name) => void createAssistant(project, name, openThread),
+    onConfirm: (name) => void createAssistant(assistant, name, openThread),
   });
 }

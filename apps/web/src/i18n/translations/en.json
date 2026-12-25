@@ -2954,6 +2954,7 @@
   "a1c67239ce1621a9": [["count", "plural", { "one": ["Migrating ", ["total"], " thread from the previous version. You can keep working while this finishes."], "other": ["Migrating ", ["total"], " threads from the previous version. You can keep working while this finishes."] }]],
   "2a4f4579de5fe8cc": ["This environment is managed by ", { "i": 1, "v": "v" }, "."],
   "d71a78d5a0b8045d": "Get help",
+  "ebb629650432c6f4": "No provider is ready. Set one up in Settings, then try again.",
   "e606b93e9589a929": "No provider is ready for this project. Set one up in Settings, then try again.",
   "a5268f63b73fdad7": "Assistant name",
   "85bb25215dc568a0": "New assistant",

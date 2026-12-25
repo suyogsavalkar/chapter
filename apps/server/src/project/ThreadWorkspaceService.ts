@@ -1,5 +1,8 @@
 import { CommandId, ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2CreateAssistantInput,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
 import type { ThreadWorkspaceDestination } from "@t3tools/contracts/rpc";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -67,6 +70,13 @@ export class ThreadWorkspaceService extends Context.Service<
     readonly promote: (input: {
       readonly threadId: ThreadId;
     }) => Effect.Effect<{ readonly projectId: ProjectId }, ThreadWorkspaceError>;
+    /**
+     * Creates an assistant in a folder of its own, without a project to pick. Repeating a call
+     * with the same `threadId` returns the assistant the first one made.
+     */
+    readonly createAssistant: (
+      input: OrchestrationV2CreateAssistantInput,
+    ) => Effect.Effect<{ readonly projectId: ProjectId }, ThreadWorkspaceError>;
   }
 >()("t3/project/ThreadWorkspaceService") {}
 
@@ -395,7 +405,56 @@ const make = Effect.gen(function* () {
     (effect, input) => moves.withLock(input.threadId, effect),
   );
 
-  return ThreadWorkspaceService.of({ promote, moveWorkspace });
+  const createAssistant: ThreadWorkspaceService["Service"]["createAssistant"] = Effect.fn(
+    "ThreadWorkspaceService.createAssistant",
+  )(
+    function* (input) {
+      const { threadId } = input;
+      const existing = yield* threads
+        .getThreadShell(threadId)
+        .pipe(Effect.mapError(fail("Could not read the thread.")));
+      if (existing !== null) return { projectId: existing.projectId };
+      // Each attempt needs its own id: a recorded rejection would refuse every later retry.
+      const commandId = CommandId.make(`assistant-create:${yield* randomId}`);
+      // Checked before the folder exists, so a refused provider leaves nothing behind.
+      yield* threads
+        .assertProviderInstanceEnabled({
+          projectId: ManagedProjectFolders.assistantProjectId(threadId),
+          commandId,
+          instanceId: input.modelSelection.instanceId,
+        })
+        .pipe(
+          Effect.mapError(
+            fail("The selected provider is turned off. Turn it on in Settings, then try again."),
+          ),
+        );
+      const { projectId } = yield* managedFolders
+        .ensureAssistantProject({ threadId, title: input.title })
+        .pipe(Effect.mapError((cause) => fail(cause.message)(cause)));
+      yield* threads
+        .dispatch({
+          type: "thread.create",
+          commandId,
+          threadId,
+          projectId,
+          threadRole: "assistant",
+          title: input.title,
+          createdBy: "user",
+          creationSource: input.creationSource,
+          modelSelection: input.modelSelection,
+          runtimeMode: input.runtimeMode,
+          interactionMode: input.interactionMode,
+          branch: null,
+          worktreePath: null,
+        })
+        .pipe(Effect.mapError(workspaceFailure("Could not create the assistant.")));
+      return { projectId };
+    },
+    // A client that disconnects must not leave a project without its assistant.
+    (effect, input) => moves.withLock(input.threadId, Effect.uninterruptible(effect)),
+  );
+
+  return ThreadWorkspaceService.of({ promote, moveWorkspace, createAssistant });
 });
 
 export const layer = Layer.effect(ThreadWorkspaceService, make);

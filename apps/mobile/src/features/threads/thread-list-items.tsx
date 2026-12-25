@@ -638,9 +638,11 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
           : props.dot === "working"
             ? gt`${{ project: scope.title }}, working`
             : scope.title;
-  const assistantSupport = useCanCreateAssistant(targetProject?.environmentId);
-  const menuProject =
-    !assistantSupport || props.disabled || targetProject?.isScratch ? undefined : targetProject;
+  const assistantSupport = useCanCreateAssistant(
+    targetProject?.environmentId,
+    targetProject?.isScratch ? "assistantWorkspaces" : "assistantThreads",
+  );
+  const menuProject = !assistantSupport || props.disabled ? undefined : targetProject;
   const heading = (
     <Pressable
       accessibilityLabel={folderLabel}

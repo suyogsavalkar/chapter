@@ -15,6 +15,7 @@ import {
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2Command,
+  type OrchestrationV2CreateAssistantInput,
   type OrchestrationV2GetThreadProjectionInput,
   type OrchestrationV2ThreadLaunchInput,
   type OrchestrationV2ThreadProjection,
@@ -44,13 +45,14 @@ import {
   type SupervisorConnectionState,
 } from "../connection/model.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
-import { isLostTransportCause } from "../rpc/client.ts";
+import { isLostTransportCause, RpcPermissionGuard } from "../rpc/client.ts";
 import * as RpcSession from "../rpc/session.ts";
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
 import { v2Now, v2Projection, v2ThreadId } from "../state/orchestrationV2TestFixtures.ts";
 import { isAtomCommandOutcomeUnknown } from "../state/runtime.ts";
 import {
   confirmSideChatTurn,
+  createAssistant,
   forkSideChat,
   interruptThreadTurn,
   promoteQueuedRun,
@@ -84,6 +86,7 @@ const makeSupervisor = Effect.fn("TestEnvironmentCommands.makeSupervisor")(funct
   readonly commands: OrchestrationV2Command[];
   readonly projects: ProjectMutation[];
   readonly launches?: OrchestrationV2ThreadLaunchInput[];
+  readonly assistants?: OrchestrationV2CreateAssistantInput[];
   readonly projection?: OrchestrationV2ThreadProjection;
   readonly projectionRequests?: ThreadId[];
   readonly projectionInputs?: OrchestrationV2GetThreadProjectionInput[];
@@ -111,6 +114,11 @@ const makeSupervisor = Effect.fn("TestEnvironmentCommands.makeSupervisor")(funct
           projection: input.projection ?? v2Projection,
           resumed: false,
         };
+      }),
+    [WS_METHODS.threadsCreateAssistant]: (assistant: OrchestrationV2CreateAssistantInput) =>
+      Effect.sync(() => {
+        input.assistants?.push(assistant);
+        return { projectId: ProjectId.make("own-folder") };
       }),
     [WS_METHODS.projectsMutate]: (mutation: ProjectMutation) =>
       Effect.sync(() => {
@@ -177,6 +185,36 @@ describe("V2 environment commands", () => {
       expect(commands).toEqual([
         { type: "queued-run.start", commandId: "send-selected", threadId, runId: "selected" },
         { type: "queue.resume", commandId: "resume-queue", threadId },
+      ]);
+    }).pipe(Effect.provide(layerTestRandom)),
+  );
+
+  it.effect("asks the server for a folder only when an assistant has no project", () =>
+    Effect.gen(function* () {
+      const commands: OrchestrationV2Command[] = [];
+      const assistants: OrchestrationV2CreateAssistantInput[] = [];
+      const supervisor = yield* makeSupervisor({ commands, projects: [], assistants });
+      const assistant = {
+        title: "Maya",
+        creationSource: "web",
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      } as const;
+      const own = { ...assistant, threadId: ThreadId.make("own") };
+      const linked = {
+        ...assistant,
+        threadId: ThreadId.make("linked"),
+        projectId: ProjectId.make("project-1"),
+      };
+      yield* Effect.all([createAssistant(own), createAssistant(linked)]).pipe(
+        Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+        Effect.provideService(RpcPermissionGuard, { authorize: () => Effect.void }),
+      );
+
+      expect(assistants).toEqual([own]);
+      expect(commands).toMatchObject([
+        { type: "thread.create", threadRole: "assistant", ...linked },
       ]);
     }).pipe(Effect.provide(layerTestRandom)),
   );

@@ -57,6 +57,7 @@ import {
   getInitialServerConfig,
   isLostTransportCause,
   request,
+  requestGuarded,
   requestInSession,
 } from "../rpc/client.ts";
 import type { RpcSession } from "../rpc/session.ts";
@@ -606,7 +607,8 @@ export const deleteProject = Effect.fn("EnvironmentCommands.deleteProject")(func
 });
 
 interface CreateAssistantInput extends ThreadCommandInput {
-  readonly projectId: ProjectId;
+  /** The project whose root it works in. Without one, the server gives it a folder of its own. */
+  readonly projectId?: ProjectId;
   readonly title: string;
   readonly creationSource: "web" | "mobile";
   readonly modelSelection: ModelSelection;
@@ -617,7 +619,18 @@ interface CreateAssistantInput extends ThreadCommandInput {
 export const createAssistant = Effect.fn("EnvironmentCommands.createAssistant")(function* (
   input: CreateAssistantInput,
 ) {
-  return yield* dispatch({
+  if (input.projectId === undefined) {
+    yield* requestGuarded(WS_METHODS.threadsCreateAssistant, {
+      threadId: input.threadId,
+      title: input.title,
+      creationSource: input.creationSource,
+      modelSelection: input.modelSelection,
+      runtimeMode: input.runtimeMode,
+      interactionMode: input.interactionMode,
+    });
+    return;
+  }
+  yield* dispatch({
     type: "thread.create",
     commandId: yield* allocateCommandId(input),
     threadId: input.threadId,

@@ -723,6 +723,86 @@ it.effect("a launch retried with the same clientRequestId replays the first one"
   ),
 );
 
+it.effect("an assistant launched without a project gets its own folder, once per request key", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const { projectId, modelSelection, built, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "auto",
+        launched,
+      });
+      const launch = (input: { readonly projectId?: ProjectId; readonly scratch?: boolean }) =>
+        call("t3_thread_launch", {
+          title: "Maya",
+          threadRole: "assistant",
+          modelSelection,
+          clientRequestId: `maya-${input.projectId ?? "own"}`,
+          ...input,
+        }).pipe(Effect.map((collected) => collected.at(-1)?.result));
+
+      const first = yield* launch({});
+      expect(yield* launch({})).toEqual(first);
+      const threadId = launched[0]!.threadId!;
+      const ownProjectId = ManagedProjectFolders.assistantProjectId(threadId);
+      expect(first).toMatchObject({ projectId: ownProjectId });
+      expect(launched.map((input) => input.workspaceStrategy)).toEqual([
+        { type: "root" },
+        { type: "root" },
+      ]);
+
+      expect(yield* launch({ projectId })).toMatchObject({ projectId });
+      expect(yield* launch({ scratch: true })).toMatchObject({ code: "invalid_request" });
+
+      const { projects } = yield* Project.ProjectService.pipe(
+        Effect.flatMap((service) => service.snapshot),
+        Effect.provideContext(built),
+      );
+      expect(projects.map((project) => project.id).toSorted()).toEqual(
+        [ownProjectId, projectId].toSorted(),
+      );
+    }),
+  ),
+);
+
+it.effect(
+  "an assistant launched by a thread leaves that thread's project and checkout behind",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+        const callerProjectId = ProjectId.make("project:client-target");
+        const { modelSelection, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched,
+          callerThread: {
+            ...liveThreadShell(ThreadId.make("thread:bot"), {
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              activeRunId: RunId.make("run:bot"),
+            }),
+            projectId: callerProjectId,
+            branch: "feature/bot",
+            worktreePath: "/worktrees/bot",
+          },
+        });
+        const launch = call("t3_thread_launch", {
+          title: "Maya",
+          threadRole: "assistant",
+          modelSelection,
+          clientRequestId: "maya",
+        }).pipe(Effect.map((collected) => collected.at(-1)?.result));
+
+        const first = yield* launch;
+        expect(yield* launch).toEqual(first);
+        expect(launched).toHaveLength(2);
+        for (const input of launched) {
+          expect(input.projectId).toBe(ManagedProjectFolders.assistantProjectId(input.threadId!));
+          expect(input.workspaceStrategy).toEqual({ type: "root" });
+        }
+      }),
+    ),
+);
+
 it.effect("a launch binds only an existing checkout that is one of the project's worktrees", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;

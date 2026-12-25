@@ -385,6 +385,7 @@ const launchesThread = McpToolAccess.startsThreads(
           : yield* launchCommandId(scope.requestNamespace, input.clientRequestId);
       const threadId = ThreadId.make(commandId);
       const messageId = MessageId.make(commandId);
+      const launchTitle = firstLineTitle(input.title) ?? input.title;
       const attachments = input.attachments ?? [];
       if (
         input.threadRole === "assistant" &&
@@ -395,7 +396,7 @@ const launchesThread = McpToolAccess.startsThreads(
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
-            "An assistant needs a project and a fixed name. Use a regular thread for PR reviews.",
+            "An assistant needs a fixed name and gets its own folder unless you pass projectId. Omit scratch and generateTitle. Use a regular thread for PR reviews.",
         });
       }
       if (input.generateTitle === true && !input.message?.trim() && attachments.length === 0)
@@ -429,8 +430,14 @@ const launchesThread = McpToolAccess.startsThreads(
           message:
             "scratch:true picks its own project and folder; omit projectId and workspaceStrategy.",
         });
-      const projectId =
-        input.scratch === true
+      // Its project is created last, once nothing else can refuse the launch.
+      const ownsFolder =
+        input.threadRole === "assistant" &&
+        input.projectId === undefined &&
+        (input.workspaceStrategy === undefined || input.workspaceStrategy.type === "root");
+      const projectId = ownsFolder
+        ? ManagedProjectFolders.assistantProjectId(threadId)
+        : input.scratch === true
           ? (yield* ManagedProjectFolders.ManagedProjectFolders.pipe(
               Effect.flatMap((folders) => folders.ensureScratchProject),
               Effect.mapError(
@@ -458,7 +465,7 @@ const launchesThread = McpToolAccess.startsThreads(
           message: "A launch retry must use the original project.",
         });
       const project =
-        replaying && input.workspaceStrategy?.type !== "existing_worktree"
+        ownsFolder || (replaying && input.workspaceStrategy?.type !== "existing_worktree")
           ? undefined
           : yield* Project.ProjectService.pipe(
               Effect.flatMap((projects) => projects.getById(projectId)),
@@ -526,7 +533,7 @@ const launchesThread = McpToolAccess.startsThreads(
         workspaceStrategy = input.workspaceStrategy;
       }
       const projectSettings =
-        replaying || project === undefined
+        replaying || (project === undefined && !ownsFolder)
           ? undefined
           : yield* ServerSettings.ServerSettingsService.pipe(
               Effect.flatMap((settings) => settings.getSettings),
@@ -684,13 +691,23 @@ const launchesThread = McpToolAccess.startsThreads(
           )?.supportedRuntimeModes,
         });
       }
+      if (ownsFolder && !replaying)
+        yield* ManagedProjectFolders.ManagedProjectFolders.pipe(
+          Effect.flatMap((folders) =>
+            folders.ensureAssistantProject({ threadId, title: launchTitle }),
+          ),
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
+          ),
+        );
       const launchedFrom = McpInvocationContext.callerThread(scope);
       const result = yield* ThreadMessageIntake.launchThread({
         commandId,
         threadId,
         projectId,
         ...(reviewPullRequest === undefined ? {} : { reviewPullRequest }),
-        title: firstLineTitle(input.title) ?? input.title,
+        title: launchTitle,
         ...(input.threadRole === undefined ? {} : { threadRole: input.threadRole }),
         ...(input.generateTitle === undefined ? {} : { generateTitle: input.generateTitle }),
         ...(input.generateTitle === true ? {} : { titleRenamed: true }),

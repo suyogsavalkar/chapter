@@ -3907,6 +3907,7 @@
   ],
   "2a4f4579de5fe8cc": ["To środowisko jest zarządzane przez ", { "i": 1, "v": "v" }, "."],
   "d71a78d5a0b8045d": "Uzyskaj pomoc",
+  "ebb629650432c6f4": "No provider is ready. Set one up in Settings, then try again.",
   "e606b93e9589a929": "Żaden dostawca nie jest gotowy dla tego projektu. Skonfiguruj dostawcę w ustawieniach i spróbuj ponownie.",
   "a5268f63b73fdad7": "Nazwa asystenta",
   "85bb25215dc568a0": "Nowy asystent",

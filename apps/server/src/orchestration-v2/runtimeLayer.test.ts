@@ -5417,6 +5417,61 @@ it.layer(layerSharedApplicationDataPlaneTest)("run output after a stop", (it) =>
   );
 });
 
+const layerAssistantCreationTest = ThreadWorkspaceService.layer.pipe(
+  Layer.provideMerge(ManagedProjectFolders.layer),
+  Layer.provide(layerGitWorkflowTest),
+  Layer.provide(layerGitVcsDriverTest),
+  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  Layer.provideMerge(layerProjectDeletionTest),
+);
+
+it.layer(layerAssistantCreationTest)("creating an assistant without a project", (it) => {
+  it.effect("makes one assistant in its own folder, however often it is asked", () =>
+    Effect.gen(function* () {
+      const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const projects = yield* ProjectService.ProjectService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const threadId = ThreadId.make("assistant-without-project");
+      const create = workspace.createAssistant({
+        threadId,
+        title: "Maya",
+        creationSource: "mobile",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      const racers = yield* Effect.all([create, create, create], { concurrency: "unbounded" });
+      // The client that lost its reply asks again.
+      const { projectId } = yield* create;
+      assert.deepEqual(racers, [{ projectId }, { projectId }, { projectId }]);
+
+      const project = Option.getOrThrow(yield* projects.getById(projectId));
+      assert.equal(project.title, "Maya");
+      assert.isTrue(yield* fileSystem.exists(project.workspaceRoot));
+      const { threads } = yield* orchestrator.getShellSnapshot({ projectId });
+      assert.deepEqual(
+        threads.map(({ id, title, threadRole, worktreePath, creationSource }) => ({
+          id,
+          title,
+          threadRole,
+          worktreePath,
+          creationSource,
+        })),
+        [
+          {
+            id: threadId,
+            title: "Maya",
+            threadRole: "assistant",
+            worktreePath: null,
+            creationSource: "mobile",
+          },
+        ],
+      );
+    }),
+  );
+});
+
 const SCRATCH_ROOT = "/tmp/runtime-layer-promotion-scratch";
 const SCRATCH_PROJECT_ID = ProjectId.make("runtime-layer-promotion-scratch");
 const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
@@ -5427,6 +5482,8 @@ const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
       ensureScratchProject: Effect.succeed({ projectId: SCRATCH_PROJECT_ID }),
       isScratchProject: (projectId) => Effect.succeed(projectId === SCRATCH_PROJECT_ID),
       folderForThread: () => Effect.succeedNone,
+      ensureAssistantProject: ({ threadId }) =>
+        Effect.succeed({ projectId: ManagedProjectFolders.assistantProjectId(threadId) }),
       namedProjectsRoot: "/projects",
       createNamedProject: () => Effect.die("unused createNamedProject"),
     }),

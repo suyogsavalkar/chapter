@@ -3427,6 +3427,7 @@
   "a1c67239ce1621a9": [["count", "plural", { "one": ["Migrando ", ["total"], " thread da versão anterior. Você pode continuar trabalhando enquanto isso termina."], "other": ["Migrando ", ["total"], " threads da versão anterior. Você pode continuar trabalhando enquanto isso termina."] }]],
   "2a4f4579de5fe8cc": ["Este ambiente é gerenciado por ", { "i": 1, "v": "v" }, "."],
   "d71a78d5a0b8045d": "Obter ajuda",
+  "ebb629650432c6f4": "No provider is ready. Set one up in Settings, then try again.",
   "e606b93e9589a929": "Nenhum provedor está pronto para este projeto. Configure um em Configurações e tente novamente.",
   "a5268f63b73fdad7": "Nome do assistente",
   "85bb25215dc568a0": "Novo assistente",

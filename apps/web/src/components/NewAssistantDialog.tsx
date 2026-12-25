@@ -5,13 +5,12 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 import { create } from "zustand";
 
-import { readNewAssistantDefaults } from "../lib/newAssistant";
+import { type NewAssistantTarget, readNewAssistantDefaults } from "../lib/newAssistant";
 import { newThreadId } from "../lib/utils";
 import { readThreadShell, waitForThreadShell } from "../state/entities";
 import { threadEnvironment } from "../state/threads";
@@ -31,15 +30,15 @@ import {
 import { Input } from "./ui/input";
 
 interface Request {
-  readonly projectRef: ScopedProjectRef;
+  readonly target: NewAssistantTarget;
   /** Fixed for the dialog, so a retry after a lost reply cannot create a second assistant. */
   readonly threadId: ThreadId;
 }
 
 const useRequest = create<{ request: Request | null }>(() => ({ request: null }));
 
-export function openNewAssistantDialog(projectRef: ScopedProjectRef) {
-  useRequest.setState({ request: { projectRef, threadId: newThreadId() } });
+export function openNewAssistantDialog(target: NewAssistantTarget) {
+  useRequest.setState({ request: { target, threadId: newThreadId() } });
 }
 
 export function NewAssistantDialogHost() {
@@ -69,24 +68,25 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
 
   const submit = async () => {
     if (busy || title.length === 0) return;
-    const { projectRef, threadId } = request;
-    const threadRef = scopeThreadRef(projectRef.environmentId, threadId);
+    const { target, threadId } = request;
+    const threadRef = scopeThreadRef(target.environmentId, threadId);
     // An earlier attempt can have reached the server without its reply reaching this client.
     if (readThreadShell(threadRef) === null) {
-      const defaults = readNewAssistantDefaults(projectRef);
+      const defaults = readNewAssistantDefaults(target);
       if (defaults === null) {
         setError(
-          gt`No provider is ready for this project. Set one up in Settings, then try again.`,
+          target.projectId === undefined
+            ? gt`No provider is ready. Set one up in Settings, then try again.`
+            : gt`No provider is ready for this project. Set one up in Settings, then try again.`,
         );
         return;
       }
       setError(null);
       setBusy(true);
       const result = await createAssistant({
-        environmentId: projectRef.environmentId,
+        environmentId: target.environmentId,
         input: {
           threadId,
-          projectId: projectRef.projectId,
           title,
           creationSource: "web",
           ...defaults,

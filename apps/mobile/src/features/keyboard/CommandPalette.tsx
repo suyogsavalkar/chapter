@@ -58,7 +58,11 @@ import { readNewThreadProject } from "../../state/new-thread-project";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useThreadSearch } from "../../state/queries";
-import { promptNewAssistant, useCanCreateAssistant } from "../threads/assistantThreads";
+import {
+  promptNewAssistant,
+  useAssistantEnvironments,
+  useCanCreateAssistant,
+} from "../threads/assistantThreads";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { useCanMoveThreads } from "../../state/threadHandoff";
@@ -322,6 +326,9 @@ export function CommandPalette(props: {
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canCreateAssistant = useCanCreateAssistant(activeThreadRef?.environmentId);
+  const assistantEnvironments = useAssistantEnvironments(
+    activeThreadRef?.environmentId ?? draftEnvironmentId,
+  );
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
@@ -446,6 +453,16 @@ export function CommandPalette(props: {
         run: () => void startTriage(triageEnvironmentId),
       });
     }
+    actions.unshift(
+      ...assistantEnvironments.map(({ environmentId, label }) => ({
+        key: `newAssistant:${environmentId}`,
+        kind: "action" as const,
+        title: gt`New assistant`,
+        ...(assistantEnvironments.length > 1 && { detail: gt`On ${{ environment: label }}` }),
+        searchTerms: ["create", "assistant", "persistent", "no project"],
+        run: () => void promptNewAssistant({ environmentId }, selectDetail),
+      })),
+    );
     const projectByKey = new Map(
       projects.map((project) => [scopedProjectKey(project.environmentId, project.id), project]),
     );
@@ -617,6 +634,7 @@ export function CommandPalette(props: {
     sidebarOrderedProjects,
     runCommand,
     savedConnectionsById,
+    assistantEnvironments,
     canCreateAssistant,
     selectDetail,
     startTriage,
