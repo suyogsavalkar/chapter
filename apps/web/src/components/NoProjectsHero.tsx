@@ -1,11 +1,6 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { T, useGT } from "gt-react";
-import {
-  BriefcaseBusinessIcon,
-  ChevronDownIcon,
-  MessageSquareDashedIcon,
-  PlusIcon,
-} from "lucide-react";
+import { BriefcaseBusinessIcon, MessageSquareDashedIcon, PlusIcon } from "lucide-react";
 
 import { openCommandPalette } from "../commandPaletteBus";
 import { isElectron } from "../env";
@@ -13,13 +8,12 @@ import { useAssistantEnvironments } from "../hooks/useAssistantEnvironments";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { openNewAssistantDialog } from "./NewAssistantDialog";
+import { NewAssistantMenu } from "./NewAssistantMenu";
 import { Button } from "./ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { SidebarInset } from "./ui/sidebar";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
-/** The assistant stays on the machine it starts on, so a choice of machines is the user's. */
 function NewAssistantButton() {
   const gt = useGT();
   const environments = useAssistantEnvironments(null);
@@ -40,20 +34,12 @@ function NewAssistantButton() {
     );
   }
   return (
-    <Menu>
-      <MenuTrigger render={<Button size="sm" variant="outline" />}>
-        <BriefcaseBusinessIcon className="size-4" />
-        <T>New assistant</T>
-        <ChevronDownIcon aria-hidden className="size-3 shrink-0" />
-      </MenuTrigger>
-      <MenuPopup align="start">
-        {environments.map(({ environmentId, label }) => (
-          <MenuItem key={environmentId} onClick={() => openNewAssistantDialog({ environmentId })}>
-            {gt`On ${{ environment: label }}`}
-          </MenuItem>
-        ))}
-      </MenuPopup>
-    </Menu>
+    <NewAssistantMenu
+      environments={environments}
+      size="sm"
+      icon={<BriefcaseBusinessIcon className="size-4" />}
+      onChoose={({ environmentId }) => openNewAssistantDialog({ environmentId })}
+    />
   );
 }
 

@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { mSource, msg, type M } from "gt-i18n";
 
@@ -12,35 +13,65 @@ export type NewAssistantProblem =
   /** Projects exist, but none can take an assistant from this connection. */
   | "unavailable";
 
+/** What the list shows. Null means it is not filtered that way. */
+export interface NewAssistantFilter<P> {
+  readonly environment: ((environmentId: EnvironmentId) => boolean) | null;
+  readonly project: ((project: P) => boolean) | null;
+}
+
 /** What the list's New assistant action can do right now. */
-type NewAssistantTarget<P> =
+type NewAssistantTarget<E, P> =
+  /** The assistant gets a folder of its own on one of these. With several, the user picks. */
+  | { readonly kind: "environments"; readonly environments: readonly [E, ...E[]] }
   | { readonly kind: "project"; readonly project: P }
-  /** There is no project to work in yet, so the action starts by adding one. */
+  /** No machine works without a project and there is none yet, so the action adds one. */
   | { readonly kind: "needs-project" }
   | { readonly kind: NewAssistantProblem };
 
 /**
- * An assistant needs a project to work in, but the list's action names none. Takes the first
- * preferred project that can hold one, then the first of `projects`. A filtered list only offers
- * what its filter shows, so an assistant never starts somewhere the user filtered out.
+ * Of the machines that can start an assistant without a project, those the list shows. None while
+ * the list is filtered to projects, because the assistant then works in one of them.
+ */
+export function newAssistantEnvironments<E extends { readonly environmentId: EnvironmentId }>(
+  environments: readonly E[],
+  filter: NewAssistantFilter<never>,
+): readonly E[] {
+  if (filter.project !== null) return [];
+  return environments.filter(({ environmentId }) => filter.environment?.(environmentId) !== false);
+}
+
+/**
+ * Where the list's New assistant action starts one, never outside what the list's filter shows.
+ * Without a machine that makes the assistant its own folder, it works in the first preferred
+ * project that can hold it, else in the first of `projects`.
  */
 export function resolveNewAssistantTarget<
+  E extends { readonly environmentId: EnvironmentId },
   P extends Pick<EnvironmentProject, "archivedAt" | "environmentId" | "id" | "isScratch">,
 >(input: {
+  /** The machines that can start an assistant without a project, the current one first. */
+  readonly environments: readonly E[];
   readonly projects: readonly P[];
-  /** Whether the list's filter shows this project; null while the list is unfiltered. */
-  readonly inFilter: ((project: P) => boolean) | null;
+  readonly filter: NewAssistantFilter<P>;
   readonly preferred: readonly (ScopedProjectRef | null | undefined)[];
   readonly canCreate: (project: P) => boolean;
   /** Another checkout to use in its place. Ignored when that one could not have been picked. */
   readonly redirect?: (project: P) => P;
-}): NewAssistantTarget<P> {
-  const isUsable = (project: P) => project.archivedAt == null && project.isScratch !== true;
-  const matches = (project: P) => isUsable(project) && input.inFilter?.(project) !== false;
-  const usable = input.projects.filter(isUsable);
-  if (usable.length === 0) return { kind: "needs-project" };
-  const matching = usable.filter(matches);
-  if (matching.length === 0) return { kind: "no-match" };
+}): NewAssistantTarget<E, P> {
+  const { filter } = input;
+  const [environment, ...others] = newAssistantEnvironments(input.environments, filter);
+  if (environment !== undefined)
+    return { kind: "environments", environments: [environment, ...others] };
+
+  const open = input.projects.filter((project) => project.archivedAt == null);
+  const isShown = (project: P) =>
+    filter.environment?.(project.environmentId) !== false && filter.project?.(project) !== false;
+  let matching = open.filter((project) => project.isScratch !== true && isShown(project));
+  // "No project" can be the filter too. An assistant started there gets its own folder.
+  if (matching.length === 0 && filter.project !== null) matching = open.filter(isShown);
+  if (matching.length === 0)
+    return { kind: open.some((project) => !project.isScratch) ? "no-match" : "needs-project" };
+
   const candidates = matching.filter(input.canCreate);
   const project =
     input.preferred
@@ -51,19 +82,19 @@ export function resolveNewAssistantTarget<
         ),
       )
       .find((candidate) => candidate !== undefined) ?? candidates[0];
-  if (project === undefined)
-    return { kind: input.inFilter === null ? "unavailable" : "filter-unavailable" };
+  if (project === undefined) {
+    const filtered = filter.environment !== null || filter.project !== null;
+    return { kind: filtered ? "filter-unavailable" : "unavailable" };
+  }
   const redirected = input.redirect?.(project) ?? project;
-  return {
-    kind: "project",
-    project: matches(redirected) && input.canCreate(redirected) ? redirected : project,
-  };
+  const eligible = candidates.some(
+    ({ id, environmentId }) => id === redirected.id && environmentId === redirected.environmentId,
+  );
+  return { kind: "project", project: eligible ? redirected : project };
 }
 
 const PROBLEM_DETAILS = {
-  "no-match": msg(
-    "An assistant needs a project, and none matches the current filter. Clear the filter or add a project.",
-  ),
+  "no-match": msg("No project matches the current filter. Clear the filter or add a project."),
   "filter-unavailable": msg(
     "The current filter only shows projects on computers that are offline, out of date, or don't let you start work. Connect one of them or clear the filter.",
   ),

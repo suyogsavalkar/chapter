@@ -1,4 +1,5 @@
 import type { AssistantListState } from "@t3tools/client-runtime/state/assistant-list";
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { useNavigation } from "@react-navigation/native";
@@ -14,6 +15,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
 import { startNewAssistant } from "../home/startNewAssistant";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { useAssistantEnvironments } from "./assistantThreads";
 
 function openThreadProject(selectedThreadKey: string | null) {
   if (selectedThreadKey === null) return null;
@@ -27,7 +29,7 @@ function openThreadProject(selectedThreadKey: string | null) {
 export const ThreadListAssistantsHeader = memo(function ThreadListAssistantsHeader(props: {
   readonly state: AssistantListState;
   readonly pane: "screen" | "sidebar";
-  /** What the list is filtered to. A new assistant works in one of the projects it shows. */
+  /** What the list is filtered to. A new assistant stays inside it. */
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: readonly ScopedProjectRef[] | null;
   readonly selectedThreadKey: string | null;
@@ -35,6 +37,11 @@ export const ThreadListAssistantsHeader = memo(function ThreadListAssistantsHead
   const gt = useGT();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
+  const environments = useAssistantEnvironments(
+    props.selectedThreadKey === null
+      ? null
+      : (parseScopedThreadKey(props.selectedThreadKey)?.environmentId ?? null),
+  );
   const sidebarPane = props.pane === "sidebar";
   return (
     <View className={cn("pb-2 pt-1", sidebarPane ? "px-3" : "px-5")}>
@@ -54,6 +61,7 @@ export const ThreadListAssistantsHeader = memo(function ThreadListAssistantsHead
           label={gt`New assistant`}
           onPress={() =>
             void startNewAssistant({
+              environments,
               environmentId: props.environmentId,
               projectRefs: props.projectRefs,
               preferred: [...(props.projectRefs ?? []), openThreadProject(props.selectedThreadKey)],

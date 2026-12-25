@@ -56,7 +56,10 @@ import {
   assistantListState,
   assistantOrderSection,
 } from "@t3tools/client-runtime/state/assistant-list";
-import { newAssistantProblemCopy } from "@t3tools/client-runtime/state/new-assistant-target";
+import {
+  newAssistantProblemCopy,
+  type NewAssistantFilter,
+} from "@t3tools/client-runtime/state/new-assistant-target";
 import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
   pinnedThreadsByGroup,
@@ -1625,29 +1628,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   // Every environment counts, so an environment filter reads as a filter, not as no assistants.
   const assistantsState = assistantListState(assistantThreads.length, allThreads);
-  const handleNewAssistant = useStableCallback(() => {
-    if (isMobile) setOpenMobile(false);
-    const problem = startNewAssistant({
-      projects,
-      inFilter:
-        excludedEnvironmentIds.size === 0 && scopedProjectKeys === null
-          ? null
-          : (project) =>
-              !excludedEnvironmentIds.has(project.environmentId) &&
-              scopedProjectKeys?.has(`${project.environmentId}:${project.id}`) !== false,
-      preferred: [
-        ...scopedProjectGroups.map(readProjectFolderTarget),
-        resolveThreadActionProjectRef({
-          ...newThreadContext,
-          activeThread: newThreadContext.activeThread ?? undefined,
-        }),
-      ],
-    });
-    if (problem !== null)
-      toastManager.add(
-        stackedThreadToast({ type: "info", ...newAssistantProblemCopy(problem, messages) }),
-      );
-  });
+  const newAssistantFilter: NewAssistantFilter<(typeof projects)[number]> = {
+    environment:
+      excludedEnvironmentIds.size === 0
+        ? null
+        : (environmentId) => !excludedEnvironmentIds.has(environmentId),
+    project:
+      scopedProjectKeys === null
+        ? null
+        : (project) => scopedProjectKeys.has(`${project.environmentId}:${project.id}`),
+  };
+  const handleNewAssistant = useStableCallback(
+    (environments: Parameters<typeof startNewAssistant>[0]["environments"]) => {
+      if (isMobile) setOpenMobile(false);
+      const problem = startNewAssistant({
+        environments,
+        projects,
+        filter: newAssistantFilter,
+        preferred: [
+          ...scopedProjectGroups.map(readProjectFolderTarget),
+          resolveThreadActionProjectRef({
+            ...newThreadContext,
+            activeThread: newThreadContext.activeThread ?? undefined,
+          }),
+        ],
+      });
+      if (problem !== null)
+        toastManager.add(
+          stackedThreadToast({ type: "info", ...newAssistantProblemCopy(problem, messages) }),
+        );
+    },
+  );
 
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
@@ -4353,6 +4364,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       <SidebarAssistantsHeader
                         key="assistants-header"
                         state={assistantsState}
+                        filter={newAssistantFilter}
+                        onScreenEnvironmentId={
+                          newThreadContext.activeThread?.environmentId ??
+                          newThreadContext.activeDraftThread?.environmentId ??
+                          null
+                        }
                         onNewAssistant={handleNewAssistant}
                       />,
                       <SidebarAssistantSortableContext

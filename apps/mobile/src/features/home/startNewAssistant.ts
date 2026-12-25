@@ -15,13 +15,16 @@ import { environmentProjects } from "../../state/projects";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
 import type { WorkspaceDetail } from "../layout/workspace/workspace-detail-selection";
-import { promptNewAssistant } from "../threads/assistantThreads";
+import {
+  chooseNewAssistant,
+  promptNewAssistant,
+  type useAssistantEnvironments,
+} from "../threads/assistantThreads";
 
-/**
- * The thread list's one way to start an assistant. It picks the project the assistant works in;
- * once an assistant needs none, this becomes a plain call.
- */
+/** The thread list's one way to start an assistant. */
 export async function startNewAssistant(input: {
+  /** The machines that can start one without a project, the current one first. */
+  readonly environments: ReturnType<typeof useAssistantEnvironments>;
   /** What the list is filtered to. */
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: readonly ScopedProjectRef[] | null;
@@ -33,25 +36,34 @@ export async function startNewAssistant(input: {
   const connectedIds = appAtomRegistry.get(connectedEnvironmentIdsAtom);
   const { environmentId: filterEnvironmentId, projectRefs } = input;
   const target = resolveNewAssistantTarget({
+    environments: input.environments,
     projects: appAtomRegistry.get(environmentProjects.projectsAtom),
-    inFilter:
-      filterEnvironmentId === null && projectRefs === null
-        ? null
-        : (project) =>
-            (filterEnvironmentId === null || project.environmentId === filterEnvironmentId) &&
-            (projectRefs === null ||
+    filter: {
+      environment:
+        filterEnvironmentId === null
+          ? null
+          : (environmentId) => environmentId === filterEnvironmentId,
+      project:
+        projectRefs === null
+          ? null
+          : (project) =>
               projectRefs.some(
                 (ref) =>
                   ref.environmentId === project.environmentId && ref.projectId === project.id,
-              )),
+              ),
+    },
     preferred: input.preferred,
     redirect: readNewThreadProject,
-    canCreate: ({ environmentId }) =>
-      configs.get(environmentId)?.environment.capabilities.assistantThreads === true &&
+    canCreate: ({ environmentId, isScratch }) =>
+      configs.get(environmentId)?.environment.capabilities[
+        isScratch ? "assistantWorkspaces" : "assistantThreads"
+      ] === true &&
       connectedIds.includes(environmentId) &&
       readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
   });
   switch (target.kind) {
+    case "environments":
+      return chooseNewAssistant(target.environments, input.openThread);
     case "project":
       return promptNewAssistant(target.project, input.openThread);
     case "needs-project":

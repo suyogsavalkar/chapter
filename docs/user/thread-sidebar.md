@@ -84,7 +84,7 @@ On web and desktop, set **Settings → General → Project order** to **Manual**
 
 Assistants have their own section at the top of the thread list. Choose **New assistant** there, or search for it in the command palette, and give it a name. On mobile, it's also on the **Choose project** screen. You don't need a project. Chapter makes a folder for the assistant's files and lists it as a project. If you use more than one machine, pick the one it should work on, because the assistant stays there. The folder stays if you rename or delete the assistant.
 
-To have an assistant work in an existing project, open that project's menu and choose **New assistant**. To keep an existing conversation, choose **Convert to assistant** from an active thread's menu. The messages stay in place.
+To have an assistant work in an existing project, choose **New assistant** from that project's menu, or filter the thread list to the project first. To keep an existing conversation, choose **Convert to assistant** from an active thread's menu. The messages stay in place.
 
 An assistant keeps its name until you rename it. It stays active even after a quiet scheduled run. It can delegate work to separate threads, which can still settle normally. Creating an assistant doesn't start a recurring task or keep a model running.
 

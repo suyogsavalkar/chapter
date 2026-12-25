@@ -1,16 +1,32 @@
 import type { AssistantListState } from "@t3tools/client-runtime/state/assistant-list";
+import {
+  newAssistantEnvironments,
+  type NewAssistantFilter,
+} from "@t3tools/client-runtime/state/new-assistant-target";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react";
 import { PlusIcon } from "lucide-react";
 
+import { useAssistantEnvironments } from "../../hooks/useAssistantEnvironments";
+import { NewAssistantMenu } from "../NewAssistantMenu";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Button } from "../ui/button";
 
 /** Heads the sidebar list. The assistants' own rows follow it. */
 export function SidebarAssistantsHeader(props: {
   readonly state: AssistantListState;
-  readonly onNewAssistant: () => void;
+  readonly filter: NewAssistantFilter<never>;
+  readonly onScreenEnvironmentId: EnvironmentId | null;
+  /** Gets the machines that need no project: the picked one, or as many as there are to use. */
+  readonly onNewAssistant: (
+    environments: readonly { readonly environmentId: EnvironmentId }[],
+  ) => void;
 }) {
   const gt = useGT();
+  const environments = newAssistantEnvironments(
+    useAssistantEnvironments(props.onScreenEnvironmentId),
+    props.filter,
+  );
   return (
     <li
       data-thread-selection-safe
@@ -21,10 +37,19 @@ export function SidebarAssistantsHeader(props: {
         heading
         tone="emphasized"
         accessory={
-          <Button size="xs" variant="outline" onClick={props.onNewAssistant}>
-            <PlusIcon />
-            <T>New assistant</T>
-          </Button>
+          environments.length > 1 ? (
+            <NewAssistantMenu
+              environments={environments}
+              size="xs"
+              icon={<PlusIcon />}
+              onChoose={(environment) => props.onNewAssistant([environment])}
+            />
+          ) : (
+            <Button size="xs" variant="outline" onClick={() => props.onNewAssistant(environments)}>
+              <PlusIcon />
+              <T>New assistant</T>
+            </Button>
+          )
         }
       >
         {gt({ context: "sidebar section" })`Assistants`}

@@ -32,35 +32,74 @@ describe("resolveNewAssistantTarget", () => {
   const laptop = project("laptop", "app");
   const server = project("server", "app");
   const resolve = (
-    input: Partial<Parameters<typeof resolveNewAssistantTarget<typeof laptop>>[0]>,
+    input: Partial<
+      Parameters<
+        typeof resolveNewAssistantTarget<Pick<typeof laptop, "environmentId">, typeof laptop>
+      >[0]
+    >,
   ) =>
     resolveNewAssistantTarget({
+      environments: [],
       projects: [laptop, server],
-      inFilter: null,
+      filter: { environment: null, project: null },
       preferred: [{ environmentId: laptop.environmentId, projectId: laptop.id }],
       canCreate: () => true,
       ...input,
     });
-  const onServer = ({ environmentId }: typeof laptop) => environmentId === server.environmentId;
+  const toServer = (environmentId: EnvironmentId) => environmentId === server.environmentId;
+  const onServer = ({ environmentId }: typeof laptop) => toServer(environmentId);
+  const serverOnly = { environment: toServer, project: null };
+
+  it("needs no project where a shown machine makes the folder, unless filtered to projects", () => {
+    const environments = [
+      { environmentId: laptop.environmentId },
+      { environmentId: server.environmentId },
+    ];
+    expect(resolve({ environments, projects: [] })).toEqual({ kind: "environments", environments });
+    expect(resolve({ environments, filter: serverOnly })).toEqual({
+      kind: "environments",
+      environments: [environments[1]],
+    });
+    expect(resolve({ environments, filter: { environment: null, project: onServer } })).toEqual({
+      kind: "project",
+      project: server,
+    });
+    // The shown machine is too old, so it still works in a project there.
+    expect(resolve({ environments: environments.slice(0, 1), filter: serverOnly })).toEqual({
+      kind: "project",
+      project: server,
+    });
+  });
+
+  it("starts from the No project folder only when the list is filtered to it", () => {
+    const scratch = { ...project("laptop", "scratch"), isScratch: true };
+    expect(resolve({ projects: [scratch] })).toEqual({ kind: "needs-project" });
+    expect(
+      resolve({
+        projects: [scratch, laptop],
+        filter: { environment: null, project: (p) => p.id === scratch.id },
+      }),
+    ).toEqual({ kind: "project", project: scratch });
+  });
 
   it("stays inside the list's filter, or says what the filter is missing", () => {
     expect(resolve({})).toEqual({ kind: "project", project: laptop });
     // The open thread's project is preferred, but the filter hides it.
-    expect(resolve({ inFilter: onServer })).toEqual({ kind: "project", project: server });
-    expect(resolve({ inFilter: onServer, canCreate: (p) => !onServer(p) })).toEqual({
+    expect(resolve({ filter: serverOnly })).toEqual({ kind: "project", project: server });
+    expect(resolve({ filter: serverOnly, canCreate: (p) => !onServer(p) })).toEqual({
       kind: "filter-unavailable",
     });
-    expect(resolve({ inFilter: () => false })).toEqual({ kind: "no-match" });
-    expect(resolve({ inFilter: () => false, projects: [] })).toEqual({ kind: "needs-project" });
+    const filter = { environment: () => false, project: null };
+    expect(resolve({ filter })).toEqual({ kind: "no-match" });
+    expect(resolve({ filter, projects: [] })).toEqual({ kind: "needs-project" });
   });
 
   it("follows a redirect to another checkout only where it could have picked that one", () => {
     const redirect = () => server;
     expect(resolve({ redirect })).toEqual({ kind: "project", project: server });
-    expect(resolve({ redirect, inFilter: (p) => !onServer(p) })).toEqual({
-      kind: "project",
-      project: laptop,
-    });
+    expect(
+      resolve({ redirect, filter: { environment: (id) => !toServer(id), project: null } }),
+    ).toEqual({ kind: "project", project: laptop });
     expect(resolve({ redirect, canCreate: (p) => !onServer(p) })).toEqual({
       kind: "project",
       project: laptop,
