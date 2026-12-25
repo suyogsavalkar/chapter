@@ -1214,8 +1214,11 @@ it("opens an assistant's linked issue and leaves out its pull request and termin
   ).toEqual([expect.objectContaining({ kind: "issue", key: "WEB-7" })]);
 });
 
-it("lists an assistant's tasks under its row and opens one beside its chat", async () => {
+it("opens an assistant's task in its right panel, even when subagents open in the main view", async () => {
   using stack = new DisposableStack();
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sideThreadOpenTarget: "main" });
   const web = project("web");
   const assistant = makeThreadFixture({
     environmentId: web.environmentId,
@@ -1250,12 +1253,16 @@ it("lists an assistant's tasks under its row and opens one beside its chat", asy
       <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
     </SidebarProvider>,
   );
-  const toggle = screen.getByRole("button", { name: "1 task running" });
+  const toggle = screen.getByRole("button", { name: "1 active task" });
   await userEvent.click(toggle);
   await userEvent.click(screen.getByRole("button", { name: /Draft the script/ }));
   expect(
-    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
-  ).toEqual([expect.objectContaining({ kind: "thread", threadId: taskId })]);
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef),
+  ).toMatchObject({
+    isOpen: true,
+    activeSurfaceId: `thread:${taskId}`,
+    surfaces: [{ kind: "thread", threadId: taskId }],
+  });
   await userEvent.click(toggle);
   await expect
     .element(screen.getByRole("button", { name: /Draft the script/ }))

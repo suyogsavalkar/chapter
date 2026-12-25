@@ -179,7 +179,7 @@ function AssistantDetails(
                       other: part`${{ count: running }} tasks running`,
                     },
                   )}`
-                : gt`See finished tasks`
+                : gt`View tasks`
             }
             onPress={props.onOpenTasks}
           />

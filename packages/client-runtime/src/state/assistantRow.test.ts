@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as DateTime from "effect/DateTime";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 
 import { assistantRowSummary, deriveAssistantRowTasks } from "./assistantRow.ts";
+import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 
 const assistantId = ThreadId.make("assistant");
 
-type TaskShell = Parameters<typeof deriveAssistantRowTasks>[1][number];
-
-function task(id: string, minute: number, overrides: Partial<TaskShell> = {}): TaskShell {
+function task(
+  id: string,
+  minute: number,
+  overrides: Partial<OrchestrationV2ThreadShell> = {},
+): OrchestrationV2ThreadShell {
   return {
+    ...v2ThreadShell,
     id: ThreadId.make(id),
     title: `Subagent: ${id}`,
     lineage: {
@@ -18,9 +23,7 @@ function task(id: string, minute: number, overrides: Partial<TaskShell> = {}): T
       rootThreadId: assistantId,
     },
     status: "completed",
-    pendingRuntimeRequest: null,
     createdAt: DateTime.makeUnsafe(minute * 60_000),
-    archivedAt: null,
     ...overrides,
   };
 }
@@ -42,6 +45,22 @@ describe("deriveAssistantRowTasks", () => {
       ["failed", "failed"],
     ]);
     expect(row.working).toBe(1);
+  });
+
+  it("keeps a finished run's task open while it waits on background work", () => {
+    const work = { taskId: "login", kind: "command" } as const;
+    const row = deriveAssistantRowTasks(assistantId, [
+      task("login", 2, { pendingBackgroundTasks: [{ ...work, needsUserAction: true }] }),
+      task("build", 1, { pendingBackgroundTasks: [{ ...work, awaited: true }] }),
+      task("left a dev server", 0, { pendingBackgroundTasks: [work] }),
+    ]);
+
+    expect(row.tasks.map(({ title, state }) => [title, state])).toEqual([
+      ["login", "needs-user"],
+      ["build", "working"],
+      ["left a dev server", "done"],
+    ]);
+    expect(row.working).toBe(2);
   });
 
   it("leaves out archived tasks and the agents a task started itself", () => {

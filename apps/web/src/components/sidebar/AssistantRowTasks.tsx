@@ -1,5 +1,5 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  type assistantTaskHint,
   deriveAssistantRowTasks,
   type AssistantTaskState,
 } from "@t3tools/client-runtime/state/assistant-row";
@@ -8,12 +8,11 @@ import { T, type Msg, msg, part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { useSideThreadTrigger } from "~/hooks/useSideThreadTrigger";
-import { openSideThread } from "~/lib/sideChatPane";
 import { textDirection } from "~/textDirection";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useDescendantSubagentShells, useMountedSubagentFamily } from "~/state/entities";
+import { isThreadPoppedOut } from "~/threadPopoutStore";
 import { InlineButton } from "../ui/button";
 
 const TASK_STATES = {
@@ -28,52 +27,65 @@ function useAssistantRowTasks(threadRef: ScopedThreadRef) {
   return deriveAssistantRowTasks(threadRef.threadId, useDescendantSubagentShells(threadRef));
 }
 
-/** Opens and closes the list of an assistant's tasks. Draws nothing while no task is known. */
+/**
+ * Opens and closes the list of an assistant's tasks. While tasks are only possible it waits for the
+ * row's hover or focus, since finding out takes a read per assistant.
+ */
 export function AssistantRowTasksToggle(props: {
   readonly threadRef: ScopedThreadRef;
   readonly listId: string;
   readonly expanded: boolean;
   /** Agents running on the assistant's own thread. Some have no thread to list. */
   readonly runningSubagents: number;
+  readonly hint: ReturnType<typeof assistantTaskHint>;
   readonly onExpandedChange: (expanded: boolean) => void;
 }) {
   const gt = useGT();
   const { tasks, working } = useAssistantRowTasks(props.threadRef);
-  const running = Math.max(working, props.runningSubagents);
-  if (tasks.length === 0 && running === 0 && !props.expanded) return null;
+  const active = Math.max(working, props.runningSubagents);
+  const known = tasks.length > 0 || props.hint === "known" || props.expanded;
+  if (!known && props.hint === "none") return null;
   const label =
-    running > 0
+    active > 0
       ? gt`${plural(
-          { count: running },
+          { count: active },
           {
-            one: part`${{ count: running }} task running`,
-            other: part`${{ count: running }} tasks running`,
+            one: part`${{ count: active }} active task`,
+            other: part`${{ count: active }} active tasks`,
           },
         )}`
       : gt`Tasks`;
   return (
-    <InlineButton
-      tone="muted"
-      aria-label={label}
-      aria-expanded={props.expanded}
-      aria-controls={props.expanded ? props.listId : undefined}
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.stopPropagation();
-        props.onExpandedChange(!props.expanded);
-      }}
+    <span
+      className={cn(
+        "inline-flex shrink-0",
+        !known &&
+          "opacity-0 group-any-hover/sidebar-row:opacity-100 group-focus-visible/sidebar-row:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100",
+      )}
     >
-      {running > 0 ? (
-        <>
-          <span aria-hidden className="mr-0.5 size-1.5 rounded-full bg-info" />
-          <span className="tabular-nums">{running}</span>
-        </>
-      ) : null}
-      <ChevronDownIcon
-        aria-hidden
-        className={cn("size-3.5 transition-transform", props.expanded && "rotate-180")}
-      />
-    </InlineButton>
+      <InlineButton
+        tone="muted"
+        aria-label={label}
+        aria-expanded={props.expanded}
+        aria-controls={props.expanded ? props.listId : undefined}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          props.onExpandedChange(!props.expanded);
+        }}
+      >
+        {active > 0 ? (
+          <>
+            <span aria-hidden className="mr-0.5 size-1.5 rounded-full bg-info" />
+            <span className="tabular-nums">{active}</span>
+          </>
+        ) : null}
+        <ChevronDownIcon
+          aria-hidden
+          className={cn("size-3.5 transition-transform", props.expanded && "rotate-180")}
+        />
+      </InlineButton>
+    </span>
   );
 }
 
@@ -89,7 +101,8 @@ function TaskRow(props: { readonly children: ReactNode } & React.ComponentProps<
   );
 }
 
-/** An assistant's own tasks under its row. A task opens beside the assistant's chat. */
+/** An assistant's own tasks under its row. They open in its right panel, whatever the setting for
+    subagents says, so the assistant stays in the main view. */
 export function AssistantRowTaskList(props: {
   readonly threadRef: ScopedThreadRef;
   readonly listId: string;
@@ -99,10 +112,10 @@ export function AssistantRowTaskList(props: {
   const { threadRef, onThreadActivate } = props;
   const messages = useMessages();
   const gt = useGT();
-  const sideThreadTrigger = useSideThreadTrigger();
   useMountedSubagentFamily(threadRef);
   const { tasks } = useAssistantRowTasks(threadRef);
-  const showAssistant = () => {
+  const openBeside = (open: (panel: ReturnType<typeof useRightPanelStore.getState>) => void) => {
+    open(useRightPanelStore.getState());
     if (!props.isRouteThread) onThreadActivate(threadRef);
   };
   return (
@@ -118,15 +131,13 @@ export function AssistantRowTaskList(props: {
         return (
           <TaskRow
             key={task.threadId}
-            {...sideThreadTrigger((intent) => {
-              const opened = openSideThread({
-                threadRef: scopeThreadRef(threadRef.environmentId, task.threadId),
-                panelRef: threadRef,
-                intent,
-                navigate: onThreadActivate,
-              });
-              if (opened === "panel") showAssistant();
-            })}
+            onClick={() =>
+              openBeside((panel) => {
+                // A popped-out chat's panel hides other conversations, but still lists tasks.
+                if (isThreadPoppedOut(threadRef)) panel.open(threadRef, "subagents");
+                else panel.openThread(threadRef, task.threadId);
+              })
+            }
           >
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", state.dot)} />
             <span className="min-w-0 flex-1 truncate" dir={textDirection(task.title)}>
@@ -136,13 +147,8 @@ export function AssistantRowTaskList(props: {
           </TaskRow>
         );
       })}
-      <TaskRow
-        onClick={() => {
-          useRightPanelStore.getState().open(threadRef, "subagents");
-          showAssistant();
-        }}
-      >
-        <T>Show all tasks</T>
+      <TaskRow onClick={() => openBeside((panel) => panel.open(threadRef, "subagents"))}>
+        {tasks.length > 0 ? <T>Show all tasks</T> : <T>View tasks</T>}
       </TaskRow>
     </ul>
   );

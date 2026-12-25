@@ -122,24 +122,26 @@ function AssistantName(props: { readonly threadRef: ScopedThreadRef; readonly ti
   const gt = useGT();
   const renameThread = useRenameThread();
   const canRename = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
-  const [draft, setDraft] = useState<string | null>(null);
+  // The title the edit started from, so leaving the field untouched cannot undo a rename from
+  // another device.
+  const [edit, setEdit] = useState<{ original: string; draft: string } | null>(null);
   // Closing the field can blur it, which must not commit a cancelled or already saved name.
   const settledRef = useRef(false);
 
   const finish = (commit: boolean) => {
     if (settledRef.current) return;
     settledRef.current = true;
-    setDraft(null);
-    if (commit && draft !== null) void renameThread(threadRef, draft, title);
+    setEdit(null);
+    if (commit && edit !== null) void renameThread(threadRef, edit.draft, edit.original);
   };
 
-  if (draft !== null) {
+  if (edit !== null) {
     return (
       <Input
         autoFocus
         aria-label={gt`Assistant name`}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        value={edit.draft}
+        onChange={(event) => setEdit({ ...edit, draft: event.target.value })}
         onFocus={(event) => event.target.select()}
         onBlur={() => finish(true)}
         onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
@@ -168,7 +170,7 @@ function AssistantName(props: { readonly threadRef: ScopedThreadRef; readonly ti
               aria-label={gt`Rename assistant`}
               onClick={() => {
                 settledRef.current = false;
-                setDraft(title);
+                setEdit({ original: title, draft: title });
               }}
             >
               <PencilIcon />
@@ -252,7 +254,7 @@ function TasksSection(props: { readonly threadRef: ScopedThreadRef; readonly run
                     other: part`${{ count: running }} tasks running`,
                   },
                 )}`
-              : gt`See finished tasks`}
+              : gt`View tasks`}
           </span>
           <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
         </button>

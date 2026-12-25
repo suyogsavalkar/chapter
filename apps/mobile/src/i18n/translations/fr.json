@@ -465,7 +465,7 @@
   "923f23c203c37117": "Tasks",
   "f6d4f190da2cebfb": "No tasks yet. Work this assistant hands off shows up here.",
   "41b0854544ece37e": [["count", "plural", { "one": [["count"], " task running"], "other": [["count"], " tasks running"] }]],
-  "e8c81fa971dc2a0f": "See finished tasks",
+  "5e74e5a59bb96fee": "View tasks",
   "8fbfd4461ca4efc4": ["Files in ", ["project"]],
   "159177e235936380": "Changes, terminal and pull requests in this chat.",
   "3c857a9759c68dc6": "Régénération…",

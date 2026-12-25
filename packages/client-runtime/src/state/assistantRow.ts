@@ -2,11 +2,13 @@ import * as DateTime from "effect/DateTime";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { copySorted } from "@t3tools/shared/Array";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
+import { subagentRequest } from "./threadShell.ts";
 import { isSubagentShellActive, shellSubagentStatus } from "./threadSubagents.ts";
 
 const ASSISTANT_ROW_TASK_LIMIT = 4;
@@ -42,21 +44,35 @@ export interface AssistantRowTasks {
   readonly working: number;
 }
 
-type TaskShell = Pick<
-  OrchestrationV2ThreadShell,
-  | "id"
-  | "title"
-  | "lineage"
-  | "status"
-  | "activityRunStatus"
-  | "pendingRuntimeRequest"
-  | "createdAt"
-  | "archivedAt"
->;
+/**
+ * What an assistant's own row says about tasks before its family is read. "possible" covers tasks
+ * that finished before this session, which the shell stream leaves out.
+ */
+export function assistantTaskHint(
+  thread: Pick<
+    EnvironmentThreadShell,
+    "itemCount" | "pendingBackgroundTasks" | "pendingSubagentRequest" | "runningSubagentCount"
+  >,
+): "known" | "possible" | "none" {
+  if (
+    (thread.runningSubagentCount ?? 0) > 0 ||
+    thread.pendingSubagentRequest != null ||
+    thread.pendingBackgroundTasks.some((task) => task.kind === "subagent")
+  ) {
+    return "known";
+  }
+  return thread.itemCount > 0 ? "possible" : "none";
+}
 
-function taskState(shell: TaskShell): AssistantTaskState {
-  if (shell.pendingRuntimeRequest !== null) return "needs-user";
-  if (isSubagentShellActive(shell)) return "working";
+function taskState(shell: OrchestrationV2ThreadShell): AssistantTaskState {
+  if (subagentRequest(shell) !== null) return "needs-user";
+  // Work the task waits on outlives the run that started it. A dev server it left does not count.
+  if (
+    isSubagentShellActive(shell) ||
+    backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
+  ) {
+    return "working";
+  }
   const status = shellSubagentStatus(shell);
   if (status === "failed") return "failed";
   return status === "cancelled" || status === "interrupted" ? "stopped" : "done";
@@ -68,7 +84,7 @@ function taskState(shell: TaskShell): AssistantTaskState {
  */
 export function deriveAssistantRowTasks(
   assistantId: ThreadId,
-  descendants: ReadonlyArray<TaskShell>,
+  descendants: ReadonlyArray<OrchestrationV2ThreadShell>,
 ): AssistantRowTasks {
   const own = descendants
     .filter((shell) => shell.lineage.parentThreadId === assistantId && shell.archivedAt === null)

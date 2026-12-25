@@ -86,7 +86,7 @@ Assistants have their own section at the top of the thread list. Choose **New as
 
 To have an assistant work in an existing project, choose **New assistant** from that project's menu, or filter the thread list to the project first. To keep an existing conversation, choose **Convert to assistant** from an active thread's menu. The messages stay in place.
 
-An assistant keeps its name until you rename it. It stays active even after a quiet scheduled run. It can delegate work to separate threads, which can still settle normally. On desktop, open an assistant's running tasks from the count on its row. Creating an assistant doesn't start a recurring task or keep a model running.
+An assistant keeps its name until you rename it. It stays active even after a quiet scheduled run. It can delegate work to separate threads, which can still settle normally. On desktop, point at an assistant's row and use its arrow to list its tasks. A task opens in the right panel, beside the assistant's chat. Creating an assistant doesn't start a recurring task or keep a model running.
 
 An assistant's chat leaves out coding tools: Git, pull requests, diffs, the terminal, devices, opening the folder in an editor, and the model's reasoning options. Files, the browser, attachments, voice, the model and permissions stay. To bring the tools back for one assistant, choose **Show coding tools** from its thread menu or the command palette. On mobile it's in the menu under the thread's title and in the model settings too. **Hide coding tools** puts them away again. This changes only what you see on that device: running terminals keep running, and what the assistant is allowed to do stays the same.
 

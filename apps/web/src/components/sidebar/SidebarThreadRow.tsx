@@ -2,7 +2,10 @@ import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
-import { assistantRowSummary } from "@t3tools/client-runtime/state/assistant-row";
+import {
+  assistantRowSummary,
+  assistantTaskHint,
+} from "@t3tools/client-runtime/state/assistant-row";
 import { AssistantAvatar } from "../AssistantAvatar";
 import { AssistantThreadIcon } from "../AssistantThreadIcon";
 import { AssistantRowTaskList, AssistantRowTasksToggle } from "./AssistantRowTasks";
@@ -2392,6 +2395,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   listId={tasksListId}
                   expanded={tasksExpanded}
                   runningSubagents={runningSubagents}
+                  hint={assistantTaskHint(thread)}
                   onExpandedChange={setTasksExpanded}
                 />
                 {isUnread ? (

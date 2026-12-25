@@ -835,9 +835,14 @@ function normalizeRevealLine(line: number | undefined): number | null {
 export function migratePersistedRightPanelState(persistedState: unknown): {
   byThreadKey: Record<string, ThreadRightPanelState>;
   threadPanelVisibilityByThreadKey: Record<string, ThreadPanelVisibility>;
+  terminalObservationsByThreadKey: Record<string, PanelTerminalObservation>;
 } {
   if (!persistedState || typeof persistedState !== "object") {
-    return { byThreadKey: {}, threadPanelVisibilityByThreadKey: {} };
+    return {
+      byThreadKey: {},
+      threadPanelVisibilityByThreadKey: {},
+      terminalObservationsByThreadKey: {},
+    };
   }
   const byThreadKey =
     "byThreadKey" in persistedState &&
@@ -1060,7 +1065,24 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
           }),
         )
       : {};
-  return { byThreadKey, threadPanelVisibilityByThreadKey };
+  const terminalObservationsByThreadKey =
+    "terminalObservationsByThreadKey" in persistedState &&
+    persistedState.terminalObservationsByThreadKey &&
+    typeof persistedState.terminalObservationsByThreadKey === "object"
+      ? Object.fromEntries(
+          Object.entries(
+            persistedState.terminalObservationsByThreadKey as Record<string, unknown>,
+          ).flatMap(([threadKey, value]) => {
+            if (!value || typeof value !== "object") return [];
+            const { ids, snapshotId } = value as Record<string, unknown>;
+            if (typeof snapshotId !== "string" || !Array.isArray(ids)) return [];
+            return ids.every((id): id is string => typeof id === "string")
+              ? [[threadKey, { ids, snapshotId }]]
+              : [];
+          }),
+        )
+      : {};
+  return { byThreadKey, threadPanelVisibilityByThreadKey, terminalObservationsByThreadKey };
 }
 
 // One counter for every file tab, so a reopened tab never reuses a request a viewer already handled.
