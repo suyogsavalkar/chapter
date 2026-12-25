@@ -3472,6 +3472,7 @@
   "b9e49ec03efc8383": "No hay ningún hilo activo",
   "fc7b51a6f2a86236": "Elige un hilo para continuar",
   "7543807a82fa9ccd": "Selecciona un hilo existente o crea uno nuevo para empezar.",
+  "09f5dad4df75759a": ["New assistant on ", ["environment"]],
   "bbf9419b8e6f5802": "Inicio",
   "1077226a93f293de": "Añade un proyecto para iniciar tu primer hilo.",
   "816f1f01719edfb5": "Añade un proyecto o empieza sin ninguno.",

@@ -3641,6 +3641,7 @@
   "b9e49ec03efc8383": "Kein aktiver Thread",
   "fc7b51a6f2a86236": "Wähle einen Thread, um weiterzumachen",
   "7543807a82fa9ccd": "Wähle einen vorhandenen Thread oder erstelle einen neuen, um loszulegen.",
+  "09f5dad4df75759a": ["New assistant on ", ["environment"]],
   "bbf9419b8e6f5802": "Start",
   "1077226a93f293de": "Füge ein Projekt hinzu, um deinen ersten Thread zu starten.",
   "816f1f01719edfb5": "Füge ein Projekt hinzu oder starte ohne.",

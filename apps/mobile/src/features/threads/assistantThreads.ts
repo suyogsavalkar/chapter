@@ -67,25 +67,28 @@ export function useAssistantSupport(
   );
 }
 
-/** The connected machines where "New assistant" works without a project, best match first. */
+/** The connected machines where "New assistant" works without a project, the current one first. */
 export function useAssistantEnvironments(onScreen: EnvironmentId | null) {
   const environments = useWorkspaceEnvironments();
   const operable = useEnvironmentsWithScope(environments, AuthOrchestrationOperateScope);
   // Without providers, so a provider status push leaves the screens that list these alone.
   const configs = useAtomValue(environmentPresentations.serverConfigsAtom);
-  return useMemo(() => {
-    const labels = new Map(
-      environments
-        .filter(({ connectionState }) => connectionState === "connected")
-        .map(({ environmentId, environmentLabel }) => [environmentId, environmentLabel]),
-    );
-    return listAssistantEnvironments({
-      preferred: onScreen,
-      connected: [...labels.keys()],
-      canCreate: (id) =>
-        operable.has(id) && configs.get(id)?.environment.capabilities.assistantWorkspaces === true,
-    }).map((environmentId) => ({ environmentId, label: labels.get(environmentId)! }));
-  }, [configs, environments, onScreen, operable]);
+  return useMemo(
+    () =>
+      listAssistantEnvironments({
+        current: onScreen,
+        environments,
+        canCreate: ({ environmentId, connectionState }) =>
+          connectionState === "connected" &&
+          operable.has(environmentId) &&
+          configs.get(environmentId)?.environment.capabilities.assistantWorkspaces === true,
+      }).map(({ environment: { environmentId, environmentLabel }, named }) => ({
+        environmentId,
+        label: environmentLabel,
+        named,
+      })),
+    [configs, environments, onScreen, operable],
+  );
 }
 
 export async function setThreadRole(

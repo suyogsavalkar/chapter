@@ -1689,13 +1689,13 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  for (const { environmentId, label } of assistantEnvironments) {
+  for (const { environmentId, label, named } of assistantEnvironments) {
     actionItems.push({
       kind: "action",
       value: `action:new-assistant:${environmentId}`,
       searchTerms: ["new assistant", "assistant", "create", "agent", "no project", label],
       title: gt`New assistant`,
-      ...(assistantEnvironments.length > 1 && { description: label }),
+      ...(named && { description: label }),
       icon: <BriefcaseBusinessIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         openNewAssistantDialog({ environmentId });

@@ -82,7 +82,7 @@ On web and desktop, set **Settings → General → Project order** to **Manual**
 
 ## Keep an assistant in your list
 
-Search for **New assistant** in the command palette and give it a name. On mobile, it's also on the **Choose project** screen. You don't need a project. Chapter makes a folder for the assistant's files and lists it as a project. The folder stays if you rename or delete the assistant.
+Search for **New assistant** in the command palette and give it a name. On mobile, it's also on the **Choose project** screen. You don't need a project. Chapter makes a folder for the assistant's files and lists it as a project. If you use more than one machine, pick the one it should work on, because the assistant stays there. The folder stays if you rename or delete the assistant.
 
 To have an assistant work in an existing project, open that project's menu and choose **New assistant**. To keep an existing conversation, choose **Convert to assistant** from an active thread's menu. The messages stay in place.
 

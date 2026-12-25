@@ -360,13 +360,16 @@ export const makeAttachmentSender = Effect.gen(function* () {
   });
 });
 
-export const launchThread = Effect.fn("ThreadMessageIntake.launchThread")(function* (
-  input: ThreadLaunch.ThreadLaunchInput,
-) {
+/** `prepare` runs last before the launch, for work a refused attachment must not leave behind. */
+export const launchThread = Effect.fn("ThreadMessageIntake.launchThread")(function* <
+  E = never,
+  R = never,
+>(input: ThreadLaunch.ThreadLaunchInput, prepare: Effect.Effect<unknown, E, R> = Effect.void) {
   const launches = yield* ThreadLaunch.ThreadLaunchService;
   yield* AttachmentClaims.validateAttachmentLimits(input.initialMessage?.attachments ?? []);
   if (!input.initialMessage?.attachments.some(AttachmentClaims.attachmentIsPendingUpload)) {
-    return yield* launches.launch(input);
+    // A caller that goes away in between must not leave the preparation without its launch.
+    return yield* prepare.pipe(Effect.andThen(launches.launch(input)), Effect.uninterruptible);
   }
   if (input.threadId === undefined) {
     return yield* new AttachmentClaims.AttachmentClaimError({
@@ -377,7 +380,7 @@ export const launchThread = Effect.fn("ThreadMessageIntake.launchThread")(functi
     threadId: input.threadId,
     attachments: input.initialMessage.attachments,
   });
-  return yield* launches
+  const launch = launches
     .launch({
       ...input,
       initialMessage: {
@@ -420,4 +423,9 @@ export const launchThread = Effect.fn("ThreadMessageIntake.launchThread")(functi
           : Effect.void;
       }),
     );
+  return yield* prepare.pipe(
+    Effect.onError(() => AttachmentClaims.releaseClaimedAttachments(claimed.claimedPaths)),
+    Effect.andThen(launch),
+    Effect.uninterruptible,
+  );
 });

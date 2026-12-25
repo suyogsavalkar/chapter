@@ -3,6 +3,7 @@ import type {
   OrchestrationV2CreateAssistantInput,
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
+import { managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import type { ThreadWorkspaceDestination } from "@t3tools/contracts/rpc";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -23,7 +24,9 @@ import {
 } from "../orchestration-v2/Orchestrator.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -72,7 +75,8 @@ export class ThreadWorkspaceService extends Context.Service<
     }) => Effect.Effect<{ readonly projectId: ProjectId }, ThreadWorkspaceError>;
     /**
      * Creates an assistant in a folder of its own, without a project to pick. Repeating a call
-     * with the same `threadId` returns the assistant the first one made.
+     * with the same `threadId` returns the assistant the first one made; an id that belongs to
+     * any other thread is refused.
      */
     readonly createAssistant: (
       input: OrchestrationV2CreateAssistantInput,
@@ -84,6 +88,8 @@ const make = Effect.gen(function* () {
   const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const projects = yield* ProjectService.ProjectService;
   const threads = yield* ThreadManagementService.ThreadManagementService;
+  const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const random = yield* SecureRandom.SecureRandom;
   const path = yield* Path.Path;
@@ -410,16 +416,27 @@ const make = Effect.gen(function* () {
   )(
     function* (input) {
       const { threadId } = input;
-      const existing = yield* threads
-        .getThreadShell(threadId)
+      const ownProjectId = ManagedProjectFolders.assistantProjectId(threadId);
+      const existing = yield* projections
+        .findThread(threadId)
         .pipe(Effect.mapError(fail("Could not read the thread.")));
-      if (existing !== null) return { projectId: existing.projectId };
+      if (existing !== null) {
+        if (
+          existing.deletedAt === null &&
+          existing.threadRole === "assistant" &&
+          existing.projectId === ownProjectId
+        )
+          return { projectId: ownProjectId };
+        return yield* new ThreadWorkspaceError({
+          reason: "This id already belongs to another thread. Create the assistant again.",
+        });
+      }
       // Each attempt needs its own id: a recorded rejection would refuse every later retry.
       const commandId = CommandId.make(`assistant-create:${yield* randomId}`);
-      // Checked before the folder exists, so a refused provider leaves nothing behind.
+      // Checked before the folder exists, so a refused request leaves nothing behind.
       yield* threads
         .assertProviderInstanceEnabled({
-          projectId: ManagedProjectFolders.assistantProjectId(threadId),
+          projectId: ownProjectId,
           commandId,
           instanceId: input.modelSelection.instanceId,
         })
@@ -428,6 +445,8 @@ const make = Effect.gen(function* () {
             fail("The selected provider is turned off. Turn it on in Settings, then try again."),
           ),
         );
+      const denial = managedRuntimeModeDenial(serverSettings.managedPolicy, input.runtimeMode);
+      if (denial !== undefined) return yield* new ThreadWorkspaceError({ reason: denial });
       const { projectId } = yield* managedFolders
         .ensureAssistantProject({ threadId, title: input.title })
         .pipe(Effect.mapError((cause) => fail(cause.message)(cause)));

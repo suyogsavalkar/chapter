@@ -1,5 +1,6 @@
 import {
   CommandId,
+  type ProjectId,
   type RunId,
   type ThreadId,
   type EnvironmentId,
@@ -29,6 +30,7 @@ import {
 } from "./runtime.ts";
 import { waitForTitleRegenerationOutcome } from "./threadTitleRegeneration.ts";
 import {
+  type CreateAssistantInput,
   type InterruptThreadTurnInput,
   type UpdateThreadMetadataInput,
   archiveThread,
@@ -263,10 +265,38 @@ export function createThreadEnvironmentAtoms<R, E>(
     input: { readonly threadId: ThreadId; readonly server: string; readonly noticeAt: number },
   ) =>
     mcpNoticeSignedInFamily(JSON.stringify([mcpSignInKey(environmentId, input), input.noticeAt]));
+  const createProjectAssistant = threadCommand("create-assistant", createAssistant);
+  const createOwnFolderAssistant = inThreadOrder(
+    createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:commands:thread:create-own-folder-assistant",
+      tag: WS_METHODS.threadsCreateAssistant,
+    }),
+    (input) => input.threadId,
+  );
+  /** Works in the root of `projectId`; without one, the server gives it a folder of its own. */
+  const createAssistantCommand = {
+    label: createProjectAssistant.label,
+    run: Effect.fn("ThreadCommands.createAssistant")(function* (
+      registry: AtomRegistry.AtomRegistry,
+      {
+        environmentId,
+        input: { projectId, ...input },
+      }: Target<Omit<CreateAssistantInput, "projectId"> & { readonly projectId?: ProjectId }>,
+    ) {
+      if (projectId === undefined) {
+        yield* createOwnFolderAssistant.run(registry, { environmentId, input });
+      } else {
+        yield* createProjectAssistant.run(registry, {
+          environmentId,
+          input: { ...input, projectId },
+        });
+      }
+    }),
+  };
   const sent = {
     armTitleRegeneration: threadCommand("regenerate-title", armTitleRegeneration),
 
-    createAssistant: threadCommand("create-assistant", createAssistant),
+    createAssistant: createAssistantCommand,
     delete: threadCommand("delete", deleteThread),
     closeGuestShare: threadCommand("close-guest-share", closeGuestShare),
     resolveGuestMessage: threadCommand("resolve-guest-message", resolveGuestMessage),

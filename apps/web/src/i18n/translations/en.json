@@ -2963,6 +2963,7 @@
   "b9e49ec03efc8383": "No active thread",
   "fc7b51a6f2a86236": "Pick a thread to continue",
   "7543807a82fa9ccd": "Select an existing thread or create a new one to get started.",
+  "09f5dad4df75759a": ["New assistant on ", ["environment"]],
   "bbf9419b8e6f5802": "Home",
   "1077226a93f293de": "Add a project to start your first thread.",
   "816f1f01719edfb5": "Add a project, or start without one.",

@@ -454,11 +454,11 @@ export function CommandPalette(props: {
       });
     }
     actions.unshift(
-      ...assistantEnvironments.map(({ environmentId, label }) => ({
+      ...assistantEnvironments.map(({ environmentId, label, named }) => ({
         key: `newAssistant:${environmentId}`,
         kind: "action" as const,
         title: gt`New assistant`,
-        ...(assistantEnvironments.length > 1 && { detail: gt`On ${{ environment: label }}` }),
+        ...(named && { detail: gt`On ${{ environment: label }}` }),
         searchTerms: ["create", "assistant", "persistent", "no project"],
         run: () => void promptNewAssistant({ environmentId }, selectDetail),
       })),

@@ -316,6 +316,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const assistantEnvironments = useAssistantEnvironments(selectedEnvironmentId);
   // Shared content and a draft losing its project both need a project here, not an assistant.
   const assistantEnvironment = routeShareId || routeDraftId ? undefined : assistantEnvironments[0];
+  const choosesAssistantEnvironment = assistantEnvironments.length > 1;
   const pendingScratchRef = useRef<AbortController | null>(null);
   const cancelPendingScratch = useCallback(() => {
     pendingScratchRef.current?.abort();
@@ -479,16 +480,25 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
             <NoProjectRow
               title={gt`New assistant`}
               detail={
-                assistantEnvironments.length > 1
-                  ? gt`On ${{ environment: assistantEnvironment.label }}`
-                  : gt`Keeps its name and stays in your list`
+                choosesAssistantEnvironment
+                  ? gt`Choose where it works`
+                  : assistantEnvironment.named
+                    ? gt`On ${{ environment: assistantEnvironment.label }}`
+                    : gt`Keeps its name and stays in your list`
               }
               icon="person.crop.circle"
               onPress={() => {
                 cancelPendingScratch();
-                void promptNewAssistant(
-                  { environmentId: assistantEnvironment.environmentId },
-                  selectDetail,
+                if (!choosesAssistantEnvironment) {
+                  void promptNewAssistant(assistantEnvironment, selectDetail);
+                  return;
+                }
+                void Dialog.choose(
+                  gt`New assistant`,
+                  assistantEnvironments.map((environment) => ({
+                    text: gt`On ${{ environment: environment.label }}`,
+                    onPress: () => void promptNewAssistant(environment, selectDetail),
+                  })),
                 );
               }}
             />

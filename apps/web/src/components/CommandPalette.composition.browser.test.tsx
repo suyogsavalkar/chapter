@@ -10,6 +10,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { act, render, stubGlobal } from "../../test/render";
 import { CommandPalette } from "./CommandPalette";
 import { NewAssistantDialogHost } from "./NewAssistantDialog";
+import { NoProjectsHero } from "./NoProjectsHero";
 import { toastManager } from "./ui/toast";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId } from "../composerDraftStore";
@@ -29,6 +30,7 @@ const scopes = vi.hoisted(() => ({
   isBrowsePending: false,
   lookupRepository: vi.fn(),
   hasRemote: false,
+  remoteMakesAssistants: false,
   projects: [] as EnvironmentProject[],
   remoteProviders: [] as ServerProvider[],
   browse: vi.fn().mockResolvedValue({ _tag: "Success", value: { entries: [] } }),
@@ -48,6 +50,7 @@ const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = 
   scopes.denied = deniedScope;
   scopes.sourceControl = sourceControl;
   scopes.hasRemote = false;
+  scopes.remoteMakesAssistants = false;
   scopes.projects = [];
   scopes.remoteProviders = [];
   scopes.browse.mockClear();
@@ -142,7 +145,10 @@ vi.mock("../state/environments", async (original) => ({
               connection: { phase: "connected" },
               entry: { target: { _tag: "BearerConnectionTarget", connectionId: "saved:remote" } },
               serverConfig: {
-                environment: { platform: { os: "linux" }, capabilities: {} },
+                environment: {
+                  platform: { os: "linux" },
+                  capabilities: { assistantWorkspaces: scopes.remoteMakesAssistants },
+                },
                 settings: { addProjectBaseDirectory: "/remote/" },
                 providers: scopes.remoteProviders,
               },
@@ -237,6 +243,32 @@ it("starts a new assistant with no projects, only on a machine that can make its
   // The remote's older server lacks the capability; two entries would fail this strict locator.
   await page.getByText("New assistant", { exact: true }).click();
   await expect.element(page.getByRole("textbox", { name: "Assistant name" })).toBeVisible();
+  // An open dialog outlives its render.
+  await userEvent.keyboard("{Escape}");
+  await expect
+    .element(page.getByRole("textbox", { name: "Assistant name" }))
+    .not.toBeInTheDocument();
+});
+
+it("lets the home page choose which machine a new assistant works on", async () => {
+  setup();
+  scopes.hasRemote = true;
+  scopes.remoteMakesAssistants = true;
+  await using _screen = await render(
+    <>
+      <NoProjectsHero />
+      <NewAssistantDialogHost />
+    </>,
+  );
+  await page.getByRole("button", { name: "New assistant" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "On Local" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "On Build machine" }).click();
+  await expect.element(page.getByRole("textbox", { name: "Assistant name" })).toBeVisible();
+  // An open dialog outlives its render.
+  await userEvent.keyboard("{Escape}");
+  await expect
+    .element(page.getByRole("textbox", { name: "Assistant name" }))
+    .not.toBeInTheDocument();
 });
 
 it("rejects a picked POSIX folder whose name ends in a space instead of adding its sibling", async () => {

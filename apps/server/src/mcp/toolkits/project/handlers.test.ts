@@ -3,6 +3,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { EnvironmentId, EventId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -24,6 +25,8 @@ import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.t
 import * as Project from "../../../project/ProjectService.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ProviderRegistryMock from "../../../provider/testUtils/providerRegistryMock.ts";
+import * as ServerConfig from "../../../config.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -46,6 +49,7 @@ const clientLaunchHarness = (input: {
   readonly defaultAutoPull?: boolean;
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
+  readonly managedPolicy?: ManagedPolicySummary;
   readonly checkWorktreeBase?: ThreadLaunch.ThreadLaunchService["Service"]["checkWorktreeBase"];
   readonly hostedAppUrl?: string;
   /** The orchestrator refuses the new thread's mode, as under a managed ceiling. */
@@ -218,6 +222,17 @@ const clientLaunchHarness = (input: {
     ),
   ).pipe(Layer.provide(layerSupport));
 
+  const layerWrappedSettings =
+    input.managedPolicy === undefined
+      ? Layer.empty
+      : Layer.effect(
+          ServerSettings.ServerSettingsService,
+          Effect.map(ServerSettings.ServerSettingsService, (real) => ({
+            ...real,
+            managedPolicy: input.managedPolicy!,
+          })),
+        ).pipe(Layer.provide(layerSupport));
+
   const layerWrappedImport =
     input.importThread === undefined
       ? Layer.empty
@@ -239,6 +254,7 @@ const clientLaunchHarness = (input: {
     layerWrappedProjects,
     layerWrappedManagedFolders,
     layerWrappedImport,
+    layerWrappedSettings,
     Layer.succeed(McpInvocationContext.McpInvocationContext, {
       environmentId,
       requestNamespace: "client:session-1",
@@ -286,6 +302,37 @@ const clientLaunchHarness = (input: {
     return { projectId, modelSelection, built, call };
   });
 };
+
+const readyProvider = (driver: string, overrides?: Partial<ServerProvider>): ServerProvider => ({
+  instanceId: ProviderInstanceId.make(driver),
+  driver: ProviderDriverKind.make(driver),
+  enabled: true,
+  installed: true,
+  status: "ready",
+  version: null,
+  auth: { status: "authenticated" },
+  checkedAt: "2026-01-01T00:00:00Z",
+  models: [],
+  slashCommands: [],
+  skills: [],
+  ...overrides,
+});
+
+/** What an assistant's launch made on disk and in the project list. */
+const assistantFolders = Effect.gen(function* () {
+  const { baseDir } = yield* ServerConfig.ServerConfig;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { projects } = yield* Project.ProjectService.pipe(
+    Effect.flatMap((service) => service.snapshot),
+  );
+  return {
+    folders: yield* fileSystem
+      .readDirectory(path.join(baseDir, "assistants"))
+      .pipe(Effect.orElseSucceed(() => [])),
+    projects: projects.filter((project) => project.id.startsWith("assistant:")),
+  };
+});
 
 it.effect(
   "a client launches with the project's default model and mode, capped at its ceiling",
@@ -803,6 +850,156 @@ it.effect(
     ),
 );
 
+it.effect("an assistant that names no model starts with a provider that is ready to use", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const model = (slug: string, isDefault: boolean) => ({
+        slug,
+        name: slug,
+        isCustom: false,
+        isDefault,
+        capabilities: null,
+      });
+      const signedOut = readyProvider("claudeAgent", {
+        status: "error",
+        auth: { status: "unauthenticated" },
+        models: [model("claude-opus", true)],
+      });
+      const launch = Effect.fn("test.launchNameOnly")(function* (
+        providers: ReadonlyArray<ServerProvider>,
+      ) {
+        const { built, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched: [],
+          providers,
+        });
+        const result = (yield* call("t3_thread_launch", {
+          title: "Maya",
+          threadRole: "assistant",
+        })).at(-1)?.result;
+        return { result, made: yield* assistantFolders.pipe(Effect.provideContext(built)) };
+      });
+
+      const ready = yield* launch([
+        signedOut,
+        // On in its snapshot, off in this environment's settings.
+        readyProvider("cursor", { models: [model("auto", true)] }),
+        readyProvider("codex", { models: [model("gpt-mini", false), model("gpt-main", true)] }),
+      ]);
+      expect(ready.result).toMatchObject({
+        modelSelection: { instanceId: "codex", model: "gpt-main" },
+      });
+
+      const none = yield* launch([signedOut]);
+      expect(none.result).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("no provider is ready"),
+      });
+      expect(none.made).toEqual({ folders: [], projects: [] });
+    }),
+  ),
+);
+
+it.effect("a refused assistant launch leaves no folder, project or launch behind", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const { modelSelection, built, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        managedPolicy: {
+          organization: "Example Corp",
+          lockedSettings: [],
+          limits: { maxRuntimeMode: "auto-accept-edits" },
+        },
+        callerThread: {
+          ...liveThreadShell(ThreadId.make("thread:bot"), {
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            activeRunId: RunId.make("run:bot"),
+          }),
+          projectId: ProjectId.make("project:client-target"),
+        },
+      });
+      const allowed = {
+        title: "Maya",
+        threadRole: "assistant",
+        modelSelection,
+        runtimeMode: "auto-accept-edits",
+      } as const;
+      const refusal = (input: Parameters<typeof call<"t3_thread_launch">>[1]) =>
+        call("t3_thread_launch", input).pipe(Effect.map((collected) => collected.at(-1)?.result));
+
+      const needsProject = {
+        code: "invalid_request",
+        message: expect.stringContaining("Pass projectId"),
+      };
+      expect(yield* refusal({ ...allowed, workspaceStrategy: { type: "worktree" } })).toMatchObject(
+        needsProject,
+      );
+      expect(
+        yield* refusal({
+          ...allowed,
+          workspaceStrategy: { type: "existing_worktree", worktreePath: "/worktrees/bot" },
+        }),
+      ).toMatchObject(needsProject);
+      expect(yield* refusal({ ...allowed, runtimeMode: "full-access" })).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("Example Corp limits threads to"),
+      });
+      expect(
+        yield* refusal({
+          ...allowed,
+          modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model: "auto" },
+        }),
+      ).toMatchObject({ code: "invalid_request" });
+      expect(
+        yield* refusal({
+          ...allowed,
+          message: "Read this",
+          attachments: [
+            {
+              type: "file",
+              id: "pending-00000000-0000-4000-8000-0000000000aa-txt",
+              name: "gone.txt",
+              mimeType: "text/plain",
+              sizeBytes: 4,
+            },
+          ],
+        }),
+      ).toMatchObject({
+        code: "orchestration_error",
+        message: expect.stringContaining("gone.txt"),
+      });
+
+      // The orchestrator refuses these only once the launch reaches it.
+      expect(
+        yield* refusal({
+          ...allowed,
+          delegatedFrom: {
+            environmentId: EnvironmentId.make("elsewhere"),
+            threadId: ThreadId.make("thread-there"),
+            title: "There",
+          },
+        }),
+      ).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("cannot be an assistant"),
+      });
+
+      expect(launched).toEqual([]);
+      expect(yield* assistantFolders.pipe(Effect.provideContext(built))).toEqual({
+        folders: [],
+        projects: [],
+      });
+
+      expect(yield* refusal(allowed)).toMatchObject({ projectId: launched[0]?.projectId });
+      const made = yield* assistantFolders.pipe(Effect.provideContext(built));
+      expect([made.folders.length, made.projects.length]).toEqual([1, 1]);
+    }),
+  ),
+);
+
 it.effect("a launch binds only an existing checkout that is one of the project's worktrees", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -1077,27 +1274,15 @@ it.effect("a client launches with the fallback for an exhausted default", () =>
     Effect.gen(function* () {
       const launched: ThreadLaunch.ThreadLaunchInput[] = [];
       const fallbackModel = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.1-sol" };
-      const providers: ServerProvider[] = ["claudeAgent", "codex"].map((driver) => ({
-        instanceId: ProviderInstanceId.make(driver),
-        driver: ProviderDriverKind.make(driver),
-        enabled: true,
-        installed: true,
-        status: "ready",
-        version: null,
-        auth: { status: "authenticated" },
-        checkedAt: "2026-01-01T00:00:00Z",
-        models: [],
-        slashCommands: [],
-        skills: [],
-        ...(driver === "claudeAgent"
-          ? {
-              usageLimits: {
-                checkedAt: "2026-01-01T00:00:00Z",
-                windows: [{ id: "session", kind: "session", label: "Session", usedPercent: 100 }],
-              },
-            }
-          : {}),
-      }));
+      const providers = [
+        readyProvider("claudeAgent", {
+          usageLimits: {
+            checkedAt: "2026-01-01T00:00:00Z",
+            windows: [{ id: "session", kind: "session", label: "Session", usedPercent: 100 }],
+          },
+        }),
+        readyProvider("codex"),
+      ];
       const { projectId, call } = yield* clientLaunchHarness({
         runtimeModeCeiling: "full-access",
         launched,

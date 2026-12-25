@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import type { AuthEnvironmentScope, AuthSessionState } from "@t3tools/contracts/auth";
 import {
   CommandId,
   EnvironmentId,
@@ -10,10 +11,12 @@ import {
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2Command,
+  type OrchestrationV2CreateAssistantInput,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ThreadFamily,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -34,9 +37,11 @@ import * as EnvironmentRegistry from "../connection/registry.ts";
 import {
   AVAILABLE_CONNECTION_STATE,
   BearerConnectionTarget,
+  type PreparedConnection,
   type SupervisorConnectionState,
 } from "../connection/model.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
+import * as RpcHttp from "../rpc/http.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import {
   makeThreadTriageOutboxStore,
@@ -113,7 +118,10 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
   readonly family?: (input: {
     threadId: ThreadId;
   }) => Effect.Effect<OrchestrationV2ThreadFamily, Error>;
+  /** What the host says this client may do. */
+  readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
 }) {
+  const assistants: OrchestrationV2CreateAssistantInput[] = [];
   const requests = yield* Queue.unbounded<{
     command: OrchestrationV2Command;
     reply: Deferred.Deferred<{ sequence: number }, Error>;
@@ -129,6 +137,11 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
         }),
       [ORCHESTRATION_V2_WS_METHODS.getThreadFamily]: (input: { threadId: ThreadId }) =>
         options?.family?.(input) ?? Effect.die("unused"),
+      [WS_METHODS.threadsCreateAssistant]: (input: OrchestrationV2CreateAssistantInput) =>
+        Effect.sync(() => {
+          assistants.push(input);
+          return { projectId: ProjectId.make("own-folder") };
+        }),
     },
   } as unknown as RpcSession);
   const session = yield* SubscriptionRef.make(
@@ -140,14 +153,25 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
     desired: true,
     phase: "connected",
   });
+  const target = new BearerConnectionTarget({
+    environmentId: ENVIRONMENT_ID,
+    label: "Test",
+    connectionId: "test",
+  });
   const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-    target: new BearerConnectionTarget({
-      environmentId: ENVIRONMENT_ID,
-      label: "Test",
-      connectionId: "test",
-    }),
+    target,
     state: connection,
     session,
+    prepared: yield* SubscriptionRef.make(
+      Option.some<PreparedConnection>({
+        environmentId: ENVIRONMENT_ID,
+        label: "Test",
+        httpBaseUrl: "https://environment.example.test",
+        socketUrl: "wss://environment.example.test/ws",
+        httpAuthorization: { _tag: "Bearer", token: "bearer-token" },
+        target,
+      }),
+    ),
   } as EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
   const storage = options?.storage ?? { value: null };
   const store = makeThreadTriageOutboxStore(
@@ -210,6 +234,18 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
             SecureRandom.make((size) => new Uint8Array(size).fill(++randomCalls % 256)),
           ),
           Layer.succeed(ThreadTriageOutboxStore, store),
+          RpcHttp.layerRemoteHttpClient(async () =>
+            Response.json({
+              authenticated: true,
+              auth: {
+                policy: "remote-reachable",
+                bootstrapMethods: [],
+                sessionMethods: [],
+                sessionCookieName: "t3_session",
+              },
+              scopes: options?.scopes ?? [],
+            } satisfies AuthSessionState),
+          ),
           Layer.succeed(
             EnvironmentThreads.EnvironmentThreads,
             EnvironmentThreads.EnvironmentThreads.of({
@@ -244,10 +280,63 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
     reconnect,
     store,
     requests,
+    assistants,
     reconciled,
     connection,
     connectionFollowed,
   };
+});
+
+describe("creating an assistant", () => {
+  const assistant = {
+    threadId: ThreadId.make("assistant"),
+    title: "Maya",
+    creationSource: "web",
+    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+  } as const;
+
+  it.effect("asks the host for a folder when the client may operate it", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ scopes: ["orchestration:read", "orchestration:operate"] });
+      yield* h.commands.createAssistant.run(h.registry, {
+        environmentId: ENVIRONMENT_ID,
+        input: assistant,
+      });
+      expect(h.assistants).toEqual([assistant]);
+      expect(yield* Queue.size(h.requests)).toBe(0);
+    }),
+  );
+
+  it.effect("sends nothing when the client may only read", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ scopes: ["orchestration:read"] });
+      const error = yield* h.commands.createAssistant
+        .run(h.registry, { environmentId: ENVIRONMENT_ID, input: assistant })
+        .pipe(Effect.flip);
+      expect(error).toMatchObject({
+        _tag: "EnvironmentAuthorizationError",
+        requiredScope: "orchestration:operate",
+      });
+      expect(h.assistants).toEqual([]);
+    }),
+  );
+
+  it.effect("creates it in the project it was given", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ scopes: ["orchestration:read", "orchestration:operate"] });
+      const input = { ...assistant, projectId: ProjectId.make("project") };
+      const created = yield* h.commands.createAssistant
+        .run(h.registry, { environmentId: ENVIRONMENT_ID, input })
+        .pipe(Effect.forkChild);
+      const { command, reply } = yield* Queue.take(h.requests);
+      expect(command).toMatchObject({ type: "thread.create", threadRole: "assistant", ...input });
+      yield* Deferred.succeed(reply, { sequence: 2 });
+      yield* Fiber.join(created);
+      expect(h.assistants).toEqual([]);
+    }),
+  );
 });
 
 describe("history loading", () => {

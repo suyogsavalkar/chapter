@@ -569,42 +569,141 @@ it.effect(
       const created = yield* reopen(
         Effect.gen(function* () {
           const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
-          const racers = yield* Effect.all(
-            Array.from({ length: 8 }, () =>
-              folders.ensureAssistantProject({ threadId, title: "Maya Marketing" }),
-            ),
+          // The user can edit the name between attempts; the assistant is still the same one.
+          const racers = yield* Effect.forEach(
+            ["Maya Marketing", "Maya", "Leo", "Maya Marketing"],
+            (title) => folders.ensureAssistantProject({ threadId, title }),
             { concurrency: "unbounded" },
           );
           assert.lengthOf([...new Set(racers.map((result) => result.projectId))], 1);
           return racers[0]!;
         }),
       );
-      yield* fileSystem.writeFileString(
-        path.join(root, "maya-marketing-3d4c5b6a", "notes.md"),
-        "audience",
-      );
+      const [name, ...others] = yield* fileSystem.readDirectory(root);
+      assert.deepEqual(others, []);
+      assert.match(name!, /^maya-marketing-[0-9a-f]{24}$/);
+      yield* fileSystem.writeFileString(path.join(root, name!, "notes.md"), "audience");
 
       yield* reopen(
         Effect.gen(function* () {
           const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
           const projects = yield* ProjectService.ProjectService;
-          // The user can edit the name between attempts; the assistant is still the same one.
-          const again = yield* folders.ensureAssistantProject({ threadId, title: "Maya" });
-          assert.deepEqual(again, created);
+          assert.deepEqual(
+            yield* folders.ensureAssistantProject({ threadId, title: "Maya" }),
+            created,
+          );
           const { projects: listed } = yield* projects.snapshot;
           assert.deepEqual(
             listed.map((project) => [project.title, project.workspaceRoot]),
-            [["Maya Marketing", path.join(root, "maya-marketing-3d4c5b6a")]],
+            [["Maya Marketing", path.join(root, name!)]],
           );
         }),
       );
-      assert.deepEqual(yield* fileSystem.readDirectory(root), ["maya-marketing-3d4c5b6a"]);
-      assert.deepEqual(
-        yield* fileSystem.readDirectory(path.join(root, "maya-marketing-3d4c5b6a")),
-        ["notes.md"],
-      );
+      assert.deepEqual(yield* fileSystem.readDirectory(root), [name]);
+      assert.deepEqual(yield* fileSystem.readDirectory(path.join(root, name!)), ["notes.md"]);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
+
+it.effect("gives assistants whose ids share an ending their own folders", () =>
+  withScratch(({ baseDir }) =>
+    Effect.gen(function* () {
+      const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      for (const id of ["one-3d4c5b6a", "two-3d4c5b6a"]) {
+        yield* folders.ensureAssistantProject({ threadId: ThreadId.make(id), title: "Maya" });
+      }
+      assert.lengthOf(yield* fileSystem.readDirectory(path.join(baseDir, "assistants")), 2);
+    }),
+  ),
+);
+
+it.effect(
+  "reuses the folder of an attempt that never got its project, but not a link in it",
+  () => {
+    let refuseCreate = true;
+    return withScratch(
+      ({ baseDir }) =>
+        Effect.gen(function* () {
+          // A repository around the Chapter home makes `git init` part of preparing the folder.
+          yield* git(baseDir, ["init"]);
+          const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+          const projects = yield* ProjectService.ProjectService;
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const threadId = ThreadId.make("assistant-interrupted");
+          const root = path.join(baseDir, "assistants");
+          const attempt = (title: string) =>
+            folders.ensureAssistantProject({ threadId, title }).pipe(Effect.exit);
+
+          assert.isTrue(Exit.isFailure(yield* attempt("Maya")));
+          refuseCreate = false;
+          const [name] = yield* fileSystem.readDirectory(root);
+          const folder = path.join(root, name!);
+          const elsewhere = path.join(baseDir, "elsewhere");
+          yield* fileSystem.makeDirectory(elsewhere);
+          yield* fileSystem.remove(folder, { recursive: true });
+          yield* fileSystem.symlink(elsewhere, folder);
+          assert.isTrue(Exit.isFailure(yield* attempt("Maya")));
+          assert.deepEqual(yield* fileSystem.readDirectory(elsewhere), []);
+          assert.lengthOf((yield* projects.snapshot).projects, 0);
+
+          yield* fileSystem.remove(folder);
+          yield* fileSystem.makeDirectory(folder);
+          assert.isTrue(Exit.isSuccess(yield* attempt("Leo")));
+          assert.deepEqual(yield* fileSystem.readDirectory(root), [name]);
+          assert.deepEqual(
+            (yield* projects.snapshot).projects.map((project) => project.workspaceRoot),
+            [folder],
+          );
+        }),
+      {
+        projects: (real) => ({
+          ...real,
+          create: (input) => (refuseCreate ? Effect.interrupt : real.create(input)),
+        }),
+      },
+    );
+  },
+);
+
+it.effect("does not give an assistant a folder that another project owns", () => {
+  let refuseCreate = true;
+  return withScratch(
+    ({ baseDir }) =>
+      Effect.gen(function* () {
+        const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+        const projects = yield* ProjectService.ProjectService;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const threadId = ThreadId.make("assistant-adopted-folder");
+        const attempt = folders
+          .ensureAssistantProject({ threadId, title: "Maya" })
+          .pipe(Effect.exit);
+        yield* attempt;
+        refuseCreate = false;
+        const root = path.join(baseDir, "assistants");
+        const [name] = yield* fileSystem.readDirectory(root);
+        yield* projects.create({
+          commandId: CommandId.make("adopt-folder"),
+          projectId: ProjectId.make("adopted"),
+          title: "Adopted",
+          workspaceRoot: path.join(root, name!),
+        });
+        assert.isTrue(Exit.isFailure(yield* attempt));
+        assert.deepEqual(
+          (yield* projects.snapshot).projects.map((project) => project.id),
+          [ProjectId.make("adopted")],
+        );
+      }),
+    {
+      projects: (real) => ({
+        ...real,
+        create: (input) => (refuseCreate ? Effect.interrupt : real.create(input)),
+      }),
+    },
+  );
+});
 
 it.effect("keeps an assistant's folder apart from a repository around the Chapter home", () =>
   withScratch(({ baseDir }) =>

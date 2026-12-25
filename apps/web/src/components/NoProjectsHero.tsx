@@ -1,6 +1,11 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { T, useGT } from "gt-react";
-import { BriefcaseBusinessIcon, MessageSquareDashedIcon, PlusIcon } from "lucide-react";
+import {
+  BriefcaseBusinessIcon,
+  ChevronDownIcon,
+  MessageSquareDashedIcon,
+  PlusIcon,
+} from "lucide-react";
 
 import { openCommandPalette } from "../commandPaletteBus";
 import { isElectron } from "../env";
@@ -10,8 +15,47 @@ import { usePrimaryEnvironmentId } from "../state/environments";
 import { openNewAssistantDialog } from "./NewAssistantDialog";
 import { Button } from "./ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { SidebarInset } from "./ui/sidebar";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
+
+/** The assistant stays on the machine it starts on, so a choice of machines is the user's. */
+function NewAssistantButton() {
+  const gt = useGT();
+  const environments = useAssistantEnvironments(null);
+  const [only, ...others] = environments;
+  if (only === undefined) return null;
+  if (others.length === 0) {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => openNewAssistantDialog({ environmentId: only.environmentId })}
+      >
+        <BriefcaseBusinessIcon className="size-4" />
+        <span className="max-w-64 truncate">
+          {only.named ? gt`New assistant on ${{ environment: only.label }}` : gt`New assistant`}
+        </span>
+      </Button>
+    );
+  }
+  return (
+    <Menu>
+      <MenuTrigger render={<Button size="sm" variant="outline" />}>
+        <BriefcaseBusinessIcon className="size-4" />
+        <T>New assistant</T>
+        <ChevronDownIcon aria-hidden className="size-3 shrink-0" />
+      </MenuTrigger>
+      <MenuPopup align="start">
+        {environments.map(({ environmentId, label }) => (
+          <MenuItem key={environmentId} onClick={() => openNewAssistantDialog({ environmentId })}>
+            {gt`On ${{ environment: label }}`}
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
 
 export function NoProjectsHero() {
   const gt = useGT();
@@ -19,7 +63,6 @@ export function NoProjectsHero() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
   const scratchTargetEnvironmentId = scratchEnvironmentId(primaryEnvironmentId);
-  const assistantEnvironmentId = useAssistantEnvironments(null)[0]?.environmentId;
 
   return (
     <SidebarInset
@@ -46,18 +89,7 @@ export function NoProjectsHero() {
                   <PlusIcon className="size-4" />
                   <T>Add project</T>
                 </Button>
-                {assistantEnvironmentId === undefined ? null : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      openNewAssistantDialog({ environmentId: assistantEnvironmentId })
-                    }
-                  >
-                    <BriefcaseBusinessIcon className="size-4" />
-                    <T>New assistant</T>
-                  </Button>
-                )}
+                <NewAssistantButton />
                 {scratchTargetEnvironmentId === null ? null : (
                   <Button
                     size="sm"

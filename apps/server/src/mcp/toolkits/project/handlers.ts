@@ -12,9 +12,11 @@ import {
   linkOriginIsFenced,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
 } from "@t3tools/contracts/orchestrationV2";
+import { managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { Project as ProjectRecord } from "@t3tools/contracts/project";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
 import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
 import type { TaskFolderError } from "@t3tools/contracts/workspaceFolders";
 import type * as Tool from "effect/ai/Tool";
@@ -41,7 +43,10 @@ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import {
+  resolveAutomaticModelSelection,
+  resolveNewThreadModelSelection,
+} from "@t3tools/shared/usageLimits";
 import {
   resolveProjectFileBackedSetting,
   resolveProjectSettings,
@@ -431,10 +436,22 @@ const launchesThread = McpToolAccess.startsThreads(
             "scratch:true picks its own project and folder; omit projectId and workspaceStrategy.",
         });
       // Its project is created last, once nothing else can refuse the launch.
-      const ownsFolder =
+      const ownsFolder = input.threadRole === "assistant" && input.projectId === undefined;
+      if (ownsFolder && (input.workspaceStrategy?.type ?? "root") !== "root")
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "An assistant without projectId works in a folder of its own. Pass projectId to start it in a worktree of that project, or omit workspaceStrategy.",
+        });
+      if (
         input.threadRole === "assistant" &&
-        input.projectId === undefined &&
-        (input.workspaceStrategy === undefined || input.workspaceStrategy.type === "root");
+        (input.delegatedFrom !== undefined ||
+          (linkOrigin !== undefined && input.workflowRun !== undefined))
+      )
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A delegated task or workflow step cannot be an assistant.",
+        });
       const projectId = ownsFolder
         ? ManagedProjectFolders.assistantProjectId(threadId)
         : input.scratch === true
@@ -653,28 +670,34 @@ const launchesThread = McpToolAccess.startsThreads(
       // project's effective defaults, as the composer does. Its mode stays
       // within the ceiling it was approved with.
       const projectDefaults = caller === undefined ? projectSettings : undefined;
+      const newThreadModel = Effect.fnUntraced(function* (settings: ServerSettingsValue) {
+        const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+        return resolveNewThreadModelSelection({
+          defaultSelection:
+            settings.defaultModelSelection ??
+            // A name is all an assistant needs; other launches ask for a model.
+            (ownsFolder
+              ? resolveAutomaticModelSelection({ providers, settings, projectId })
+              : null),
+          fallbackSelection: settings.fallbackModelSelection,
+          providers,
+          settings,
+          projectId,
+          now: DateTime.toEpochMillis(yield* DateTime.now),
+        }).selection;
+      });
       const modelSelection =
         launchedModel ??
         validatedModelSelection ??
         caller?.modelSelection ??
-        (projectDefaults
-          ? resolveNewThreadModelSelection({
-              defaultSelection: projectDefaults.defaultModelSelection,
-              fallbackSelection: projectDefaults.fallbackModelSelection,
-              providers: yield* ProviderRegistry.ProviderRegistry.pipe(
-                Effect.flatMap((registry) => registry.getProviders),
-              ),
-              settings: projectDefaults,
-              projectId,
-              now: DateTime.toEpochMillis(yield* DateTime.now),
-            }).selection
-          : null) ??
+        (projectDefaults ? yield* newThreadModel(projectDefaults) : null) ??
         undefined;
       if (modelSelection === undefined)
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
-          message:
-            "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
+          message: ownsFolder
+            ? "Pass modelSelection: no provider is ready to use. orchestrator_capabilities lists providers and models."
+            : "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
         });
       let startedRuntimeMode =
         projectDefaults !== undefined && input.runtimeMode === undefined
@@ -691,61 +714,82 @@ const launchesThread = McpToolAccess.startsThreads(
           )?.supportedRuntimeModes,
         });
       }
-      if (ownsFolder && !replaying)
-        yield* ManagedProjectFolders.ManagedProjectFolders.pipe(
-          Effect.flatMap((folders) =>
-            folders.ensureAssistantProject({ threadId, title: launchTitle }),
-          ),
-          Effect.mapError(
-            (error) =>
-              new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
-          ),
-        );
+      // A used request key replays or refuses its first launch, so it needs no new folder.
+      const provisionsFolder =
+        ownsFolder && !replaying && !(yield* context.threads.hasReceipt(commandId));
+      if (provisionsFolder) {
+        yield* context.threads
+          .assertProviderInstanceEnabled({
+            projectId,
+            commandId,
+            instanceId: modelSelection.instanceId,
+          })
+          .pipe(
+            Effect.mapError(
+              (error) =>
+                new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
+            ),
+          );
+        const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
+        const denial = managedRuntimeModeDenial(managedPolicy, startedRuntimeMode);
+        if (denial !== undefined)
+          return yield* new OrchestratorMcpFailure({ code: "invalid_request", message: denial });
+      }
+      const provisionFolder = provisionsFolder
+        ? ManagedProjectFolders.ManagedProjectFolders.pipe(
+            Effect.flatMap((folders) =>
+              folders.ensureAssistantProject({ threadId, title: launchTitle }),
+            ),
+          )
+        : Effect.void;
       const launchedFrom = McpInvocationContext.callerThread(scope);
-      const result = yield* ThreadMessageIntake.launchThread({
-        commandId,
-        threadId,
-        projectId,
-        ...(reviewPullRequest === undefined ? {} : { reviewPullRequest }),
-        title: launchTitle,
-        ...(input.threadRole === undefined ? {} : { threadRole: input.threadRole }),
-        ...(input.generateTitle === undefined ? {} : { generateTitle: input.generateTitle }),
-        ...(input.generateTitle === true ? {} : { titleRenamed: true }),
-        modelSelection,
-        runtimeMode: startedRuntimeMode,
-        interactionMode,
-        // A worker gets its caller's tools as they are now; later changes stay with the caller.
-        ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
-        workspaceStrategy: strategy ?? { type: "root" },
-        // A blank message is no message: clients that fill every optional field send "".
-        ...(!input.message?.trim() && attachments.length === 0
-          ? {}
-          : {
-              initialMessage: {
-                messageId,
-                ...(caller === undefined ? {} : { senderThreadId: caller.id }),
-                // A linked environment's agent has no thread here; the link names it.
-                ...(caller === undefined && scope.client?.senderThread !== undefined
-                  ? { linkedSender: scope.client.senderThread }
-                  : {}),
-                text: input.message ?? "",
-                attachments,
-                ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
-              },
-            }),
-        createdBy: "agent",
-        creationSource: "mcp",
-        ...(linkOrigin === undefined ? {} : { linkOrigin }),
-        // Kept only alongside linkOrigin: thread.create drops it otherwise.
-        ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
-        ...(launchedFrom === undefined ? {} : { launchedFrom }),
-        // A link's word for it, like `delegatedFrom`: nothing else may name a run.
-        ...(linkOrigin === undefined || input.workflowRun === undefined
-          ? {}
-          : { workflowRun: input.workflowRun }),
-      }).pipe(
+      const result = yield* ThreadMessageIntake.launchThread(
+        {
+          commandId,
+          threadId,
+          projectId,
+          ...(reviewPullRequest === undefined ? {} : { reviewPullRequest }),
+          title: launchTitle,
+          ...(input.threadRole === undefined ? {} : { threadRole: input.threadRole }),
+          ...(input.generateTitle === undefined ? {} : { generateTitle: input.generateTitle }),
+          ...(input.generateTitle === true ? {} : { titleRenamed: true }),
+          modelSelection,
+          runtimeMode: startedRuntimeMode,
+          interactionMode,
+          // A worker gets its caller's tools as they are now; later changes stay with the caller.
+          ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
+          workspaceStrategy: strategy ?? { type: "root" },
+          // A blank message is no message: clients that fill every optional field send "".
+          ...(!input.message?.trim() && attachments.length === 0
+            ? {}
+            : {
+                initialMessage: {
+                  messageId,
+                  ...(caller === undefined ? {} : { senderThreadId: caller.id }),
+                  // A linked environment's agent has no thread here; the link names it.
+                  ...(caller === undefined && scope.client?.senderThread !== undefined
+                    ? { linkedSender: scope.client.senderThread }
+                    : {}),
+                  text: input.message ?? "",
+                  attachments,
+                  ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+                },
+              }),
+          createdBy: "agent",
+          creationSource: "mcp",
+          ...(linkOrigin === undefined ? {} : { linkOrigin }),
+          // Kept only alongside linkOrigin: thread.create drops it otherwise.
+          ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
+          ...(launchedFrom === undefined ? {} : { launchedFrom }),
+          // A link's word for it, like `delegatedFrom`: nothing else may name a run.
+          ...(linkOrigin === undefined || input.workflowRun === undefined
+            ? {}
+            : { workflowRun: input.workflowRun }),
+        },
+        provisionFolder,
+      ).pipe(
         Effect.mapError((error) => {
-          if (error._tag === "AttachmentClaimError") {
+          if (error._tag === "AttachmentClaimError" || error._tag === "AssistantProjectError") {
             return new OrchestratorMcpFailure({
               code: "orchestration_error",
               message: error.message,
