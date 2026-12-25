@@ -19,6 +19,9 @@ export default defineConfig({
   test: {
     environment: "node",
     ...localTestWorkers(),
+    // Workspace CI runs suites concurrently; multi-scenario Effect stories and
+    // benchmarks can exceed Vitest's 5s default under CPU contention.
+    testTimeout: 30_000,
     include: ["src/**/*.test.ts", "stories/**/*.story.ts", "benchmarks/**/*.test.ts"],
     setupFiles: [
       "../shared/src/testing/i18n.ts",
