@@ -6,7 +6,7 @@ import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 export const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
   "on-request": "Use `t3_feedback` only when the user asks you to send Chapter feedback.",
-  auto: "`t3_feedback` reports are wanted and cheap. Send one, then continue, when a Chapter tool or `t3` command fails or gives a wrong result, the user corrects how you use Chapter, or a T3 capability you looked for is missing. Once per problem; also when the user asks. Only about Chapter, never the user's code or other tools.",
+  auto: "`t3_feedback` reports are wanted and cheap. Send one, then continue, when a Chapter tool or `chapter` command fails or gives a wrong result, the user corrects how you use Chapter, or a Chapter capability you looked for is missing. Once per problem; also when the user asks. Only about Chapter, never the user's code or other tools.",
 } satisfies Record<AgentFeedbackMode, string>;
 
 /** Session-invariant; harnesses with a native system-prompt append can carry it once per session. */
