@@ -164,8 +164,8 @@ function ProjectOverviewContent(props: {
   const [isSaving, setIsSaving] = useState(false);
   const allMembers = props.group.members.map((member) => member.project);
   const removableEnvironments = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
-  const assistantProject = props.members.find((member) =>
-    removableEnvironments.has(member.environmentId),
+  const assistantProject = props.members.find(
+    (member) => !member.isScratch && removableEnvironments.has(member.environmentId),
   );
   const canRemoveGroup = props.members.every((member) =>
     removableEnvironments.has(member.environmentId),

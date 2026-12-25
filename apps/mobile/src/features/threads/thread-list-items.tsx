@@ -633,7 +633,7 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
           : props.dot === "working"
             ? gt`${{ project: scope.title }}, working`
             : scope.title;
-  const menuProject = props.disabled ? undefined : targetProject;
+  const menuProject = props.disabled || targetProject?.isScratch ? undefined : targetProject;
   const heading = (
     <Pressable
       accessibilityLabel={folderLabel}

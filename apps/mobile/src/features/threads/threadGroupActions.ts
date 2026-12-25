@@ -184,7 +184,7 @@ export function runThreadGroupHeadingAction(
     action,
     // Assistants stay put while the rest of the group settles or snoozes.
     threads:
-      action === "settle" || action === "snooze"
+      action === "snooze" || (action === "settle" && heading.section !== "settled")
         ? threads.filter((thread) => !isAssistantThread(thread))
         : threads,
     now: new Date().toISOString(),

@@ -452,13 +452,15 @@ export function CommandPalette(props: {
       ? projectByKey.get(scopedProjectKey(activeThread.environmentId, activeThread.projectId))
       : null;
     if (activeProject) {
-      actions.unshift({
-        key: "newAssistant",
-        kind: "action",
-        title: gt`New assistant in ${{ project: activeProject.title }}`,
-        searchTerms: ["create", "assistant", "persistent"],
-        run: () => void promptNewAssistant(readNewThreadProject(activeProject), selectDetail),
-      });
+      if (!activeProject.isScratch) {
+        actions.unshift({
+          key: "newAssistant",
+          kind: "action",
+          title: gt`New assistant in ${{ project: activeProject.title }}`,
+          searchTerms: ["create", "assistant", "persistent"],
+          run: () => void promptNewAssistant(readNewThreadProject(activeProject), selectDetail),
+        });
+      }
       actions.unshift({
         key: "newThread",
         kind: "action",
