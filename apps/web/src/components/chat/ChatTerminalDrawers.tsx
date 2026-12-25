@@ -25,6 +25,8 @@ import {
 interface ChatTerminalDrawersProps {
   readonly activeThreadKey: string | null;
   readonly activeTerminalOpen: boolean;
+  /** False keeps the active thread's drawer off screen, whatever its stored state. */
+  readonly showCodingTools: boolean;
   readonly composerHeight: number;
   readonly launchContext: PersistentTerminalLaunchContext | null;
   readonly onTerminalOpenChange: (open: boolean) => void;
@@ -105,7 +107,7 @@ export function ChatTerminalDrawers(props: ChatTerminalDrawersProps) {
       key={mountedThreadKey}
       threadRef={mountedThreadRef}
       threadId={mountedThreadRef.threadId}
-      active={mountedThreadKey === activeThreadKey}
+      active={mountedThreadKey === activeThreadKey && props.showCodingTools}
       composerHeight={mountedThreadKey === activeThreadKey ? props.composerHeight : 0}
       launchContext={mountedThreadKey === activeThreadKey ? props.launchContext : null}
       onTerminalOpenChange={props.onTerminalOpenChange}

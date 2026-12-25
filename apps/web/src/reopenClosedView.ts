@@ -7,10 +7,12 @@ import {
   openPanelInPlace,
   rightPanelHostRef,
   type RightPanelSurface,
+  isCodingSurface,
   selectThreadRightPanelState,
   type ThreadRightPanelState,
   useRightPanelStore,
 } from "./rightPanelStore";
+import { readShowCodingTools } from "./assistantCodingToolsStore";
 
 export interface ReopenOwnerState {
   environmentKnown: boolean;
@@ -131,6 +133,7 @@ function reopenPanelTab(
     (surface.kind === "files" || (surface.kind === "file" && !surface.attachment))
   )
     return false;
+  if (isCodingSurface(surface) && !readShowCodingTools(rightPanelHostRef(ref))) return false;
   switch (surface.kind) {
     case "preview":
       if (surface.resourceId !== null) return false;

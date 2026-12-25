@@ -86,6 +86,8 @@ Open a project's menu, choose **New assistant**, and give it a name. To keep an 
 
 An assistant keeps its name until you rename it. It stays active even after a quiet scheduled run. It can delegate work to separate threads, which can still settle normally. Creating an assistant doesn't start a recurring task or keep a model running.
 
+An assistant's chat leaves out coding tools: Git, pull requests, diffs, the terminal, devices, opening the folder in an editor, and the model's reasoning options. Files, the browser, attachments, voice, the model and permissions stay. To bring the tools back for one assistant, choose **Show coding tools** from its thread menu or the command palette. On mobile it's in the menu under the thread's title and in the model settings too. **Hide coding tools** puts them away again. This changes only what you see on that device: running terminals keep running, and what the assistant is allowed to do stays the same.
+
 Choose **Convert to regular thread** to make settling and snoozing available again. You can also archive an assistant and restore it later.
 
 ## Settle, snooze, and archive

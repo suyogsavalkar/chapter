@@ -17,6 +17,8 @@ export function ComposerModelControl(props: {
   readonly provider: ProviderDriverKind | undefined;
   readonly reportedSelection?: ModelSelection | null | undefined;
   readonly prompt: string;
+  /** Off, the control names the model without its effort, speed or context window. */
+  readonly showTraits?: boolean;
   readonly surfaceColor: string;
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
@@ -30,18 +32,20 @@ export function ComposerModelControl(props: {
     selections: props.selection?.options,
   });
   const promptTraits = getPromptControlledTraits(descriptors, props.prompt);
-  const summary = props.provider
-    ? buildTraitsTriggerDisplay(
-        {
-          descriptors,
-          primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
-          ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
-          modelSelection: props.selection,
-          reportedModelSelection: props.reportedSelection,
-        },
-        m,
-      ).label
-    : "";
+  const showTraits = props.showTraits !== false;
+  const summary =
+    props.provider && showTraits
+      ? buildTraitsTriggerDisplay(
+          {
+            descriptors,
+            primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
+            ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
+            modelSelection: props.selection,
+            reportedModelSelection: props.reportedSelection,
+          },
+          m,
+        ).label
+      : "";
   const badge = props.modelOption?.providerBadge;
   const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
   const providerNameLabel = badge
@@ -56,7 +60,7 @@ export function ComposerModelControl(props: {
   return (
     <ComposerInlineControl
       accessibilityLabel={[
-        gt`Model and reasoning settings`,
+        showTraits ? gt`Model and reasoning settings` : gt`Model settings`,
         label,
         badge?.showBadge ? badge.displayName : null,
         summary,

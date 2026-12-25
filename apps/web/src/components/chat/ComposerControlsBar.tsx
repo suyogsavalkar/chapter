@@ -25,6 +25,7 @@ import {
   ComposerEffortColumn,
   ComposerPickerFooter,
   describeComposerEffort,
+  hasAgentOptions,
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
@@ -81,6 +82,11 @@ export function ComposerControlsBar(props: {
   keybindings: ChatComposerProps["keybindings"];
   modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<AppModelOption>>;
   terminalOpen: boolean;
+  /**
+   * Off, the picker leaves out effort, speed and context. The model, permissions and the agent's
+   * own options, such as a session mode, stay.
+   */
+  showCodingTools: boolean;
   modelPickerOpen: boolean;
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
@@ -218,15 +224,20 @@ export function ComposerControlsBar(props: {
         MODEL_TRIGGER_STATES,
         composerControlsCollapsed ? "min-w-13 shrink text-xs!" : "min-w-13",
       )}
-      triggerSuffix={effort.suffix}
-      triggerDetail={effort.detail}
-      triggerShortcuts={
-        pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
+      triggerSuffix={props.showCodingTools ? effort.suffix : null}
+      triggerDetail={props.showCodingTools ? effort.detail : null}
+      triggerShortcuts={[
+        ...(props.showCodingTools ? ["composer.effort"] : []),
+        ...(pickerOwnsModeShortcut ? ["composer.mode"] : []),
+      ].join(" ")}
+      effortColumn={
+        props.showCodingTools || hasAgentOptions(traitsInput) ? (
+          <ComposerEffortColumn traits={traitsInput} agentOptionsOnly={!props.showCodingTools} />
+        ) : null
       }
-      effortColumn={<ComposerEffortColumn traits={traitsInput} />}
       footer={
         <ComposerPickerFooter
-          traits={traitsInput}
+          traits={props.showCodingTools ? traitsInput : null}
           runtimeMode={compatibleRuntimeMode}
           runtimeModeOptions={compatibleRuntimeModeOptions}
           onRuntimeModeChange={handleRuntimeModeChange}

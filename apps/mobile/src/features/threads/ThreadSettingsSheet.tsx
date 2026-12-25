@@ -1,6 +1,7 @@
 import {
   getPromptControlledTraits,
   getTraitSelectChange,
+  isModelTuningOption,
 } from "@t3tools/client-runtime/model-traits";
 import { Menu } from "../../components/ui/Menu";
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native";
@@ -10,6 +11,7 @@ import { useSheetStackOptions } from "../layout/nested-stacks";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
@@ -93,6 +95,7 @@ import { useSelectedThreadWorktree } from "../../state/use-selected-thread-workt
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
 import { threadAllowsProviderSwitch } from "../../state/thread-provider-switching";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
+import { useSetShowCodingTools, useShowCodingTools } from "../../state/assistant-coding-tools";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useNewTaskFlow } from "./new-task-flow-provider";
@@ -302,6 +305,13 @@ type ThreadSettingsSessionProps = {
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  /** Set for an assistant, which hides its coding tools and model traits until asked. */
+  readonly codingTools?: CodingToolsSetting | undefined;
+};
+
+type CodingToolsSetting = {
+  readonly shown: boolean;
+  readonly onChange: (shown: boolean) => void;
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -322,6 +332,7 @@ type ThreadSettingsSessionValue = {
   readonly runtimeModeChoices: ReadonlyArray<RuntimeModeChoice>;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
   readonly displayedDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
+  readonly codingTools: CodingToolsSetting | undefined;
   readonly promptTraits: ReturnType<typeof getPromptControlledTraits>;
   readonly displayedModelSelection: ModelSelection | null;
   readonly currentModelLabel: string | undefined;
@@ -584,7 +595,11 @@ function ThreadSettingsSessionProvider(
     runtimeMode: compatibleRuntimeMode,
     runtimeModeChoices,
     onUpdateRuntimeMode: props.onUpdateRuntimeMode,
-    displayedDescriptors,
+    displayedDescriptors:
+      props.codingTools?.shown === false
+        ? displayedDescriptors.filter((descriptor) => !isModelTuningOption(descriptor))
+        : displayedDescriptors,
+    codingTools: props.codingTools,
     promptTraits,
     displayedModelSelection: props.selectedModel,
     currentModelLabel: appliedModel?.shortName ?? props.selectedModel?.model,
@@ -910,6 +925,13 @@ function ThreadSettingsOptionsItem(props: {
           );
         })}
         <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
+          {session.codingTools ? (
+            <SwitchRow
+              label={gt`Show coding tools`}
+              value={session.codingTools.shown}
+              onValueChange={session.codingTools.onChange}
+            />
+          ) : null}
           <OptionMenu
             isLast
             label={gt({ context: "agent permission mode setting" })`Runtime`}
@@ -1087,7 +1109,12 @@ function ThreadSettingsMainContent(props: {
   const [height, setHeight] = useState(0);
   const searching = session.searchQuery.trim().length > 0;
   const pinsOptions =
-    !searching && height >= Math.max(400, 200 + session.displayedDescriptors.length * 50);
+    !searching &&
+    height >=
+      Math.max(
+        400,
+        200 + (session.displayedDescriptors.length + (session.codingTools ? 1 : 0)) * 50,
+      );
   const showModel = !catalogItems.some(
     (item) => item.kind === "model" && session.isApplied(item.option),
   );
@@ -1295,6 +1322,8 @@ export function ExistingThreadSettingsRouteScreen({
   const draftSettings = useComposerDraftSettings(draftKey);
   const threadDraftSettings = useComposerDraftSettings(threadKey);
   const prompt = useComposerDraft(draftKey).text;
+  const showCodingTools = useShowCodingTools(selectedThread);
+  const setShowCodingTools = useSetShowCodingTools();
 
   if (!selectedThread) {
     return <View className="flex-1 bg-sheet" />;
@@ -1344,6 +1373,14 @@ export function ExistingThreadSettingsRouteScreen({
       }}
       runtimeMode={threadDraftSettings.runtimeMode ?? selectedThread.runtimeMode}
       onUpdateRuntimeMode={(runtimeMode) => updateComposerDraftSettings(threadKey, { runtimeMode })}
+      codingTools={
+        isAssistantThread(selectedThread)
+          ? {
+              shown: showCodingTools,
+              onChange: (shown) => setShowCodingTools(selectedThread, shown),
+            }
+          : undefined
+      }
       onClose={() => navigation.goBack()}
     />
   );

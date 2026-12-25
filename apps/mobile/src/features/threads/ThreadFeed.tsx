@@ -508,6 +508,7 @@ export interface ThreadFeedProps {
   /** The cached messages can be out of date while the thread checks in; they dim until it is current. */
   readonly syncing?: boolean;
   readonly toolCallVisibility?: ToolCallVisibility;
+  readonly showCodingTools?: boolean;
   readonly windowsHost?: boolean;
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly preparingWorktree?: boolean;
@@ -3932,7 +3933,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     ref: ScopedThreadRef | null,
     checkpoints?: ReadonlyArray<ThreadCheckpointSummary>,
   ) =>
-    ref && target.relativePath
+    ref && target.relativePath && props.showCodingTools !== false
       ? findLatestTurnChangingFile(
           checkpoints ?? appAtomRegistry.get(environmentThreadDetails.checkpointSummariesAtom(ref)),
           target.relativePath,

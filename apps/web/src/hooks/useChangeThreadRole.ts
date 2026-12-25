@@ -9,6 +9,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ThreadRole } from "@t3tools/contracts/orchestrationV2";
 import { msg, useMessages } from "gt-react";
 
+import { closeHiddenCodingViews } from "../assistantCodingToolsStore";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -27,6 +28,7 @@ export function useChangeThreadRole() {
     if (result._tag === "Success") {
       // Either Undo can put back an earlier snooze, which an assistant does not take.
       if (threadRole === "assistant") {
+        closeHiddenCodingViews(target);
         ThreadUndo.invalidate("settle", scopedThreadKey(target));
         ThreadUndo.invalidate("snooze", scopedThreadKey(target));
       }

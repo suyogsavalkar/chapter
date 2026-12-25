@@ -10,6 +10,7 @@ import {
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import {
   foldSearchQuery,
   isMessageWordMatch,
@@ -56,6 +57,7 @@ import {
 } from "../../state/entities";
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { environmentPresentations } from "../../state/presentation";
+import { useSetShowCodingTools, useShowCodingTools } from "../../state/assistant-coding-tools";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useThreadSearch } from "../../state/queries";
 import { promptNewAssistant, useCanCreateAssistant } from "../threads/assistantThreads";
@@ -322,6 +324,8 @@ export function CommandPalette(props: {
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canCreateAssistant = useCanCreateAssistant(activeThreadRef?.environmentId);
+  const showCodingTools = useShowCodingTools(activeThread);
+  const setShowCodingTools = useSetShowCodingTools();
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
@@ -487,8 +491,12 @@ export function CommandPalette(props: {
       const threadActions = [
         ["files", gt`Go to file`, ["open", "files", "browse", "search"]],
         ["agents", gt`Agents`, ["subagents", "agents", "workers"]],
-        ["terminal", gt`Open terminal`, ["shell", "console"]],
-        ["review", gt`Review changes`, ["diff", "git", "pull request", "merge request"]],
+        ...(showCodingTools
+          ? ([
+              ["terminal", gt`Open terminal`, ["shell", "console"]],
+              ["review", gt`Review changes`, ["diff", "git", "pull request", "merge request"]],
+            ] as const)
+          : []),
         ["copyThreadReference", gt`Copy PR link or thread`, ["mr", "reference", "clipboard"]],
       ] as const;
       actions.push(
@@ -500,6 +508,26 @@ export function CommandPalette(props: {
           run: () => runCommand(command),
         })),
       );
+      if (activeThread != null && isAssistantThread(activeThread)) {
+        actions.push({
+          key: "codingTools",
+          kind: "action",
+          title: showCodingTools ? gt`Hide coding tools` : gt`Show coding tools`,
+          searchTerms: ["developer", "git", "diff", "terminal", "pull request"],
+          run: () => {
+            setShowCodingTools(activeThread, !showCodingTools);
+            if (showCodingTools && /\/(?:terminal|review)(?:\/|$)/.test(props.pathname)) {
+              selectDetail({
+                name: "Thread",
+                params: {
+                  environmentId: String(activeThread.environmentId),
+                  threadId: String(activeThread.id),
+                },
+              });
+            }
+          },
+        });
+      }
       if (canShareWithGuest) {
         actions.push({
           key: "shareWithGuest",
@@ -610,6 +638,9 @@ export function CommandPalette(props: {
     environments.length,
     canTriage,
     canShareWithGuest,
+    showCodingTools,
+    setShowCodingTools,
+    props.pathname,
     canMoveThreads,
     canMoveWorkspace,
     navigation,

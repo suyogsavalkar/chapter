@@ -33,6 +33,7 @@ import {
   selectActiveRightPanelSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
+import { readShowCodingTools } from "../../assistantCodingToolsStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../../rightPanelLayout";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { deviceEnvironment } from "../../state/device";
@@ -286,6 +287,7 @@ export function applyDeviceSnapshot(
     if (userDeviceOpens.has(userDeviceOpenKey(environmentId, session.threadId, requested)))
       continue;
     const threadRef = scopeThreadRef(environmentId, session.threadId);
+    if (!readShowCodingTools(threadRef)) continue;
     const target = {
       hostId: session.hostId,
       deviceId: session.deviceId,

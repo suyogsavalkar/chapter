@@ -1,7 +1,37 @@
 import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildTraitsTriggerDisplay, getDescriptorStringValue } from "./modelTraits.ts";
+import {
+  buildTraitsTriggerDisplay,
+  getDescriptorStringValue,
+  isModelTuningOption,
+} from "./modelTraits.ts";
+
+it("never counts an option that can affect approvals as model tuning", () => {
+  const select = (id: string, role?: "reasoning" | "mode"): ProviderOptionDescriptor => ({
+    id,
+    label: id,
+    type: "select",
+    options: [],
+    ...(role ? { role } : {}),
+  });
+  const toggle = (id: string): ProviderOptionDescriptor => ({ id, label: id, type: "boolean" });
+
+  for (const tuning of [
+    select("thought_level", "reasoning"),
+    select("effort"),
+    select("contextWindow"),
+    select("serviceTier"),
+    toggle("fastMode"),
+    toggle("ultracode"),
+  ]) {
+    expect(isModelTuningOption(tuning), tuning.id).toBe(true);
+  }
+  // An agent may reuse a reasoning id for its mode, and may add options Chapter does not know.
+  for (const kept of [select("mode", "mode"), select("variant", "mode"), toggle("auto_approve")]) {
+    expect(isModelTuningOption(kept), kept.id).toBe(false);
+  }
+});
 
 describe("buildTraitsTriggerDisplay", () => {
   it.each([

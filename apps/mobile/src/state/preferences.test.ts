@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { vi } from "vite-plus/test";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { RegistryContext } from "@effect/atom-react";
 import { createElement } from "react";
@@ -26,6 +27,7 @@ vi.mock("../lib/runtime", async () => {
   };
 });
 
+import { showCodingToolsUpdate, threadShowsCodingTools } from "./assistant-coding-tools";
 import { createMobilePreferencesState } from "./preferences";
 import { useAtomCommand } from "./use-atom-command";
 import * as MobilePreferences from "../persistence/mobile-preferences";
@@ -125,4 +127,35 @@ describe("mobile preferences state", () => {
       registry.dispose();
     }),
   );
+});
+
+describe("assistant coding tools", () => {
+  const environmentId = EnvironmentId.make("env");
+  const assistant = {
+    environmentId,
+    id: ThreadId.make("assistant"),
+    threadRole: "assistant" as const,
+    runtimeMode: "approval-required" as const,
+  };
+
+  it("hides them on an assistant until turned on, and hides them again", () => {
+    const before: MobilePreferences.Preferences = { toolCallVisibility: "zen" };
+    expect(threadShowsCodingTools(assistant, before)).toBe(false);
+
+    const shown = { ...before, ...showCodingToolsUpdate(assistant, true).transform(before) };
+    expect(threadShowsCodingTools(assistant, shown)).toBe(true);
+    expect(
+      threadShowsCodingTools({ ...assistant, id: ThreadId.make("other-assistant") }, shown),
+    ).toBe(false);
+
+    const hidden = { ...shown, ...showCodingToolsUpdate(assistant, false).transform(shown) };
+    expect(threadShowsCodingTools(assistant, hidden)).toBe(false);
+    // The setting is all that changes: no other preference, and nothing about what may run.
+    expect(hidden).toEqual({ ...before, assistantCodingTools: {} });
+  });
+
+  it("always shows them on standard threads and drafts", () => {
+    expect(threadShowsCodingTools({ ...assistant, threadRole: "standard" }, {})).toBe(true);
+    expect(threadShowsCodingTools(null, {})).toBe(true);
+  });
 });

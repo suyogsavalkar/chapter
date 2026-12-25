@@ -34,6 +34,7 @@ import {
   resolveThreadDetailsVisibility,
   THREAD_DETAILS_ITEMS,
   type ThreadDetailsBlockId,
+  withoutCodingDetails,
 } from "./threadDetailsItems";
 import { ThreadDetailsBlocks } from "./ThreadDetailsBlocks";
 import { useAtomValue } from "@effect/atom-react";
@@ -73,6 +74,7 @@ interface ThreadDetailsPanelProps extends Pick<
   keybindings: ResolvedKeybindingsConfig;
   availableEditors: ReadonlyArray<EditorId>;
   showOpenInPicker: boolean;
+  showCodingTools: boolean;
   openInShortcutEnabled: boolean;
   gitCwd: string | null;
   workspaceMutationId: string | null;
@@ -110,7 +112,8 @@ const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId
 );
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
-  const visible = useClientSettings(resolveThreadDetailsVisibility);
+  const configured = useClientSettings(resolveThreadDetailsVisibility);
+  const visible = props.showCodingTools ? configured : withoutCodingDetails(configured);
   const order = useClientSettings(resolveThreadDetailsOrder);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const t3File = useT3ProjectFileState(
@@ -211,6 +214,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           branch: offersGit && folderIsRepo && visible.branch,
           // Without a branch selector, linked pull requests and issues still need somewhere to show.
           pullRequests: !(offersGit && folderIsRepo) && visible.branch,
+          issuesOnly: !props.showCodingTools && configured.branch,
           // A plain folder that tracks repositories is not asked to become one itself.
           git:
             offersGit &&
@@ -235,7 +239,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             <BranchToolbar
               {...runContextProps}
               panelSection="machine"
-              badgeWorkspaceMode={!show.workspace}
+              badgeWorkspaceMode={!show.workspace && props.showCodingTools}
             />
           ) : null,
           workspace: show.workspace ? (
@@ -290,6 +294,8 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   </>
                 ) : null}
               </>
+            ) : show.issuesOnly ? (
+              <ThreadDetailsThreadIssueRows threadRef={activeThreadRef} />
             ) : null,
           git:
             show.git && props.gitCwd ? (

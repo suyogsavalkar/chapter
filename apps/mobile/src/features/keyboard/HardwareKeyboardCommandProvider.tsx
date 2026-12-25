@@ -23,6 +23,7 @@ import {
   workspaceHasColumns,
 } from "../layout/workspace/workspace-selection-store";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
+import { useShowCodingTools } from "../../state/assistant-coding-tools";
 import { useQuietThreadShell } from "../../state/entities";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
 import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
@@ -62,6 +63,7 @@ export function HardwareKeyboardCommandProvider({
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   // Quiet, so a streaming thread does not rebuild the copy target, `onCommand` and the palette.
   const activeThread = useQuietThreadShell(activeThreadRef);
+  const showCodingTools = useShowCodingTools(activeThread);
   const copyTarget = useMemo(
     () =>
       activeThreadRef === null
@@ -126,12 +128,14 @@ export function HardwareKeyboardCommandProvider({
     if (activeThreadRef !== null) {
       commands.add("files");
       commands.add("agents");
-      commands.add("terminal");
-      commands.add("review");
+      if (showCodingTools) {
+        commands.add("terminal");
+        commands.add("review");
+      }
       if (pathname.split("/")[4] !== "terminal") commands.add("copyThreadReference");
     }
     return [...commands];
-  }, [activeThreadRef, pathname, registeredCommands, navigation]);
+  }, [activeThreadRef, pathname, registeredCommands, navigation, showCodingTools]);
 
   const onCommand = useCallback(
     (command: HardwareKeyboardCommand) => {

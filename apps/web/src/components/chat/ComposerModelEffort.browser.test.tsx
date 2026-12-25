@@ -76,15 +76,16 @@ function traitsInput(
   };
 }
 
-function Column() {
+function Column(props: { agentOptionsOnly?: boolean }) {
   const [options, setOptions] = useState<ReadonlyArray<ProviderOptionSelection>>([]);
   const traits = traitsInput(options, (next) => setOptions(next ?? []));
   return (
     <>
       <div data-model-picker-effort>
-        <ComposerEffortColumn traits={traits} />
+        <ComposerEffortColumn traits={traits} {...props} />
       </div>
       <p role="status">{describeComposerEffort(traits, "bars", "sm").suffix}</p>
+      <section aria-label="Saved options">{JSON.stringify(options)}</section>
     </>
   );
 }
@@ -123,6 +124,26 @@ it("draws an agent's reasoning as bars and keeps its mode out of the levels", as
     .element(screen.getByRole("button", { name: "Session Mode: Plan" }))
     .toBeInTheDocument();
   await expect.element(page.getByRole("menuitemradio")).not.toBeInTheDocument();
+});
+
+it("keeps the agent's permission options when effort levels are left out", async () => {
+  await using screen = await render(<Column agentOptionsOnly />, { router: false }); // no routes involved
+  await expect
+    .element(screen.getByRole("radiogroup", { name: "Thinking" }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("switch", { name: "Auto-approve tools" }))
+    .toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: "Session Mode: Bypass Permissions" }));
+  await userEvent.click(page.getByRole("menuitemradio", { name: "Plan" }));
+  await expect
+    .element(screen.getByRole("button", { name: "Session Mode: Plan" }))
+    .toBeInTheDocument();
+  // The hidden level is still saved with the pick, not dropped.
+  expect(screen.getByRole("region", { name: "Saved options" }).element().textContent).toContain(
+    '{"id":"thought_level","value":"medium"}',
+  );
 });
 
 it("moves between effort and option rows with arrow keys in a thread pop-out", async () => {

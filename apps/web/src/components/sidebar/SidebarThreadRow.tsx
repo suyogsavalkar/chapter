@@ -78,6 +78,7 @@ import { msg, T, useGT, useMessages, Var, plural, part, n } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
 
+import { readShowCodingTools } from "../../assistantCodingToolsStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { useUiStateStore } from "../../uiStateStore";
@@ -1455,7 +1456,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     supportsMultiplePullRequests ? thread.pullRequests : undefined,
   );
   const openLinkedItems = () => {
-    useRightPanelStore.getState().open(threadRef, "pull-requests");
+    if (readShowCodingTools(threadRef)) {
+      useRightPanelStore.getState().open(threadRef, "pull-requests");
+    }
     if (!props.isRouteThread) onThreadActivate(threadRef);
   };
   const prBadge =

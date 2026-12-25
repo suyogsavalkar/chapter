@@ -13,6 +13,10 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
+import {
+  readAssistantCodingTools,
+  type AssistantCodingTools,
+} from "@t3tools/client-runtime/state/assistant-coding-tools";
 import { readSearchQueryHistory } from "@t3tools/client-runtime/search-query-history";
 import {
   PullRequestListControls,
@@ -185,6 +189,8 @@ export interface Preferences {
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
+  /** Assistants, by scoped thread key, whose chat shows coding tools. Unlisted means hidden. */
+  readonly assistantCodingTools?: AssistantCodingTools;
   /** Unset means off; on, a thread opens at its last user message instead of its end. */
   readonly openThreadsAtLastUserMessage?: boolean;
   readonly threadSwipes?: ThreadSwipePreferences;
@@ -309,6 +315,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
+    assistantCodingTools?: AssistantCodingTools;
     openThreadsAtLastUserMessage?: boolean;
     threadSwipes?: ThreadSwipePreferences;
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
@@ -449,6 +456,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
         (entry): entry is [string, number] => typeof entry[1] === "number",
       ),
     );
+  }
+  if (parsed.assistantCodingTools !== undefined) {
+    preferences.assistantCodingTools = readAssistantCodingTools(parsed.assistantCodingTools);
   }
   if (Array.isArray(parsed.hostPressureDismissals)) {
     preferences.hostPressureDismissals =
