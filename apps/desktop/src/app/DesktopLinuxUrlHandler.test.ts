@@ -275,7 +275,7 @@ describe("DesktopLinuxUrlHandler", () => {
       });
       assert.include(
         refreshed.files[0]?.content,
-        `[ -n "$CHAPTER_HOME" ] || export CHAPTER_HOME='/home/alice/T3'"'"'s $HOME'`,
+        `[ -n "$CHAPTER_HOME" ] || export CHAPTER_HOME='/home/alice/Chapter'"'"'s $HOME'`,
       );
       assert.deepEqual(refreshed.renames, [{ from: refreshed.files[0]?.path, to: HANDLER_PATH }]);
     });

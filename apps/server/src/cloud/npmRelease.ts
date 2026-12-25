@@ -1,7 +1,7 @@
 import {
   ServerNpmReleaseError,
   ServerNpmReleaseInput,
-  type ServerNpmRelease,
+  ServerNpmRelease,
 } from "@t3tools/contracts/server";
 import {
   CLI_RELEASE_BASE_URL_ENV,
@@ -23,10 +23,9 @@ import { resolveNewestVersion } from "../cli/update.ts";
 const LOOKUP_TIMEOUT = Duration.seconds(15);
 const decodeInput = Schema.decodeUnknownEffect(ServerNpmReleaseInput);
 
-/**
- * Reads Chapter's GitHub releases. The npm name is the wire method's: npm's `t3` package is Chapter.
- * Releases carry no `databaseMigration`, so hosts and clients refuse to leave Nightly in place.
- */
+const decodeRelease = Schema.decodeUnknownEffect(ServerNpmRelease);
+
+/** The RPC name predates Chapter's move to GitHub release assets. */
 export class NpmRelease extends Context.Service<
   NpmRelease,
   {
@@ -43,11 +42,27 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
     new ServerNpmReleaseError({ reason: "Chapter's releases could not be reached." });
 
   const lookupExact = Effect.fn("NpmRelease.lookupExact")(function* (version: string) {
-    const url = cliReleaseAssetUrl(
-      version,
-      CLI_RELEASE_CHECKSUMS_FILE,
-      environment[CLI_RELEASE_BASE_URL_ENV],
-    );
+    const base = environment[CLI_RELEASE_BASE_URL_ENV];
+    const metadata = yield* http
+      .get(cliReleaseAssetUrl(version, "chapter-release.json", base))
+      .pipe(Effect.mapError(unreachable));
+    if (metadata.status === 200) {
+      const release = yield* metadata.json.pipe(
+        Effect.flatMap(decodeRelease),
+        Effect.mapError(unreachable),
+      );
+      if (
+        release.version !== version ||
+        release.databaseMigration === undefined ||
+        release.databaseMigration < 1
+      ) {
+        return yield* unreachable();
+      }
+      return release;
+    }
+    if (metadata.status !== 404) return yield* unreachable();
+    // A mirror with only checksums can confirm a version but cannot authorize a track switch.
+    const url = cliReleaseAssetUrl(version, CLI_RELEASE_CHECKSUMS_FILE, base);
     const response = yield* http.head(url).pipe(Effect.mapError(unreachable));
     if (response.status === 404) return null;
     if (response.status < 200 || response.status >= 300) return yield* unreachable();
@@ -56,9 +71,9 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
   const lookupNewest = (channel: "stable" | "nightly") =>
     resolveNewestVersion(channel).pipe(
       Effect.provideService(HttpClient.HttpClient, http),
-      Effect.map((version) => ({ version })),
       Effect.tapError((error) => Effect.logInfo("release lookup failed", { cause: error.cause })),
       Effect.mapError((error) => new ServerNpmReleaseError({ reason: error.reason })),
+      Effect.flatMap(lookupExact),
     );
 
   const cache = yield* Cache.makeWith(
