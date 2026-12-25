@@ -56,7 +56,10 @@ export function FirstRunSetup({
 
   const threadRef = scopeThreadRef(environmentId, draft.threadId);
   // The list also shows an assistant whose create reply was lost, or was cut short by a reload.
-  const created = useThreadShell(threadRef) !== null || repliedId === draft.threadId;
+  const assistant = useThreadShell(threadRef);
+  const created = assistant !== null || repliedId === draft.threadId;
+  // Another window clears the draft, and the name in it, when it finishes first.
+  const name = assistant?.title ?? draft.name.trim();
   const { subscription, readyCount } = useWelcomeAgents(environmentId);
   const { current, steps } = firstRunProgress({ openStep: draft.openStep, subscription, created });
 
@@ -188,7 +191,7 @@ export function FirstRunSetup({
               />
             ) : (
               <>
-                <FirstRunHeading>{gt`${{ name: draft.name.trim() }} is ready`}</FirstRunHeading>
+                <FirstRunHeading>{gt`${{ name }} is ready`}</FirstRunHeading>
                 {openError === null ? null : (
                   <p role="alert" className="mt-3 text-destructive text-sm">
                     {openError}
