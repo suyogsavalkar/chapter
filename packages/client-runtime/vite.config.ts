@@ -1,5 +1,6 @@
 import "vite-plus/test/config";
 import { defineConfig } from "vite-plus";
+import { localTestWorkers } from "../../scripts/lib/test-workers.ts";
 
 export default defineConfig({
   run: {
@@ -17,6 +18,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    ...localTestWorkers(),
     include: ["src/**/*.test.ts", "stories/**/*.story.ts", "benchmarks/**/*.test.ts"],
     setupFiles: [
       "../shared/src/testing/i18n.ts",
