@@ -1,11 +1,18 @@
 # Welcome page
 
-The Welcome page runs on a fresh local installation to help you verify an agent, optionally import existing projects and conversations, and connect the mobile app. Only one ready agent is required to start.
+When you first open Chapter on a computer, three short steps get you to your first chat:
 
-- On a fresh desktop install, it first offers an optional sign-in to Chapter Connect. Signing in opens Chapter Connect setup, where you choose what to share. **Skip for now** goes straight to agent setup, and you can sign in later from the bottom of the Settings sidebar.
-- Reopen it anytime from **Settings → About → Welcome page → Open**.
-- To import more projects later, open **Settings → Projects → Import projects and their threads**. It scans the environment shown there and opens the full project list; pick another environment in Settings to import from it.
-- A self-hosted web app skips this page and prompts you to sign in to Chapter Connect and run `chapter connect` on your computer instead.
+1. **Connect an AI subscription**: Use the plan you already have, such as Claude or ChatGPT, or Gemini with your Google account. One is enough. A subscription still being checked, one that needs a sign-in, and one that is ready each say so.
+2. **Name your first assistant**: Pick any name. If it can't be created, the name stays and you can try again without getting a second assistant.
+3. **Start chatting**: Chapter opens your assistant's chat, ready for your first message.
+
+You can go back a step, or choose **Skip for now** to start a chat without an assistant. Finished setup does not open by itself again.
+
+- On a fresh desktop install, Chapter first offers an optional sign-in to Chapter Connect. Signing in opens Chapter Connect setup, where you choose what to share. **Skip for now** goes straight to the three steps, and you can sign in later from the bottom of the Settings sidebar.
+- After setup, open the full Welcome page anytime from **Settings → About → Welcome page → Open**. The rest of this page describes it.
+- To import projects and their conversations, open **Settings → Projects → Import projects and their threads**. It scans the environment shown there and opens the full project list; pick another environment in Settings to import from it.
+- On your phone, sign in or pair with your computer first. Your AI subscriptions stay on that computer. Chapter then helps you name your first assistant if you have no chats yet.
+- A self-hosted web app skips setup and prompts you to sign in to Chapter Connect and run `chapter connect` on your computer instead.
 
 ## Agents
 

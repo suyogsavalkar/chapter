@@ -519,6 +519,7 @@ export function SetupAgentRow({
   environmentId,
   provider,
   settings,
+  idleDetail,
   phase,
   open,
   waiting,
@@ -533,6 +534,8 @@ export function SetupAgentRow({
   readonly environmentId: EnvironmentId;
   readonly provider: ServerProvider;
   readonly settings: ComputerSettings | null | undefined;
+  // What a row says before its setup starts.
+  readonly idleDetail: string;
   readonly phase: WelcomeSetupStep;
   readonly open: boolean;
   // Queued behind the open agent.
@@ -593,7 +596,7 @@ export function SetupAgentRow({
       ) : waiting ? (
         installedLine
       ) : (
-        gt`Not set up`
+        idleDetail
       );
     const trailing =
       state === "ready" ? (

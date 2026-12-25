@@ -7,6 +7,7 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 import { useState } from "react";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Schema from "effect/Schema";
@@ -14,13 +15,17 @@ import * as Option from "effect/Option";
 
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { DesktopSignInStep } from "../components/onboarding/DesktopSignInStep";
+import { FirstRunSetup } from "../components/onboarding/FirstRunSetup";
 import { WelcomePage } from "../components/onboarding/WelcomePage";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { useScratchProject } from "../hooks/useScratchProject";
+import { useClientSettings, useClientSettingsHydrationStatus } from "../hooks/useSettings";
 import {
   useEnvironmentCatalogReady,
   useEnvironmentIdentities,
   usePrimaryEnvironmentId,
 } from "../state/environments";
+import { buildThreadRouteParams } from "../threadRoutes";
 
 const decodeEnvironmentId = Schema.decodeOption(EnvironmentId);
 const decodeProviderInstanceId = Schema.decodeUnknownOption(ProviderInstanceId);
@@ -72,8 +77,50 @@ function WelcomeRouteView() {
   const isWelcomeRoute = useLocation({ select: ({ pathname }) => /^\/welcome\/?$/.test(pathname) });
   const [dismissed, setDismissed] = useState(false);
   const openNewThread = useNewThreadHandler();
-  if (waitingForCatalog) return null;
-  if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;
+  const { scratchEnvironmentId, openScratchProject } = useScratchProject();
+  const settingsStatus = useClientSettingsHydrationStatus();
+  const onboardingDone = useClientSettings((settings) => settings.onboardingCompletedAt) !== null;
+  // Decided once: finishing the steps marks setup done, and must not swap in the Welcome page.
+  const [firstRun, setFirstRun] = useState<boolean | null>(null);
+  if (firstRun === null && settingsStatus !== "pending") {
+    setFirstRun(settingsStatus === "ready" && !onboardingDone);
+  }
+  if (waitingForCatalog || firstRun === null) return null;
+  // Setup is over and the next page is on its way.
+  if (!isWelcomeRoute || dismissed) return null;
+  if (environmentId === null) return <NoProjectsHero />;
+  // A sign-in returns here with `agents:`, so only the import and Set up shortcuts leave the steps.
+  if (firstRun && !reviewProjects && setupInstanceId === undefined) {
+    const isStillHere = () => /^\/welcome\/?$/.test(router.state.location.pathname);
+    const goHome = () => navigate({ to: "/", replace: true });
+    return (
+      <DesktopSignInStep enabled={!resumeAgents}>
+        <FirstRunSetup
+          key={environmentId}
+          environmentId={environmentId}
+          onOpenAssistant={async (threadRef) => {
+            if (!isStillHere()) return;
+            setDismissed(true);
+            await navigate({
+              to: "/$environmentId/$threadId",
+              params: buildThreadRouteParams(threadRef),
+              replace: true,
+            });
+          }}
+          onSkip={async () => {
+            if (!isStillHere()) return;
+            setDismissed(true);
+            const target = scratchEnvironmentId(environmentId);
+            const project = target === null ? null : await openScratchProject(target);
+            if (project === null) return goHome();
+            await openNewThread(scopeProjectRef(project.environmentId, project.id), {
+              replace: true,
+            }).catch(goHome);
+          }}
+        />
+      </DesktopSignInStep>
+    );
+  }
   return (
     // Plain first-run setup only: a shortcut into one part of setup goes straight there.
     <DesktopSignInStep enabled={!reviewProjects && !resumeAgents && setupInstanceId === undefined}>

@@ -235,6 +235,10 @@ export function DraftHeroHeadline({
       </Tooltip>
     ) : null;
 
+  // With no project to pick, the hero only invites a chat; the command palette still adds one.
+  const startWithoutAnyProject =
+    scratchWorkspaceRoot !== null && draftId !== null && !hasResolvedProject && !canChooseProject;
+
   if (isScratchDraft && isTriageDraftPrompt) {
     const environment = environments.find(
       (entry) => entry.environmentId === activeProject.environmentId,
@@ -255,7 +259,7 @@ export function DraftHeroHeadline({
         </DraftHeroProjectHeading>
       ) : (
         <h1 className="w-full text-center font-normal text-2xl text-foreground tracking-tight sm:text-3xl">
-          {isScratchDraft ? (
+          {isScratchDraft || startWithoutAnyProject ? (
             <T>What should we work on?</T>
           ) : canChooseProject ? (
             <T>
@@ -268,7 +272,21 @@ export function DraftHeroHeadline({
       )}
       {scratchWorkspaceRoot === null ? null : (
         <p className="mt-2 flex h-6 w-full items-center justify-center text-sm">
-          {isScratchDraft ? projectSelector : orStartWithoutProject}
+          {isScratchDraft ? (
+            canChooseProject ? (
+              projectSelector
+            ) : null
+          ) : startWithoutAnyProject ? (
+            <InlineButton
+              tone="muted"
+              className="pointer-events-auto"
+              onClick={() => void startScratch()}
+            >
+              <T>Start chatting</T>
+            </InlineButton>
+          ) : (
+            orStartWithoutProject
+          )}
         </p>
       )}
       {groupName === null || !sendsToGroup ? null : (
