@@ -34,8 +34,8 @@ export function SidebarAssistantsHeader(props: {
             <T>Your assistants are hidden by the current filter.</T>
           ) : (
             <T>
-              Hand ongoing work to an assistant. It remembers the goal and follows through, day
-              after day.
+              Give an assistant a name and a job. It stays here, so you can pick up where you left
+              off.
             </T>
           )}
         </p>

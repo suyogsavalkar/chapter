@@ -52,7 +52,7 @@ export function SettingsNavigationRouteScreen() {
       >
         <Text className="px-2 text-sm text-foreground-muted">
           {customizable
-            ? gt`Phones show the first four enabled sections; Android tablet rails show all enabled sections. Remaining sections appear at the top of Settings. Hidden sections appear only here. Settings always stays last. Saved on this device.`
+            ? gt`Phones show the first four enabled sections; Android tablet rails show all enabled sections. Remaining sections appear at the top of Settings. Hidden sections stay out of both. Settings always stays last. Saved on this device.`
             : gt`Choose which links appear in navigation. Settings always stays visible. Saved on this device.`}
         </Text>
         <SettingsSection title={customizable ? gt`Tab order` : gt`Navigation entries`}>
@@ -142,7 +142,10 @@ export function SettingsNavigationRouteScreen() {
           tone="text"
           disabled={!ready}
           onPress={() => {
-            void save({ navigationTabOrder: [], hiddenNavigationTabs: [] });
+            void save({
+              navigationTabOrder: [],
+              hiddenNavigationTabs: resolveHiddenNavigationTabs(),
+            });
           }}
         />
       </ScreenScrollView>

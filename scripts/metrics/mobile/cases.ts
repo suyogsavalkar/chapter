@@ -123,6 +123,12 @@ const findNode = Effect.fn("metrics.findNode")(function* (
   return yield* new CaseFailure({ message: `No ${description} on screen.` });
 });
 
+/** Opens the More menu that ends the chat list and returns the selector of one of its items. */
+const findInMore = Effect.fn("metrics.findInMore")(function* (ctx: CaseContext, item: string) {
+  yield* ctx.device.press(yield* findNode(ctx, "More menu", (label) => label === "More"));
+  return yield* findNode(ctx, `${item} menu item`, (label) => label === item);
+});
+
 /** Taps the shared PR/issues list switcher by the centre of its labelled view. */
 const pressSwitcher = Effect.fn("metrics.pressSwitcher")(function* (
   ctx: CaseContext,
@@ -342,12 +348,11 @@ export const CASES = {
     }).pipe(Effect.ensuring(ctx.session.env.interruptAll().pipe(Effect.ignore)));
   }),
 
-  /** The tab bar: pull requests, usage, then back to chats. */
+  /** The tab bar: usage, then back to chats. */
   tabs: Effect.fn("metrics.tabs")(function* (ctx: CaseContext) {
     yield* toHome(ctx);
     return yield* Effect.forEach(
       [
-        ["pulls", "PRs"],
         ["usage", "Usage"],
         ["chats", "Chats"],
       ] as const,
@@ -364,11 +369,12 @@ export const CASES = {
   "pull-request": Effect.fn("metrics.pullRequest")(function* (ctx: CaseContext) {
     yield* toHome(ctx);
     const steps: Step[] = [];
+    const list = yield* findInMore(ctx, "Pull requests");
     steps.push(
       yield* measure(
         ctx,
         { case: "pull-request", step: "list", visit: "step" },
-        ctx.device.press('role=button label="PRs"'),
+        ctx.device.press(list),
       ),
     );
     const row = yield* findNode(ctx, "pull request row", (label) =>
@@ -387,10 +393,10 @@ export const CASES = {
     return steps;
   }),
 
-  /** The issues list, which shares the pull requests' tab slot through the list switcher. */
+  /** The issues list, reached from pull requests through the list switcher. */
   issues: Effect.fn("metrics.issues")(function* (ctx: CaseContext) {
     yield* toHome(ctx);
-    yield* ctx.device.press('role=button label="PRs"');
+    yield* ctx.device.press(yield* findInMore(ctx, "Pull requests"));
     // The header title (SharedSlotTitle) is a menu trigger whose whole area belongs to its child
     // views, so agent-device will not tap it by ref; tap its centre instead.
     yield* pressSwitcher(ctx, "Pull requests, switch list");
@@ -400,11 +406,7 @@ export const CASES = {
       { case: "issues", step: "list", visit: "step" },
       ctx.device.press(target),
     );
-    // Hand the slot back, so the pull request case finds its tab.
-    yield* pressSwitcher(ctx, "Issues, switch list");
-    yield* ctx.device.press(
-      yield* findNode(ctx, "Pull requests menu item", (label) => label === "Pull requests"),
-    );
+    yield* ctx.device.press('role=button label="Chats"');
     return [step];
   }),
 
