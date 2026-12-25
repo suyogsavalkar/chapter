@@ -1250,6 +1250,7 @@ function ThreadDetailBody(
     threadHandoffClosesComposer(props.selectedThread.handoff);
   const opensEmptyAssistantChat =
     assistantName !== null &&
+    contentPresentationKind === "ready" &&
     props.canOperateThread &&
     !composerSlotHidden &&
     props.creationState === null &&
@@ -1914,9 +1915,7 @@ function ThreadDetailBody(
   return (
     <View className="flex-1" onLayout={handleScreenLayout}>
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
-      {contentPresentationKind === "ready" ? (
-        <EmptyAssistantChatFocus enabled={opensEmptyAssistantChat} editorRef={composerEditorRef} />
-      ) : null}
+      <EmptyAssistantChatFocus enabled={opensEmptyAssistantChat} editorRef={composerEditorRef} />
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
       {props.draftMode ? (
         props.draftMode.content(
