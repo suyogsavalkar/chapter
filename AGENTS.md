@@ -83,7 +83,7 @@ The most common defect in this repo is a change that works on the path you teste
 - **Contracts.** Wire changes go in `packages/contracts` so the server and both clients follow.
 - **Reverse states.** Every way in needs a way out and a way to see it (snooze/unsnooze, close/reopen). A one-way door is a bug.
 - **Connection modes.** Local, remote/relay, and tunnel; multi-device and multi-environment.
-- **Languages.** During MVP, English copy (`en.json`) is sufficient—CI skips `i18n:check` until pre-launch. Keep strings wrapped for translation (`gt` / `<T>`) so `vp run i18n:generate` can backfill all locales cleanly before public release. See [14_i18n.md](docs/internals/14_i18n.md).
+- **Languages.** During MVP, keep English copy inline wrapped for translation (`gt` / `<T>` / `msg`); CI skips `i18n:check` until pre-launch, though local `vp run check:changed` still checks catalogs, so run `vp run i18n:generate` in affected apps to keep them in sync without hand-translating non-English locales. See [14_i18n.md](docs/internals/14_i18n.md).
 - **Docs.** Check whether the change makes existing guidance inaccurate. Follow [Documentation](#documentation).
 
 ## Dev servers and test data
@@ -98,7 +98,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 
 ## Verifying
 
-- Before you push, the feature owner runs `vp run check:changed` (serialized via its lock). **Do not run repo-wide checks** (`vp run -r test`) unless asked—GitHub CI owns the full suite, and parallel subagents should stick to the targeted files they changed.
+- Before you push, the feature owner runs `vp run check:changed` (its lock serializes whole-workspace passes; coordinate scoped runs under the 1–2 heavy-task cap). **Do not run repo-wide checks** (`vp run -r test`) unless asked—GitHub CI owns the full suite, and parallel subagents should stick to the targeted files they changed.
 - Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run check <paths>` (format, lint, type errors and the Effect rules in one pass; without paths it checks the whole workspace in about a minute). Plain `vp lint` and `vp check` fail with an unknown `effecttsgo` plugin: only this script loads the Effect build of Oxlint. Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
 - Proof of a fix is not automatically a permanent test: commit a new test only when it clears the keep bar in [15_testing.md](docs/internals/15_testing.md) (zero new tests is valid, and almost never add a new standalone test file for a single bug fix). Follow [15_testing.md](docs/internals/15_testing.md) for draining async work (no sleeps/polling), web browser tests (`await using screen = await render(...)`), and real-app [Scenarios](docs/internals/15_testing.md#scenarios) (`vp run scenarios:prove`).
 - Verify user-visible changes in each affected client. Use `test-t3-app` for desktop and its renderer and `test-t3-mobile` for React Native (primary agent only; subagents do not launch dev servers). Inspect the rendered result and walk the flow as a user using the feature—checking layout, visual hierarchy, and ergonomics—and fix anything rough until you are satisfied before handing back. Use the free `Replay (dev)` provider unless the change depends on a real provider (then pick its cheapest model, e.g. Haiku or Luna). On mobile, run `vp run mobile:install <ios|android> [device-id]` before Metro rather than rebuilding from scratch.
