@@ -1746,6 +1746,8 @@ export function ThreadWorkGroupToggle(props: {
   readonly shimmer: boolean;
   readonly thought?: string | undefined;
   readonly streamingThoughtItemId?: TurnItemId | undefined;
+  /** Replaces the icon while the work runs. The slot is 24pt. */
+  readonly liveAvatar?: ReactNode;
   readonly onToggle: () => void;
 }) {
   const gt = useGT();
@@ -1820,13 +1822,16 @@ export function ThreadWorkGroupToggle(props: {
             }}
             rowSizing={props.rowSizing}
           >
+            {props.shimmer && props.liveAvatar ? (
+              <WorkLogIconSlot>{props.liveAvatar}</WorkLogIconSlot>
+            ) : null}
             {props.shimmer ? (
               <ShimmeringWorkContent
                 environmentId={props.environmentId}
                 icon={icon}
                 iconSubtleColor={props.iconSubtleColor}
                 label={props.summary}
-                showIcon
+                showIcon={!props.liveAvatar}
                 themeAppearance={props.themeAppearance}
                 toolIcon={toolIcon}
               />
@@ -1868,6 +1873,8 @@ export function ThreadThinkingRow(props: {
   /** The starting provider, whose logo replaces the thinking icon. */
   readonly providerStartingDriver?: string | undefined;
   readonly streamingSource?: ThreadFeedStreamingTextSource | undefined;
+  /** Replaces the icon. The slot is 24pt. */
+  readonly liveAvatar?: ReactNode;
 }) {
   const gt = useGT();
   const liveText = useAtomValue(
@@ -1887,9 +1894,10 @@ export function ThreadThinkingRow(props: {
     <View
       accessible
       accessibilityLabel={label}
-      className="-mx-1 min-h-8 flex-row items-center px-1.5 py-0"
+      className="-mx-1 min-h-8 flex-row items-center gap-1.5 px-1.5 py-0"
       style={{ minHeight: props.rowSizing.estimatedRowHeight }}
     >
+      {props.liveAvatar ? <WorkLogIconSlot>{props.liveAvatar}</WorkLogIconSlot> : null}
       <ShimmeringWorkContent
         icon={props.waitingOnSubagents ? "robot" : "brain"}
         iconNode={
@@ -1901,7 +1909,7 @@ export function ThreadThinkingRow(props: {
         }
         iconSubtleColor={props.iconSubtleColor}
         label={label}
-        showIcon
+        showIcon={!props.liveAvatar}
       />
     </View>
   );
