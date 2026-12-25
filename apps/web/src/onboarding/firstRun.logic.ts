@@ -106,6 +106,14 @@ export function isFreshFirstRunWorkspace(input: FirstRunWorkspaceInput): boolean
   );
 }
 
+/** Setup itself leaves at most one of each, so more than that belongs to an existing user. */
+export function isUsedWorkspace(input: {
+  readonly projectCount: number;
+  readonly threadCount: number;
+}): boolean {
+  return input.projectCount > 1 || input.threadCount > 1;
+}
+
 export function resolveFirstRunDecision(input: FirstRunDecisionInput): {
   readonly decision: FirstRunDecision;
   readonly persistCompletion: boolean;
@@ -118,7 +126,7 @@ export function resolveFirstRunDecision(input: FirstRunDecisionInput): {
     return { decision: "pending", persistCompletion: false };
   }
 
-  if (input.projectCount > 1 || input.threadCount > 1) {
+  if (isUsedWorkspace(input)) {
     return {
       decision: "app",
       persistCompletion:

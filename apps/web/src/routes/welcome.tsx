@@ -20,6 +20,8 @@ import { WelcomePage } from "../components/onboarding/WelcomePage";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useClientSettings, useClientSettingsHydrationStatus } from "../hooks/useSettings";
+import { isUsedWorkspace } from "../onboarding/firstRun.logic";
+import { readProjects, readThreadShells } from "../state/entities";
 import {
   useEnvironmentCatalogReady,
   useEnvironmentIdentities,
@@ -83,7 +85,12 @@ function WelcomeRouteView() {
   // Decided once: finishing the steps marks setup done, and must not swap in the Welcome page.
   const [firstRun, setFirstRun] = useState<boolean | null>(null);
   if (firstRun === null && settingsStatus !== "pending") {
-    setFirstRun(settingsStatus === "ready" && !onboardingDone);
+    // An existing user stays unmarked while one of their computers is offline.
+    const isExistingUser = isUsedWorkspace({
+      projectCount: readProjects().length,
+      threadCount: readThreadShells().length,
+    });
+    setFirstRun(settingsStatus === "ready" && !onboardingDone && !isExistingUser);
   }
   if (waitingForCatalog || firstRun === null) return null;
   // Setup is over and the next page is on its way.
