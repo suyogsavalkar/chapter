@@ -6,6 +6,7 @@ import {
   getDescriptorStringValue,
   isCodingModelOption,
   isEffortControl,
+  withoutCodingModelOptions,
 } from "./modelTraits.ts";
 
 it("hides only speed and size with the coding tools, never effort or an approval option", () => {
@@ -40,6 +41,30 @@ it("hides only speed and size with the coding tools, never effort or an approval
     expect(isCodingModelOption(kept), kept.id).toBe(false);
     expect(isEffortControl(kept), kept.id).toBe(false);
   }
+});
+
+it("drops Ultracode from an older catalog's effort levels, and nothing else", () => {
+  const level = (id: string) => ({ id, label: id });
+  const effort: ProviderOptionDescriptor = {
+    id: "effort",
+    label: "Effort",
+    type: "select",
+    options: ["low", "medium", "high", "ultracode"].map(level),
+    currentValue: "ultracode",
+  };
+  const mode: ProviderOptionDescriptor = { ...effort, id: "variant", role: "mode" };
+  const fast: ProviderOptionDescriptor = { id: "fastMode", label: "Fast", type: "boolean" };
+
+  const everyday = withoutCodingModelOptions([effort, fast, mode]);
+  expect(everyday).toEqual([{ ...effort, options: ["low", "medium", "high"].map(level) }, mode]);
+  // A chat already on Ultracode shows no level rather than a wrong one.
+  expect(
+    buildTraitsTriggerDisplay({
+      descriptors: everyday.filter(isEffortControl),
+      primarySelectDescriptorId: "effort",
+      ultrathinkPromptControlled: false,
+    }).label,
+  ).toBe("");
 });
 
 describe("buildTraitsTriggerDisplay", () => {

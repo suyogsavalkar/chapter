@@ -107,20 +107,34 @@ export function overflowNavigationTabs(saved?: readonly unknown[], hidden?: read
 }
 
 /**
- * The highlighted tab. A section without a place in the tab bar opens from the thread list's More
- * menu, so the thread list stays lit for it.
+ * The highlighted tab. Settings lists the enabled sections the tab bar has no room for. A hidden
+ * section opens from the thread list's More menu, so the thread list stays lit for it.
  */
+export function highlightedNavigationTab(
+  enabled: readonly NavigationTab[],
+  selected: NavigationTab,
+  settingsOpen: boolean,
+  capacity = 4,
+): NavigationTab | "settings" {
+  const position = enabled.indexOf(selected);
+  if (settingsOpen || position >= capacity) return "settings";
+  if (position >= 0) return selected;
+  return enabled.slice(0, capacity).includes("threads") ? "threads" : "settings";
+}
+
 export function selectedNavigationTab(
   saved: readonly unknown[] | undefined,
   selected: NavigationTab,
   settingsOpen: boolean,
   hidden?: readonly unknown[],
-  capacity = 4,
+  capacity?: number,
 ): NavigationTab | "settings" {
-  if (settingsOpen) return "settings";
-  const visible = visibleNavigationTabs(saved, hidden, capacity);
-  if (visible.includes(selected)) return selected;
-  return visible.includes("threads") ? "threads" : "settings";
+  return highlightedNavigationTab(
+    enabledNavigationTabs(saved, hidden),
+    selected,
+    settingsOpen,
+    capacity,
+  );
 }
 
 /**

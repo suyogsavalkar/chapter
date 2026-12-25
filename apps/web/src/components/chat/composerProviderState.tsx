@@ -143,6 +143,7 @@ export function getComposerReasoningStep(
     prompt: string;
     cursor: number;
     includePlanAgent?: boolean | undefined;
+    showCodingOptions: boolean;
     direction: 1 | -1;
   },
   m: M = mSource,
@@ -169,6 +170,7 @@ export function getComposerReasoningStep(
       reportedModelSelection: input.reportedModelSelection,
       prompt,
       includePlanAgent: input.includePlanAgent,
+      showCodingOptions: input.showCodingOptions,
       direction: input.direction,
     },
     m,

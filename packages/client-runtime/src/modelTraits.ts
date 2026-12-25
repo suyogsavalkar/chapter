@@ -39,6 +39,25 @@ export function isCodingModelOption(descriptor: ProviderOptionDescriptor): boole
   );
 }
 
+/** Older catalogs list Ultracode, which runs a coding workflow, among the effort levels. */
+export function isCodingEffortChoice(choiceId: string | null): boolean {
+  return choiceId === "ultracode";
+}
+
+/** The options an assistant chat offers while its coding tools are hidden. */
+export function withoutCodingModelOptions(
+  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
+): ReadonlyArray<ProviderOptionDescriptor> {
+  return descriptors.flatMap((descriptor) => {
+    if (isCodingModelOption(descriptor)) return [];
+    if (descriptor.type !== "select" || !isEffortControl(descriptor)) return [descriptor];
+    const options = descriptor.options.filter(({ id }) => !isCodingEffortChoice(id));
+    return options.length === descriptor.options.length
+      ? [descriptor]
+      : [{ ...descriptor, options }];
+  });
+}
+
 export function isReasoningSelect(
   descriptor: ProviderOptionDescriptor,
 ): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> {

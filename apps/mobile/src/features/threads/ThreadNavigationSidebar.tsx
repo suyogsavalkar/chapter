@@ -855,7 +855,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         {catalogState.isLoadingConnections
           ? gt`Loading threads…`
           : showAddEnvironment
-            ? gt`No environments connected`
+            ? gt`Connect your computer to see your threads.`
             : props.searchQuery.trim().length > 0
               ? threadSearch.isPending
                 ? gt`Searching thread messages…`
@@ -872,7 +872,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             tone="primary"
             size="compact"
             icon="plus"
-            label={gt`Add environment`}
+            label={gt`Connect a computer`}
             onPress={props.onOpenEnvironmentSettings}
           />
         </View>

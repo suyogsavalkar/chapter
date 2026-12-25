@@ -1,11 +1,12 @@
 import {
   buildTraitsTriggerDisplay,
   getDescriptorStringValue,
-  isCodingModelOption,
+  isCodingEffortChoice,
   isEffortControl,
   isReasoningControl,
   selectableProviderOptionChoices,
   serviceTierSpeed,
+  withoutCodingModelOptions,
 } from "@t3tools/client-runtime/model-traits";
 import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
@@ -95,8 +96,11 @@ function everydayControls(
   selects: ReadonlyArray<SelectDescriptor>,
   toggles: ReadonlyArray<BooleanDescriptor>,
 ) {
-  const controls = toColumnControls(selects, toggles).filter(
-    (control) => !isCodingModelOption(control.descriptor),
+  const controls = withoutCodingModelOptions([...selects, ...toggles]).map(
+    (descriptor): ColumnControl =>
+      descriptor.type === "select"
+        ? { kind: "select", descriptor }
+        : { kind: "boolean", descriptor },
   );
   const effort = controls.find((control) => isEffortControl(control.descriptor)) ?? null;
   return { effort, others: controls.filter((control) => control !== effort) };
@@ -106,9 +110,7 @@ function everydayControls(
 export function hasEverydayOptions(traits: TraitsSelectionInput | null): boolean {
   return (
     traits !== null &&
-    getTraitsSectionVisibility(traits).descriptors.some(
-      (descriptor) => !isCodingModelOption(descriptor),
-    )
+    withoutCodingModelOptions(getTraitsSectionVisibility(traits).descriptors).length > 0
   );
 }
 
@@ -136,7 +138,7 @@ export function describeComposerEffort(
     {
       descriptors: showCodingOptions
         ? visibility.descriptors
-        : visibility.descriptors.filter(isEffortControl),
+        : withoutCodingModelOptions(visibility.descriptors).filter(isEffortControl),
       primarySelectDescriptorId: primary?.id ?? null,
       ultrathinkPromptControlled: visibility.ultrathinkPromptControlled,
       modelSelection,
@@ -150,14 +152,20 @@ export function describeComposerEffort(
       visibility.selectDescriptors,
       visibility.booleanDescriptors,
     ).effort?.descriptor ?? null;
-  const ultrathink = visibility.ultrathinkPromptControlled && reasoning === primary;
+  const ultrathink = visibility.ultrathinkPromptControlled && reasoning?.id === primary?.id;
+  const level =
+    reasoning?.type === "select"
+      ? getDescriptorStringValue(reasoning, modelSelection, traits.reportedModelSelection)
+      : null;
   const glyph =
     reasoning?.type === "select"
       ? resolveEffortGlyph(
           reasoning,
           ultrathink
             ? "ultrathink"
-            : getDescriptorStringValue(reasoning, modelSelection, traits.reportedModelSelection),
+            : !showCodingOptions && isCodingEffortChoice(level)
+              ? null
+              : level,
         )
       : null;
   // Workflow levels such as Ultracode always show their name; the setting names every level.
@@ -324,8 +332,10 @@ function EffortLevels(props: { traits: TraitsSelectionInput; showCodingOptions: 
   if (traits.modelIsUnavailable) {
     return (
       <>
-        {traits.descriptors.map((descriptor) => {
-          if (!props.showCodingOptions && isCodingModelOption(descriptor)) return null;
+        {(props.showCodingOptions
+          ? traits.descriptors
+          : withoutCodingModelOptions(traits.descriptors)
+        ).map((descriptor) => {
           const value = traits.currentLabel(descriptor);
           return value ? (
             <div key={descriptor.id}>

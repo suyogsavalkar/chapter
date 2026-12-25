@@ -3,6 +3,7 @@ import {
   effectiveHiddenNavigationTabs,
   resolveSelectedNavigationTab,
   selectedNavigationTab,
+  highlightedNavigationTab,
   visibleNavigationTabs,
 } from "./navigation-tab-order";
 
@@ -47,5 +48,12 @@ describe("navigation tab order", () => {
     }
     const shown = effectiveHiddenNavigationTabs([], "issues", undefined);
     expect(selectedNavigationTab(undefined, "issues", false, shown)).toBe("issues");
+  });
+
+  it("highlights Settings for an enabled section the tab bar has no room for", () => {
+    const enabled = ["threads", "pullRequests", "usage"] as const;
+    expect(highlightedNavigationTab(enabled, "usage", false, 2)).toBe("settings");
+    expect(highlightedNavigationTab(enabled, "issues", false, 2)).toBe("threads");
+    expect(highlightedNavigationTab(["usage"], "issues", false)).toBe("settings");
   });
 });

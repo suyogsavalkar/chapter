@@ -67,7 +67,7 @@ export function ThreadHeader(props: {
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly showCodingTools: boolean;
   readonly onOpenFilesInspector: () => void;
-  /** The assistant's 24pt cover, on Android. Defaults to Skip's mark. */
+  /** The assistant's 24pt cover. Defaults to Skip's mark. */
   readonly avatar?: ReactNode;
   /** Adds the assistant's details to its title menu. */
   readonly onOpenAssistantDetails?: () => void;

@@ -5,6 +5,7 @@ import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
   isEffortControl,
+  withoutCodingModelOptions,
 } from "@t3tools/client-runtime/model-traits";
 import type { ModelOption } from "../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
@@ -37,7 +38,9 @@ export function ComposerModelControl(props: {
     ? buildTraitsTriggerDisplay(
         {
           descriptors:
-            props.showCodingOptions === false ? descriptors.filter(isEffortControl) : descriptors,
+            props.showCodingOptions === false
+              ? withoutCodingModelOptions(descriptors).filter(isEffortControl)
+              : descriptors,
           primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
           ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
           modelSelection: props.selection,

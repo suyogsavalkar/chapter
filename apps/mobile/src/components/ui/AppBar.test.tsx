@@ -28,6 +28,13 @@ vi.mock("./Toolbar", () => {
   const Toolbar = () => null;
   return { Toolbar: Object.assign(Toolbar, { Button: () => null, Custom: () => null }) };
 });
+vi.mock("./AppBarAvatarTitle", () => ({
+  AppBarAvatarTitle: (props: { readonly avatar: ReactNode; readonly title: string }) => (
+    <>
+      {props.avatar} {props.title}
+    </>
+  ),
+}));
 vi.mock("./AppActivityIndicator", () => ({ AppActivityIndicator: () => null }));
 vi.mock("./nativeHeaderMenu.ios", () => ({ createNativeHeaderMenu: () => null }));
 vi.mock("./ScreenHeaderButton", () => ({ ScreenHeaderButton: () => null }));
@@ -78,4 +85,34 @@ it("turns swipe-back on again when a guarded form has nothing left to lose", () 
 
   render(false);
   expect(header.options).toMatchObject({ gestureEnabled: true, headerBackVisible: true });
+});
+
+it("draws an avatar beside the title without giving up the native title menu", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const appBarRoot = createRoot(document.createElement("div"));
+  root = appBarRoot;
+  const render = (avatar?: ReactNode) =>
+    act(() =>
+      appBarRoot.render(
+        <AppBar
+          title="Mia"
+          titleMenu={{
+            items: [{ id: "rename", title: "Rename", onPress: () => {} }],
+            paneWidth: 390,
+            avatar,
+          }}
+        />,
+      ),
+    );
+
+  render("cover");
+  expect(header.options.headerTitleMenu).toMatchObject({ children: [{ title: "Rename" }] });
+  const container = document.createElement("div");
+  const titleRoot = createRoot(container);
+  act(() => titleRoot.render((header.options.headerTitle as () => ReactNode)()));
+  expect(container.textContent).toBe("cover Mia");
+  act(() => titleRoot.unmount());
+
+  render();
+  expect(header.options).toMatchObject({ title: "Mia", headerTitle: undefined });
 });

@@ -1915,7 +1915,11 @@ function ThreadDetailBody(
   return (
     <View className="flex-1" onLayout={handleScreenLayout}>
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
-      <EmptyAssistantChatFocus enabled={opensEmptyAssistantChat} editorRef={composerEditorRef} />
+      <EmptyAssistantChatFocus
+        threadKey={selectedThreadKey}
+        enabled={opensEmptyAssistantChat}
+        editorRef={composerEditorRef}
+      />
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
       {props.draftMode ? (
         props.draftMode.content(

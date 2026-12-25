@@ -162,6 +162,40 @@ it("keeps effort levels and the agent's permission options without coding tools"
     );
 });
 
+it("hides an older catalog's Ultracode level without coding tools, even when it is on", async () => {
+  const legacy: ReadonlyArray<ServerProviderModel> = [
+    {
+      ...models[0]!,
+      capabilities: createModelCapabilities({
+        optionDescriptors: [
+          {
+            id: "effort",
+            label: "Effort",
+            type: "select",
+            currentValue: "ultracode",
+            options: [
+              { id: "low", label: "Low" },
+              { id: "medium", label: "Medium" },
+              { id: "high", label: "High" },
+              { id: "ultracode", label: "Ultracode" },
+            ],
+          },
+        ],
+      }),
+    },
+  ];
+  await using screen = await render(<Column showCodingOptions={false} offeredModels={legacy} />, {
+    router: false, // no routes involved
+  });
+  await expect.element(screen.getByRole("radio")).toHaveLength(3);
+  await expect.element(screen.getByText("Ultracode")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("radio", { name: "High" }));
+  await expect.element(screen.getByRole("radio", { name: "High" })).toBeChecked();
+  expect(
+    screen.getByRole("status").element().querySelector("[data-composer-effort-glyph]"),
+  ).not.toBeNull();
+});
+
 it("does not list a session mode an agent names variant as effort levels", async () => {
   const variantMode: ReadonlyArray<ServerProviderModel> = [
     {

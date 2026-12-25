@@ -4717,6 +4717,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             reportedModelSelection,
             prompt: promptRef.current,
             cursor: readComposerSnapshotStable().expandedCursor,
+            showCodingOptions: props.showCodingTools,
             direction,
           },
           m,
