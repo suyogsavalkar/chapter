@@ -2280,15 +2280,11 @@ function ThreadDetailBody(
                           providerSubagentCatalogModel?.name ??
                           formatModelSlugName(props.selectedThread.modelSelection.model)
                         }
-                        effortLabel={
-                          showCodingTools
-                            ? formatModelSelectionEffort(
-                                props.selectedThread.modelSelection,
-                                providerSubagentProvider?.models,
-                                reportedModelSelection,
-                              )
-                            : null
-                        }
+                        effortLabel={formatModelSelectionEffort(
+                          props.selectedThread.modelSelection,
+                          providerSubagentProvider?.models,
+                          reportedModelSelection,
+                        )}
                         status={props.providerSubagentStatus ?? null}
                         inspect={
                           providerSubagentProvider?.driver === "antigravity"

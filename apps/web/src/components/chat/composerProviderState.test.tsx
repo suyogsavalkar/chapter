@@ -159,6 +159,11 @@ describe("getComposerReasoningStep", () => {
     });
   }
 
+  it("never steps a session mode that reuses a reasoning id", () => {
+    const mode = { ...selectDescriptor("variant", LEVELS), role: "mode" as const };
+    expect(step({ models: modelWith([mode]) })).toBeNull();
+  });
+
   it("walks the catalog order, wrapping at both ends and keeping the other traits", () => {
     const models = modelWith([
       selectDescriptor("contextWindow", [

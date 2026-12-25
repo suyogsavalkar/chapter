@@ -4,7 +4,7 @@ import {
   getTraitSelectChange,
   replaceDescriptorCurrentValue,
   selectableProviderOptionChoices,
-  isReasoningSelect,
+  isEffortControl,
 } from "@t3tools/client-runtime/model-traits";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
@@ -266,7 +266,7 @@ export function getReasoningTraitStep(
     m,
   );
   if (selected.modelIsUnavailable || selected.ultrathinkInBodyText) return null;
-  const descriptor = selected.selectDescriptors.find(isReasoningSelect);
+  const descriptor = selected.selectDescriptors.find(isEffortControl);
   const choices = descriptor ? selectableProviderOptionChoices(descriptor) : [];
   if (!descriptor || choices.length < 2) return null;
   const isPrimary = descriptor.id === selected.primarySelectDescriptor?.id;

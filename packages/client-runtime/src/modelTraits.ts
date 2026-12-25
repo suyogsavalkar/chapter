@@ -20,16 +20,22 @@ export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolea
   );
 }
 
-const MODEL_TUNING_OPTION_IDS = ["contextWindow", "serviceTier", "speed", "fastMode", "ultracode"];
+/** A reasoning control that is not a session mode: an agent may reuse a reasoning id for its mode. */
+export function isEffortControl(descriptor: ProviderOptionDescriptor): boolean {
+  return descriptor.role !== "mode" && isReasoningControl(descriptor);
+}
+
+const CODING_MODEL_OPTION_IDS = ["contextWindow", "serviceTier", "speed", "fastMode", "ultracode"];
 
 /**
- * How hard, fast or wide a model runs. Anything else counts as an agent's own option, because an
- * agent's session mode can skip approvals and must never be hidden with these.
+ * How fast or wide a model runs, which an assistant chat hides with its coding tools. Reasoning
+ * effort stays, and so does anything else: an agent's session mode can skip approvals.
  */
-export function isModelTuningOption(descriptor: ProviderOptionDescriptor): boolean {
+export function isCodingModelOption(descriptor: ProviderOptionDescriptor): boolean {
   return (
     descriptor.role !== "mode" &&
-    (isReasoningControl(descriptor) || MODEL_TUNING_OPTION_IDS.includes(descriptor.id))
+    !isReasoningControl(descriptor) &&
+    CODING_MODEL_OPTION_IDS.includes(descriptor.id)
   );
 }
 

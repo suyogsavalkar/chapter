@@ -1,7 +1,7 @@
 import {
   getPromptControlledTraits,
   getTraitSelectChange,
-  isModelTuningOption,
+  isCodingModelOption,
 } from "@t3tools/client-runtime/model-traits";
 import { Menu } from "../../components/ui/Menu";
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native";
@@ -597,7 +597,7 @@ function ThreadSettingsSessionProvider(
     onUpdateRuntimeMode: props.onUpdateRuntimeMode,
     displayedDescriptors:
       props.codingTools?.shown === false
-        ? displayedDescriptors.filter((descriptor) => !isModelTuningOption(descriptor))
+        ? displayedDescriptors.filter((descriptor) => !isCodingModelOption(descriptor))
         : displayedDescriptors,
     codingTools: props.codingTools,
     promptTraits,

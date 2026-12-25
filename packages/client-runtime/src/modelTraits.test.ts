@@ -4,10 +4,11 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildTraitsTriggerDisplay,
   getDescriptorStringValue,
-  isModelTuningOption,
+  isCodingModelOption,
+  isEffortControl,
 } from "./modelTraits.ts";
 
-it("never counts an option that can affect approvals as model tuning", () => {
+it("hides only speed and size with the coding tools, never effort or an approval option", () => {
   const select = (id: string, role?: "reasoning" | "mode"): ProviderOptionDescriptor => ({
     id,
     label: id,
@@ -17,20 +18,27 @@ it("never counts an option that can affect approvals as model tuning", () => {
   });
   const toggle = (id: string): ProviderOptionDescriptor => ({ id, label: id, type: "boolean" });
 
-  for (const tuning of [
-    select("thought_level", "reasoning"),
-    select("effort"),
+  for (const hidden of [
     select("contextWindow"),
     select("serviceTier"),
     select("speed"),
     toggle("fastMode"),
     toggle("ultracode"),
   ]) {
-    expect(isModelTuningOption(tuning), tuning.id).toBe(true);
+    expect(isCodingModelOption(hidden), hidden.id).toBe(true);
+  }
+  for (const effort of [
+    select("thought_level", "reasoning"),
+    select("effort"),
+    toggle("thinking"),
+  ]) {
+    expect(isCodingModelOption(effort), effort.id).toBe(false);
+    expect(isEffortControl(effort), effort.id).toBe(true);
   }
   // An agent may reuse a reasoning id for its mode, and may add options Chapter does not know.
   for (const kept of [select("mode", "mode"), select("variant", "mode"), toggle("auto_approve")]) {
-    expect(isModelTuningOption(kept), kept.id).toBe(false);
+    expect(isCodingModelOption(kept), kept.id).toBe(false);
+    expect(isEffortControl(kept), kept.id).toBe(false);
   }
 });
 

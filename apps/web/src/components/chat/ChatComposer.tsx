@@ -4699,12 +4699,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
       openModelPicker: openModelPickerStable,
       stepReasoningEffort: (direction) => {
-        if (
-          !props.showCodingTools ||
-          noProviderAvailable ||
-          pendingUserInputs.length > 0 ||
-          isEditingQueuedMessage
-        ) {
+        if (noProviderAvailable || pendingUserInputs.length > 0 || isEditingQueuedMessage) {
           return;
         }
         const change = getComposerReasoningStep(
@@ -4957,7 +4952,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       setMultipleModelSelections,
       routeKind,
       noProviderAvailable,
-      props.showCodingTools,
       providerSendBlockReason,
       selectedPromptEffort,
       selectedProvider,

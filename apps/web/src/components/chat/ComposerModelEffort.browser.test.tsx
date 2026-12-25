@@ -81,7 +81,7 @@ function Column({
   offeredModels = models,
   ...props
 }: {
-  agentOptionsOnly?: boolean;
+  showCodingOptions?: boolean;
   offeredModels?: ReadonlyArray<ServerProviderModel>;
 }) {
   const [options, setOptions] = useState<ReadonlyArray<ProviderOptionSelection>>([]);
@@ -91,7 +91,9 @@ function Column({
       <div data-model-picker-effort>
         <ComposerEffortColumn traits={traits} {...props} />
       </div>
-      <p role="status">{describeComposerEffort(traits, "bars", "sm").suffix}</p>
+      <p role="status">
+        {describeComposerEffort(traits, "bars", "sm", undefined, props.showCodingOptions).suffix}
+      </p>
       <section aria-label="Saved options">{JSON.stringify(options)}</section>
     </>
   );
@@ -133,11 +135,12 @@ it("draws an agent's reasoning as bars and keeps its mode out of the levels", as
   await expect.element(page.getByRole("menuitemradio")).not.toBeInTheDocument();
 });
 
-it("keeps the agent's permission options when effort levels are left out", async () => {
-  await using screen = await render(<Column agentOptionsOnly />, { router: false }); // no routes involved
-  await expect
-    .element(screen.getByRole("radiogroup", { name: "Thinking" }))
-    .not.toBeInTheDocument();
+it("keeps effort levels and the agent's permission options without coding tools", async () => {
+  await using screen = await render(<Column showCodingOptions={false} />, { router: false }); // no routes involved
+  const trigger = screen.getByRole("status").element();
+  expect(trigger.querySelector("[data-composer-effort-glyph]")).not.toBeNull();
+  const levels = screen.getByRole("radiogroup", { name: "Thinking" });
+  await expect.element(levels.getByRole("radio")).toHaveLength(3);
   await expect
     .element(screen.getByRole("button", { name: "Speed: Standard" }))
     .not.toBeInTheDocument();
@@ -150,13 +153,16 @@ it("keeps the agent's permission options when effort levels are left out", async
   await expect
     .element(screen.getByRole("button", { name: "Session Mode: Plan" }))
     .toBeInTheDocument();
-  // The hidden level is still saved with the pick, not dropped.
-  expect(screen.getByRole("region", { name: "Saved options" }).element().textContent).toContain(
-    '{"id":"thought_level","value":"medium"}',
-  );
+  await userEvent.click(levels.getByRole("radio", { name: "High" }));
+  // The hidden speed is still saved with the pick, not dropped.
+  await expect
+    .element(screen.getByRole("region", { name: "Saved options" }))
+    .toHaveTextContent(
+      '[{"id":"mode","value":"plan"},{"id":"thought_level","value":"high"},{"id":"speed","value":"standard"},{"id":"auto_approve","value":false}]',
+    );
 });
 
-it("keeps a session mode an agent names variant when effort levels are left out", async () => {
+it("does not list a session mode an agent names variant as effort levels", async () => {
   const variantMode: ReadonlyArray<ServerProviderModel> = [
     {
       ...models[0]!,
@@ -177,9 +183,12 @@ it("keeps a session mode an agent names variant when effort levels are left out"
       }),
     },
   ];
-  await using screen = await render(<Column agentOptionsOnly offeredModels={variantMode} />, {
-    router: false, // no routes involved
-  });
+  await using screen = await render(
+    <Column showCodingOptions={false} offeredModels={variantMode} />,
+    {
+      router: false, // no routes involved
+    },
+  );
   await userEvent.click(screen.getByRole("button", { name: /^Session Mode/ }));
   await userEvent.click(page.getByRole("menuitemradio", { name: "Bypass Permissions" }));
   await expect
