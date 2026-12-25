@@ -582,6 +582,8 @@ export interface ChatComposerProps {
   reportedModelSelection?: ModelSelection | null;
   activeProjectId: ProjectId | null;
   projectName?: string | undefined;
+  /** Set on an assistant chat, whose empty composer addresses the assistant by name. */
+  assistantName?: string | undefined;
 
   compactThreadUnavailable: boolean;
   compactDisabled: boolean;
@@ -3322,6 +3324,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? promptSuggestion
       : null;
 
+  const assistantPlaceholder =
+    props.assistantName === undefined ? null : gt`Message ${{ name: props.assistantName }}`;
+
   const canRecallPromptHistory = useStableCallback(
     (targetKey: string, edge: "start" | "end") =>
       composerDraftTargetKey === targetKey &&
@@ -5196,7 +5201,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       {offeredPromptSuggestion}
                     </span>
                   ) : (
-                    gt`Ask anything...`
+                    (assistantPlaceholder ?? gt`Ask anything...`)
                   )}
                 </button>
                 {collapsedComposerImagePreviews}
@@ -5400,7 +5405,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? gt`Choose a project above to start a thread`
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
-                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                              : (offeredPromptSuggestion ??
+                                assistantPlaceholder ??
+                                m(DEFAULT_COMPOSER_PLACEHOLDER))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (

@@ -133,6 +133,7 @@ import {
   selectThreadStartCheckpointInPagedHistory,
 } from "./chat/threadSelections";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
+import { assistantModelLabel } from "@t3tools/client-runtime/assistant-identity";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
@@ -1272,6 +1273,7 @@ export default function ChatView(props: ChatViewProps) {
   );
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
   const activeThreadShell = serverThread;
+  const isAssistantChat = activeThreadShell !== null && isAssistantThread(activeThreadShell);
   const limitRecoveryRun =
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
@@ -4244,7 +4246,17 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
-              isAssistant={activeThreadShell !== null && isAssistantThread(activeThreadShell)}
+              isAssistant={isAssistantChat}
+              {...(isAssistantChat
+                ? {
+                    assistantSubtitle: assistantModelLabel(
+                      providerStatuses.find(
+                        ({ instanceId }) => instanceId === activeThread.modelSelection.instanceId,
+                      ),
+                      activeThread.modelSelection.model,
+                    ),
+                  }
+                : {})}
               activeThreadTitle={activeThread.title}
               activeThreadLinkOrigin={
                 activeThreadShell?.linkOrigin == null
@@ -4640,6 +4652,7 @@ export default function ChatView(props: ChatViewProps) {
                                 activeThreadModelSelection={composerThreadModelSelection}
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}
+                                assistantName={isAssistantChat ? activeThread.title : undefined}
                                 compactThreadUnavailable={compactThreadUnavailable}
                                 compactDisabled={compactDisabled}
                                 resolvedTheme={resolvedTheme}
