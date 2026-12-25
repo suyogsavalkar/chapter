@@ -2,6 +2,7 @@
 // enough to overlap with others, so only a whole-workspace pass waits for its turn.
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -19,7 +20,14 @@ const check = Effect.gen(function* () {
   const paths = args.filter((arg) => !arg.startsWith("-")).map((arg) => path.resolve(arg));
   const isHelp = args.includes("--help") || args.includes("-h");
   if (!isHelp && (paths.length === 0 || paths.some((target) => broad.includes(target)))) {
+    const parent = process.ppid;
     yield* takeCheckTurn;
+    // `vp run` does not forward SIGTERM, so a check cancelled in the queue would still run here.
+    if (process.ppid !== parent) {
+      yield* Console.error("check: not started, because the command that queued it has exited");
+      process.exitCode = 1;
+      return;
+    }
   }
   const checker = yield* spawner.spawn(
     ChildProcess.make(
