@@ -12,7 +12,7 @@ import {
   type ThreadListGroupHeading,
 } from "@t3tools/client-runtime/state/thread-list";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { isAssistantThread, type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import { getMessages, type M, msg, part, plural } from "gt-react-native";
 
@@ -177,10 +177,16 @@ export function runThreadGroupHeadingAction(
   >,
   m: M,
 ) {
+  const action = typeof choice === "string" ? choice : "snooze";
+  const threads = liveThreads();
   const plan = resolveThreadGroupHeadingAction({
     heading,
-    action: typeof choice === "string" ? choice : "snooze",
-    threads: liveThreads(),
+    action,
+    // Assistants stay put while the rest of the group settles or snoozes.
+    threads:
+      action === "settle" || action === "snooze"
+        ? threads.filter((thread) => !isAssistantThread(thread))
+        : threads,
     now: new Date().toISOString(),
   });
   switch (plan.kind) {

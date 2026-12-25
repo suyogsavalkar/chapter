@@ -58,6 +58,7 @@ import { readNewThreadProject } from "../../state/new-thread-project";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useThreadSearch } from "../../state/queries";
+import { promptNewAssistant } from "../threads/assistantThreads";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { useCanMoveThreads } from "../../state/threadHandoff";
@@ -451,6 +452,13 @@ export function CommandPalette(props: {
       ? projectByKey.get(scopedProjectKey(activeThread.environmentId, activeThread.projectId))
       : null;
     if (activeProject) {
+      actions.unshift({
+        key: "newAssistant",
+        kind: "action",
+        title: gt`New assistant in ${{ project: activeProject.title }}`,
+        searchTerms: ["create", "assistant", "persistent"],
+        run: () => void promptNewAssistant(readNewThreadProject(activeProject), selectDetail),
+      });
       actions.unshift({
         key: "newThread",
         kind: "action",

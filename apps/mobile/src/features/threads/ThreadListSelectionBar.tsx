@@ -20,6 +20,7 @@ import {
   type ThreadSelectionState,
 } from "@t3tools/client-runtime/state/thread-selection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";
@@ -80,6 +81,23 @@ export interface ThreadListSelectionEnvironments {
   >;
 }
 
+/** Settle and Regenerate titles skip selected assistants; the other actions still include them. */
+function withoutAssistantTriage(plan: BulkThreadActionsPlan): BulkThreadActionsPlan {
+  if (!plan.selectedThreads.some(isAssistantThread)) return plan;
+  const settle = plan.settle.filter((thread) => !isAssistantThread(thread));
+  return {
+    ...plan,
+    settle,
+    regenerateTitle: plan.regenerateTitle.filter((thread) => !isAssistantThread(thread)),
+    primaryAction:
+      plan.primaryAction !== "settle" || settle.length > 0
+        ? plan.primaryAction
+        : plan.unsettle.length > 0
+          ? "unsettle"
+          : null,
+  };
+}
+
 export function useThreadListSelection(input: {
   readonly selection: ThreadSelectionState;
   readonly onSelectionChange: (
@@ -128,7 +146,7 @@ export function useThreadListSelection(input: {
     onSelectionChange((current) => pruneThreadSelection(current, visibleKeySet));
   }, [active, effectiveSelection, onSelectionChange, selection, visibleKeySet]);
 
-  const plan = resolveBulkThreadActions({
+  const resolvedPlan = resolveBulkThreadActions({
     threads: selectedThreads,
     now: input.now,
     settlementEnvironmentIds: input.listEnvironments.settlementEnvironmentIds,
@@ -145,6 +163,7 @@ export function useThreadListSelection(input: {
     },
     queuedThreadKeys: input.queuedThreadKeys,
   });
+  const plan = withoutAssistantTriage(resolvedPlan);
 
   const cancelSelection = useStableCallback(() => {
     if (deleting) return;

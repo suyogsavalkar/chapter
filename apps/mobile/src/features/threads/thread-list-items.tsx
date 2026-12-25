@@ -23,7 +23,12 @@ import { ThreadJumpHintBadge } from "../keyboard/ThreadJumpHintBadge";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadArrangementOpenAtom } from "../../state/thread-order";
-import { staleThreadRowEnvironmentIdsAtom, threadEnvironment } from "../../state/threads";
+import {
+  environmentThreadShells,
+  staleThreadRowEnvironmentIdsAtom,
+  threadEnvironment,
+} from "../../state/threads";
+import { readNewThreadProject } from "../../state/new-thread-project";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import type { ThreadMoveDestination } from "./threadOrder";
@@ -33,6 +38,7 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
 import {
+  canChangeThreadRole,
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
   workingDurationShownMs,
@@ -40,7 +46,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import type { ThreadIssueLink } from "@t3tools/contracts/issue";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { isAssistantThread, type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
@@ -129,6 +135,8 @@ import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable, type ThreadSwipeAccessibility } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
+import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { promptNewAssistant, setThreadRole } from "./assistantThreads";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import {
   addThreadToNewGroup,
@@ -609,6 +617,7 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
   readonly onNewThreadInProject?: ((project: EnvironmentProject) => void) | undefined;
 }) {
   const gt = useGT();
+  const selectDetail = useSelectWorkspaceDetail();
   const { scope, targetProject, onNewThreadInProject } = props;
   const project = scope.representative;
   const sidebarPane = props.pane === "sidebar";
@@ -624,44 +633,60 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
           : props.dot === "working"
             ? gt`${{ project: scope.title }}, working`
             : scope.title;
+  const menuProject = props.disabled ? undefined : targetProject;
+  const heading = (
+    <Pressable
+      accessibilityLabel={folderLabel}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: props.disabled, expanded: !props.collapsed }}
+      className={cn("min-h-10 flex-row items-center gap-2 pr-2", !menuProject && "flex-1")}
+      disabled={props.disabled}
+      onPress={() => props.onToggle(scope.key)}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+    >
+      <ProjectFavicon
+        environmentId={project.environmentId}
+        faviconPath={project.faviconPath}
+        projectIcon={project.projectIcon}
+        size={20}
+        projectTitle={project.title}
+        workspaceRoot={project.workspaceRoot}
+        fallbackProjects={groupIconFallbacks(scope.projects, project)}
+      />
+      <Text
+        className={cn(
+          "min-w-0 flex-1 text-base font-t3-medium",
+          sidebarPane ? "text-drawer-foreground" : "text-foreground",
+        )}
+        numberOfLines={1}
+      >
+        {scope.title}
+      </Text>
+      {props.dot ? (
+        <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[props.dot])} />
+      ) : null}
+      {props.collapsed && props.hiddenCount > 0 ? (
+        <Text className={cn("shrink-0 text-xs tabular-nums", mutedText)}>{props.hiddenCount}</Text>
+      ) : null}
+    </Pressable>
+  );
   return (
     <View className={cn("mt-2 flex-row items-center", sidebarPane ? "pl-3 pr-1" : "pl-5 pr-3")}>
-      <Pressable
-        accessibilityLabel={folderLabel}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: props.disabled, expanded: !props.collapsed }}
-        className="min-h-10 flex-1 flex-row items-center gap-2 pr-2"
-        disabled={props.disabled}
-        onPress={() => props.onToggle(scope.key)}
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-      >
-        <ProjectFavicon
-          environmentId={project.environmentId}
-          faviconPath={project.faviconPath}
-          projectIcon={project.projectIcon}
-          size={20}
-          projectTitle={project.title}
-          workspaceRoot={project.workspaceRoot}
-          fallbackProjects={groupIconFallbacks(scope.projects, project)}
-        />
-        <Text
-          className={cn(
-            "min-w-0 flex-1 text-base font-t3-medium",
-            sidebarPane ? "text-drawer-foreground" : "text-foreground",
-          )}
-          numberOfLines={1}
+      {menuProject ? (
+        <Menu
+          accessibilityLabel={folderLabel}
+          actions={[{ id: "new-assistant", title: gt`New assistant`, image: "person.crop.circle" }]}
+          onPressAction={() =>
+            void promptNewAssistant(readNewThreadProject(menuProject), selectDetail)
+          }
+          shouldOpenOnLongPress
+          style={{ minWidth: 0, flex: 1 }}
         >
-          {scope.title}
-        </Text>
-        {props.dot ? (
-          <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[props.dot])} />
-        ) : null}
-        {props.collapsed && props.hiddenCount > 0 ? (
-          <Text className={cn("shrink-0 text-xs tabular-nums", mutedText)}>
-            {props.hiddenCount}
-          </Text>
-        ) : null}
-      </Pressable>
+          {heading}
+        </Menu>
+      ) : (
+        heading
+      )}
       {targetProject && onNewThreadInProject ? (
         <Pressable
           accessibilityLabel={gt`New thread in ${{ project: scope.title }}`}
@@ -820,6 +845,17 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
   const settled = heading.section === "settled";
   const snoozed = heading.section === "snoozed";
   const pinned = heading.section === "pinned";
+  // Settle and Snooze skip assistants, so a group of only assistants has nothing for them to do.
+  const canTriage = useAtomValue(environmentThreadShells.threadShellsAtom, (threads) =>
+    threads.some(
+      (thread) =>
+        thread.group?.id === heading.group.id &&
+        !isAssistantThread(thread) &&
+        heading.threadKeys.includes(`${thread.environmentId}:${thread.id}`),
+    ),
+  );
+  const canSettle = props.canSettle && (settled || canTriage);
+  const canSnoozeGroup = props.canSnooze && (snoozed || canTriage);
   const menuActions: MenuAction[] = [
     ...(threadGroupPinnable(heading.section)
       ? [
@@ -835,32 +871,32 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
       id: GROUP_MENU_ACTION_IDS.settle,
       title: settled ? gt`Reopen group` : gt`Settle group`,
       image: settled ? "arrow.uturn.backward" : "checkmark",
-      attributes: { disabled: !props.canSettle },
+      attributes: { disabled: !canSettle },
     },
     snoozed
       ? {
           id: GROUP_MENU_ACTION_IDS.wake,
           title: gt`Wake group`,
           image: "clock",
-          attributes: { disabled: !props.canSnooze },
+          attributes: { disabled: !canSnoozeGroup },
         }
       : {
           id: GROUP_MENU_ACTION_IDS.snooze,
           title: gt`Snooze group`,
           image: "clock",
-          attributes: { disabled: !props.canSnooze },
+          attributes: { disabled: !canSnoozeGroup },
           // Native submenus do not inherit the parent's disabled state.
           subactions: [
             ...(props.snoozePresets ?? []).map((preset) => ({
               id: `snooze:${preset.id}`,
               title: preset.label,
               subtitle: preset.whenLabel,
-              attributes: { disabled: !props.canSnooze },
+              attributes: { disabled: !canSnoozeGroup },
             })),
             {
               id: "snooze:custom",
               title: gt({ context: "custom snooze time" })`Custom…`,
-              attributes: { disabled: !props.canSnooze },
+              attributes: { disabled: !canSnoozeGroup },
             },
           ],
         },
@@ -884,9 +920,9 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
     if (event === GROUP_MENU_ACTION_IDS.edit) navigation.navigate("ThreadGroupEdit", heading.group);
     if (event === GROUP_MENU_ACTION_IDS.ungroup) ungroupThreadGroup(heading.group, m);
     if (event === GROUP_MENU_ACTION_IDS.pin && props.canPin) run("pin");
-    if (event === GROUP_MENU_ACTION_IDS.settle && props.canSettle) run("settle");
-    if (event === GROUP_MENU_ACTION_IDS.wake && props.canSnooze) run("wake");
-    if (!props.canSnooze) return;
+    if (event === GROUP_MENU_ACTION_IDS.settle && canSettle) run("settle");
+    if (event === GROUP_MENU_ACTION_IDS.wake && canSnoozeGroup) run("wake");
+    if (!canSnoozeGroup) return;
     if (event === "snooze:custom") {
       setCustomSnoozeOpen(true);
       return;
@@ -1553,6 +1589,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   } = props;
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
+  const assistant = isAssistantThread(thread);
   const selectionMode = props.selectionMode === true;
   const multiSelected = selectionMode && props.multiSelected === true;
   const inFolder = variant === "folder";
@@ -1660,6 +1697,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       providerNameLabel,
       hasQueuedMessages: props.hasQueuedMessages === true,
       regeneratingTitle: isRegeneratingTitle,
+      assistant,
     },
     m,
   );
@@ -1859,7 +1897,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   );
   const autoSettleMenuItems = useMemo<MenuAction[]>(
     () =>
-      props.autoSettleOptOutSupported
+      props.autoSettleOptOutSupported && !assistant
         ? [
             {
               id: "auto-settle",
@@ -1880,7 +1918,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             } satisfies MenuAction,
           ]
         : [],
-    [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
+    [assistant, gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
   const groupMenuItems = useMemo<MenuAction[]>(() => {
@@ -1921,6 +1959,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     ];
   }, [gt, props.canGroupThreads, props.threadGroups, thread.group]);
   const canMarkUnread = canMarkThreadUnread(thread);
+  const canChangeRole = props.canOperateThread && !snoozedRow && canChangeThreadRole(thread);
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
       ...(canMarkUnread
@@ -1928,13 +1967,38 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         : []),
       ...buildThreadTitleRegenerationMenuItems(
         {
-          supported: props.titleRegenerationSupported,
+          supported: props.titleRegenerationSupported && !assistant,
           isRegenerating: isRegeneratingTitle,
         },
         m,
       ),
+      ...(!canChangeRole
+        ? []
+        : assistant
+          ? [
+              {
+                id: "convert-to-regular",
+                title: gt`Convert to regular thread`,
+                image: "bubble.left",
+              },
+            ]
+          : [
+              {
+                id: "convert-to-assistant",
+                title: gt`Convert to assistant`,
+                image: "person.crop.circle",
+              },
+            ]),
     ],
-    [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle],
+    [
+      assistant,
+      canChangeRole,
+      canMarkUnread,
+      gt,
+      m,
+      props.titleRegenerationSupported,
+      isRegeneratingTitle,
+    ],
   );
   const menuActions = useMemo<MenuAction[]>(() => {
     const localized = (action: UnresolvedMenuAction): MenuAction => ({
@@ -2063,7 +2127,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       {
         ...shared,
         direct: [
-          localized(CARD_MENU_ACTIONS[0]!),
+          ...(assistant ? [] : [localized(CARD_MENU_ACTIONS[0]!)]),
           ...(swipeActions.secondary === "snooze"
             ? [
                 {
@@ -2084,6 +2148,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       m,
     );
   }, [
+    assistant,
     autoSettleMenuItems,
     canShareWithGuest,
     canContinueElsewhere,
@@ -2134,6 +2199,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
       if (nativeEvent.event === "turn-into-project") void turnThreadIntoProject(thread);
+      if (nativeEvent.event === "convert-to-assistant") void setThreadRole(thread, "assistant");
+      if (nativeEvent.event === "convert-to-regular") void setThreadRole(thread, "standard");
       if (nativeEvent.event === "mark-unread") {
         void markThreadUnread({
           environmentId: thread.environmentId,
@@ -2268,13 +2335,22 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     swipeActions.primary,
     thread.title,
   ]);
-  const buttons = resolveThreadSwipeButtons(
+  const resolvedButtons = resolveThreadSwipeButtons(
     swipeActions,
     props.threadSwipes,
     thread,
     canOperateThread,
     props.pinningSupported,
   );
+  // Archive stands in for Settle until the server config loads, so assistants drop both.
+  const assistantButton = (id: typeof resolvedButtons.primary) =>
+    id === "settle" || id === "archive" ? null : id;
+  const buttons = assistant
+    ? {
+        primary: assistantButton(resolvedButtons.primary),
+        secondary: assistantButton(resolvedButtons.secondary),
+      }
+    : resolvedButtons;
   function swipeButton(id: typeof buttons.primary) {
     if (id === null) return null;
     if (id === swipeActions.primary) return defaultAction;
@@ -2396,7 +2472,12 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   };
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
-  const hasTopTrailing = Boolean(props.hasQueuedMessages || pinnedRow || hostPressure);
+  const hasTopTrailing = Boolean(assistant || props.hasQueuedMessages || pinnedRow || hostPressure);
+  const assistantBadge = assistant ? (
+    <Text className={cn("shrink-0 text-xs", rowItemContent.tone.text)} numberOfLines={1}>
+      {gt({ context: "badge, a persistent assistant" })`Assistant`}
+    </Text>
+  ) : null;
   const statusNode = pendingSync ? (
     <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
   ) : showsWoke ? (
@@ -2487,6 +2568,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       topTrailing={
         hasTopTrailing ? (
           <>
+            {assistantBadge}
             {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
             {pinnedRow ? (
               <SymbolView
@@ -2757,6 +2839,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               />
             ) : null}
           </View>
+          {assistantBadge}
           {pinnedRow ? (
             <SymbolView
               name="pin"

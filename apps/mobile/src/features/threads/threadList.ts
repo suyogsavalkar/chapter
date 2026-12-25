@@ -79,6 +79,7 @@ export function threadListRowAccessibilityLabel(
     readonly providerNameLabel: string | null;
     readonly hasQueuedMessages: boolean;
     readonly regeneratingTitle: boolean;
+    readonly assistant?: boolean;
   },
   resolve: MessageResolver = mSource,
 ): string {
@@ -92,6 +93,9 @@ export function threadListRowAccessibilityLabel(
   // Leaves out empty parts, such as a ready row's time label while its Done is hidden.
   return [
     input.title,
+    input.assistant
+      ? resolve(msg({ context: "badge, a persistent assistant" })`Assistant`)
+      : null,
     meta,
     input.providerNameLabel,
     input.hasQueuedMessages ? resolve(msg("messages queued to send")) : null,
