@@ -163,14 +163,18 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const navGroups = settingsNavGroups(useHasSecretProvidersEnvironment());
   const isActivePath = (to: SettingsPath) => activePath === to || activePath.startsWith(`${to}/`);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  // Opening a page inside the folded group unfolds it; the user can still fold it again.
-  const [seenActivePath, setSeenActivePath] = useState<string | null>(null);
-  if (seenActivePath !== activePath) {
-    setSeenActivePath(activePath);
+  // Track raw pathname so child routes like open-source-licenses still unfold Advanced.
+  const [seenPathname, setSeenPathname] = useState<string | null>(null);
+  if (seenPathname !== pathname) {
+    setSeenPathname(pathname);
     if (navGroups.some((group) => group.collapsible && group.paths.some(isActivePath))) {
       setAdvancedOpen(true);
     }
   }
+  const scrollActiveRowIntoView = (row: HTMLElement | null) => {
+    if (document.activeElement === searchInputRef.current) return;
+    row?.scrollIntoView({ block: "nearest" });
+  };
   const results = searchSettings(query, searchableItems, m);
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;
@@ -566,7 +570,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                               return (
                                 <SidebarMenuItem
                                   key={to}
-                                  ref={isActive ? scrollRowIntoView : undefined}
+                                  ref={isActive ? scrollActiveRowIntoView : undefined}
                                 >
                                   <SidebarMenuButton
                                     data-settings-section={to}

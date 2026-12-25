@@ -16,7 +16,7 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useAuth, useUser } from "@clerk/expo";
 import { useNavigationState } from "@react-navigation/native";
-import { use } from "react";
+import { use, useRef, type ComponentRef } from "react";
 import { Platform, View } from "react-native";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { deriveProjectGroupLabel } from "@t3tools/client-runtime/state/project-grouping";
@@ -147,7 +147,9 @@ function SettingsList(props: {
   // UIKit's scroll-edge material takes the scroll view's own color; like the chat list, match
   // the sidebar's surface so the bar doesn't darken over content at rest.
   // Grouped cards only lift off the screen surface; the drawer is as dark as they are.
-  const listSurface = use(SettingsSidebarContext) ? "bg-drawer" : "bg-screen";
+  const isSidebar = use(SettingsSidebarContext) !== null;
+  const listSurface = isSidebar ? "bg-drawer" : "bg-screen";
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const insets = useSafeAreaInsets();
   // UIKit insets the scroll view by its column's safe area, which this context can report as 0.
   const bottomSafeArea = useNativeColumnLayoutMetrics()?.safeArea.bottom ?? insets.bottom;
@@ -164,6 +166,7 @@ function SettingsList(props: {
   return (
     <View collapsable={false} className="flex-1">
       <ScrollView
+        ref={scrollViewRef}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -178,19 +181,25 @@ function SettingsList(props: {
               : Math.max(Math.max(insets.bottom, 18) + 18, workspace?.bottomClearance ?? 0),
         }}
       >
-        {sections.length ? (
-          <SettingsListSections
-            sections={sections}
-            searching={query.trim().length > 0}
-            selected={props.selected}
-          />
-        ) : (
+        <SettingsListSections
+          sections={sections}
+          searching={query.trim().length > 0}
+          selected={props.selected}
+          onRevealSelectedAdvanced={
+            isSidebar
+              ? (y) => {
+                  scrollViewRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true });
+                }
+              : undefined
+          }
+        />
+        {sections.length === 0 ? (
           <EmptyState
             variant="plain"
             title={gt`No results`}
             detail={gt`No settings match “${{ query: query.trim() }}”.`}
           />
-        )}
+        ) : null}
       </ScrollView>
     </View>
   );
