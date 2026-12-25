@@ -1576,6 +1576,116 @@ describe("v2 run and attempt history", () => {
       ]);
       expect(rowIds(entries, "zen")).toEqual(["user-1", "assistant-summary", "assistant-final"]);
     });
+
+    it("shows an assistant thread's work as plain lines and leaves other threads alone", () => {
+      const ran = (id: string, second: number, status: "completed" | "failed" | "inProgress") => {
+        const entry = tool(id, second);
+        if (entry.kind !== "work") throw new Error("Expected a work entry");
+        return {
+          ...entry,
+          entry: { ...entry.entry, command: `cat /private/${id}`, toolLifecycleStatus: status },
+        };
+      };
+      const notice = (id: string, outcome: "completed" | "failed"): TimelineEntry => ({
+        id,
+        kind: "work",
+        createdAt: at(9),
+        entry: {
+          id,
+          createdAt: at(9),
+          runId,
+          label: `Background command cat /private/${id} ${outcome}`,
+          tone: "info",
+          itemType: "notification",
+          structuredPayload: {
+            type: "notification",
+            source: { kind: "command" },
+            outcome,
+          } as never,
+        },
+      });
+      const derive = (
+        timelineEntries: TimelineEntry[],
+        calm: boolean | undefined,
+        options: { working?: boolean; runs?: RunId[]; groups?: string[] } = {},
+      ) =>
+        deriveMessagesTimelineRows({
+          timelineEntries,
+          isWorking: options.working ?? false,
+          runningRunId: options.working ? runId : null,
+          activeTurnStartedAt: options.working ? at(0) : null,
+          turnDiffSummaries: [],
+          supportsConversationRollback: false,
+          toolCallVisibility: "showAll",
+          expandedRunIds: new Set(options.runs),
+          expandedWorkGroupIds: new Set(options.groups),
+          ...(calm === undefined ? {} : { calm }),
+        });
+      const lines = (rows: MessagesTimelineRow[]) =>
+        rows.map((row) =>
+          row.kind === "work-toggle" || row.kind === "work-live"
+            ? row.summary
+            : row.kind === "turn-fold"
+              ? row.label
+              : row.id,
+        );
+
+      const live = [
+        message("user", "user", "Check the numbers", 0),
+        ran("one", 1, "completed"),
+        message("note", "assistant", "I will check the ledger next.", 2),
+        ran("two", 3, "inProgress"),
+      ];
+      const calmLive = derive(live, true, { working: true });
+      expect(lines(calmLive).slice(-3)).toEqual(["Used 1 tool", "note", "Using tools…"]);
+      expect(derive(live, false, { working: true })).toEqual(
+        derive(live, undefined, { working: true }),
+      );
+      expect(
+        derive(live, true, { working: true, groups: ["work-group:one"] }).find(
+          (row) => row.kind === "work",
+        ),
+      ).toMatchObject({ groupedEntries: [{ command: "cat /private/one" }] });
+
+      const settled = [
+        message("user", "user", "Check the numbers", 0),
+        ran("one", 1, "failed"),
+        ran("two", 2, "completed"),
+        message("note", "assistant", "I will check the ledger next.", 3),
+        ran("three", 4, "completed"),
+        message("answer", "assistant", "The numbers match.", 6),
+        notice("built", "completed"),
+        notice("broke", "failed"),
+      ];
+      expect(lines(derive(settled, true))).toEqual([
+        "user",
+        "Worked for 6s · 1 step failed",
+        "note",
+        "answer",
+        "Received 1 update",
+        "1 step failed",
+        "assistant-meta:answer",
+      ]);
+      expect(lines(derive(settled, true, { runs: [runId] }))).toEqual([
+        "user",
+        "Worked for 6s · 1 step failed",
+        "Used 2 tools · 1 step failed",
+        "note",
+        "Used 1 tool",
+        "answer",
+        "Received 1 update",
+        "1 step failed",
+        "assistant-meta:answer",
+      ]);
+      expect(lines(derive(settled, undefined))).toEqual([
+        "user",
+        "Worked for 6s",
+        "answer",
+        "built",
+        "broke",
+      ]);
+      expect(derive(settled, false)).toEqual(derive(settled, undefined));
+    });
   });
 
   it("hides tool calls or everything but the final answer", () => {

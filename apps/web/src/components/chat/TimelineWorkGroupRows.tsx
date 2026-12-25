@@ -710,12 +710,12 @@ export function LiveWorkEntryTimelineRow({
 
   const failed = workEntryDisplayIndicatesToolFailure(row.entry);
   const thoughtLine =
-    row.thought && !row.expanded
+    row.summary === undefined && row.thought && !row.expanded
       ? liveThoughtLine(row.thought.detail ?? "", sliceThoughtPreviewSource)
       : "";
   const thoughtIsStatus = thoughtLine !== "" && row.entry === row.thought;
   const thoughtPreview =
-    !thoughtIsStatus && row.entry.itemType === "reasoning"
+    row.summary === undefined && !thoughtIsStatus && row.entry.itemType === "reasoning"
       ? sliceThoughtPreviewSource(row.entry.detail ?? label)
       : null;
 
@@ -727,9 +727,9 @@ export function LiveWorkEntryTimelineRow({
         thoughtLine ? "flex-col items-start" : "min-h-6 items-center",
       )}
       aria-label={
-        failed
+        failed && row.summary === undefined
           ? gt`${{ label: `${thoughtLine ? `${thoughtLine} ` : ""}${threadLabel?.text ?? label}` }}, tool call failed`
-          : undefined
+          : row.summary
       }
       aria-expanded={row.expanded}
       onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
@@ -762,7 +762,9 @@ export function LiveWorkEntryTimelineRow({
       ) : null}
       <LiveActivityRow
         label={
-          thoughtIsStatus ? (
+          row.summary !== undefined ? (
+            row.summary
+          ) : thoughtIsStatus ? (
             row.active ? (
               gt`Thinking`
             ) : (

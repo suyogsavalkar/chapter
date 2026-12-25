@@ -45,6 +45,8 @@ import {
   toggleRunFold,
 } from "@t3tools/client-runtime/work-log/run-folds";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
+import { showsCalmTimeline } from "@t3tools/client-runtime/work-log/calm-timeline";
+import { useQuietThreadShellSelector } from "../../state/entities";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import { flushSync } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
@@ -655,6 +657,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const toolCallVisibility =
     findActive && preferredToolCallVisibility === "zen" ? "hideAll" : preferredToolCallVisibility;
+  // Without a shell (guest page, unsynced thread) the role is unknown and the timeline stays standard.
+  const calm = useQuietThreadShellSelector(parseScopedThreadKey(listIdentityKey), (shell) =>
+    showsCalmTimeline(shell, toolCallVisibility),
+  );
   const revealedMessageId = citationRequest?.citation.messageId ?? null;
   // Imported turns and post-steer work fold under synthetic keys, not the entries' run ids.
   const findFoldRunIds = findActive
@@ -666,6 +672,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           isWorking,
           runlessWorkActive,
           toolCallVisibility,
+          calm,
           revealedMessageId,
         },
         m,
@@ -712,6 +719,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           isWorking,
           runlessWorkActive,
           toolCallVisibility,
+          calm,
           revealedMessageId,
         },
         m,
@@ -773,6 +781,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     availableRevertTurnCounts,
     worktreeSetup,
     toolCallVisibility,
+    calm,
     revealedMessageId,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
@@ -1725,6 +1734,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     isWorking,
     runlessWorkActive,
     toolCallVisibility,
+    calm,
     rows,
     contentInsetEndAdjustment,
   });

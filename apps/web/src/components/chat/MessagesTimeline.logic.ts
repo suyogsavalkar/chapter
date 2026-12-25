@@ -30,6 +30,14 @@ import {
   commandProgramName,
 } from "@t3tools/client-runtime/work-log/command-label";
 import {
+  calmLiveWorkSummary,
+  calmTimelineKeepsReply,
+  calmTimelineSummarizesNotice,
+  calmWorkSummary,
+  countFailedSteps,
+  withFailedSteps,
+} from "@t3tools/client-runtime/work-log/calm-timeline";
+import {
   commandlessCommandLabel,
   workEntryCommandDescription,
   genericCommandStatusLabel,
@@ -625,6 +633,8 @@ type MessagesTimelineRowContent =
       expanded: boolean;
       active: boolean;
       thought?: WorkLogEntry;
+      /** Replaces the entry's own label and thought in a calm timeline. */
+      summary?: string;
     }
   | {
       kind: "working";
@@ -878,14 +888,18 @@ interface SupersededAttemptFold {
 // Only an explicit final phase proves a reply cut short by steering was an answer.
 function retainedAssistantReplyEntryIds(
   timelineEntries: ReadonlyArray<TimelineEntry>,
+  calm = false,
 ): ReadonlySet<string> {
   const replyEntryIds = new Set<string>();
   const lastOutputByAttemptId = new Map<RunAttemptId, TimelineEntry>();
   for (const entry of timelineEntries) {
     if (
       entry.kind === "message" &&
-      entry.projectedItem?.item.type === "assistant_message" &&
-      entry.projectedItem.item.phase === "final_answer"
+      ((entry.projectedItem?.item.type === "assistant_message" &&
+        entry.projectedItem.item.phase === "final_answer") ||
+        (calm &&
+          entry.message.role === "assistant" &&
+          calmTimelineKeepsReply(entry.projectedItem?.item)))
     )
       replyEntryIds.add(entry.id);
 
@@ -1920,6 +1934,7 @@ function deriveTimelineTurnFolds(
     | "runlessWorkActive"
     | "runningRunId"
     | "toolCallVisibility"
+    | "calm"
     | "revealedMessageId"
   >,
   m: M,
@@ -1940,7 +1955,7 @@ function deriveTimelineTurnFolds(
     runlessWorkActive: input.isWorking && input.runlessWorkActive === true,
     liveSubagentEntryIds: liveSubagentCardEntryIds(timelineEntries),
     retainedAssistantReplyEntryIds: new Set([
-      ...retainedAssistantReplyEntryIds(timelineEntries),
+      ...retainedAssistantReplyEntryIds(timelineEntries, input.calm),
       ...deriveFoldRetainedAssistantEntryIds(
         input.timelineEntries,
         separateSubagentWakeRunIds(input.latestRun ?? null, activeVisualResponseRunIds),
@@ -1972,6 +1987,8 @@ export function deriveMessagesTimelineRows(
     availableRevertTurnCounts?: ReadonlyMap<RunId | null, number> | undefined;
     worktreeSetup?: WorktreeSetupSnapshot | null;
     toolCallVisibility?: ToolCallVisibility;
+    /** Work reads as plain summaries and replies never fold; see `showsCalmTimeline`. */
+    calm?: boolean;
     revealedMessageId?: MessageId | null;
   },
   resolve: MessageResolver = mSource,
@@ -2022,7 +2039,8 @@ export function deriveMessagesTimelineRows(
   const terminalAssistantMessageIds = deriveTerminalAssistantMessageIds(timelineEntries);
   const failedRunIds = failedTimelineRunIds(timelineEntries, input.latestRun ?? null);
   const liveSubagentEntryIds = liveSubagentCardEntryIds(timelineEntries);
-  const retainedAssistantReplyIds = retainedAssistantReplyEntryIds(timelineEntries);
+  const calm = input.calm ?? false;
+  const retainedAssistantReplyIds = retainedAssistantReplyEntryIds(timelineEntries, calm);
   const supersededFoldsByAnchorEntryId = deriveSupersededAttemptFolds(
     timelineEntries,
     failedRunIds,
@@ -2076,6 +2094,19 @@ export function deriveMessagesTimelineRows(
   if (foldsByAnchorEntryId.size > 0 || supersededFoldsByAnchorEntryId.size > 0) {
     for (const entry of timelineEntries) timelineEntryById.set(entry.id, entry);
   }
+  const foldLabel = (label: string, hiddenEntryIds: ReadonlySet<string>) =>
+    calm
+      ? withFailedSteps(
+          label,
+          countFailedSteps(
+            [...hiddenEntryIds].flatMap((id) => {
+              const entry = timelineEntryById.get(id);
+              return entry?.kind === "work" ? [entry.entry] : [];
+            }),
+          ),
+          resolve,
+        )
+      : label;
   const collapsedEntryIds = new Set(turnGroups?.completedWakeIds);
   const collapsedFoldMemberIds = new Set<string>();
   for (const fold of foldsByAnchorEntryId.values()) {
@@ -2268,7 +2299,22 @@ export function deriveMessagesTimelineRows(
             groupId,
             expanded: input.expandedWorkGroupIds?.has(groupId) ?? false,
             active: latestToolKeepsActivityLive,
-            ...(latestThoughtEntry ? { thought: latestThoughtEntry.entry } : {}),
+            ...(calm
+              ? {
+                  summary: latestToolKeepsActivityLive
+                    ? calmLiveWorkSummary(
+                        (latestRunningToolEntry ?? latestVisibleToolEntry).entry,
+                        visibleActiveToolEntries.map((entry) => entry.entry),
+                        resolve,
+                      )
+                    : calmWorkSummary(
+                        visibleActiveToolEntries.map((entry) => entry.entry),
+                        resolve,
+                      ),
+                }
+              : latestThoughtEntry
+                ? { thought: latestThoughtEntry.entry }
+                : {}),
           };
         })()
       : null;
@@ -2438,7 +2484,7 @@ export function deriveMessagesTimelineRows(
               timelineEntryById.get([...turnFold.hiddenEntryIds].at(-1)!),
             ),
         runId: turnFold.runId,
-        label: turnFold.label,
+        label: foldLabel(turnFold.label, turnFold.hiddenEntryIds),
         agents: agentsByRun.get(turnFold.runId),
         expanded,
       });
@@ -2479,7 +2525,7 @@ export function deriveMessagesTimelineRows(
             ),
         runId: supersededFold.runId,
         attemptId: supersededFold.attemptId,
-        label: resolve(msg("Superseded attempt")),
+        label: foldLabel(resolve(msg("Superseded attempt")), supersededFold.hiddenEntryIds),
         expanded,
       });
     }
@@ -2565,7 +2611,8 @@ export function deriveMessagesTimelineRows(
         timelineEntry.entry.tone === "error" ||
         timelineEntry.entry.sourceActivityKind === "runtime.error" ||
         timelineEntry.entry.itemType === "system_notice" ||
-        isStandaloneNotification(timelineEntry.entry) ||
+        (isStandaloneNotification(timelineEntry.entry) &&
+          !(calm && calmTimelineSummarizesNotice(timelineEntry.entry.structuredPayload))) ||
         timelineEntry.entry.itemType === "todo_list" ||
         timelineEntry.entry.questionAnswer !== undefined
       ) {
@@ -2580,7 +2627,10 @@ export function deriveMessagesTimelineRows(
       }
       const groupedEntries = [timelineEntry.entry];
       let cursor = index + 1;
-      if (!standaloneTrailingWorkEntryIds.has(timelineEntry.id)) {
+      if (
+        !standaloneTrailingWorkEntryIds.has(timelineEntry.id) &&
+        !isStandaloneNotification(timelineEntry.entry)
+      ) {
         while (cursor < timelineEntries.length && cursor !== activeTurnHeaderIndex) {
           const nextEntry = timelineEntries[cursor];
           if (
@@ -2638,6 +2688,15 @@ export function deriveMessagesTimelineRows(
             groupId,
             expanded,
             active: true,
+            ...(calm
+              ? {
+                  summary: calmLiveWorkSummary(
+                    latestActiveToolEntry,
+                    visibleGroupedEntries,
+                    resolve,
+                  ),
+                }
+              : {}),
           });
           hasActivityRow = true;
           if (expanded) {
@@ -2646,6 +2705,7 @@ export function deriveMessagesTimelineRows(
             );
           }
         } else if (
+          !calm &&
           visibleGroupedEntries.length === 1 &&
           (workLogEntryIsToolLike(visibleGroupedEntries[0]!) ||
             visibleGroupedEntries[0]!.itemType === "notification")
@@ -2695,15 +2755,18 @@ export function deriveMessagesTimelineRows(
             groupId,
             hiddenCount: visibleGroupedEntries.length,
             expanded,
-            summary:
-              singleEntry !== null && !workLogEntryIsToolLike(singleEntry)
+            summary: calm
+              ? calmWorkSummary(visibleGroupedEntries, resolve)
+              : singleEntry !== null && !workLogEntryIsToolLike(singleEntry)
                 ? singleEntry.label
                 : summarizeToolGroup(visibleGroupedEntries, resolve, input.locale).summary,
             summaryKind,
             ...(groupToolSurface ? { toolSurface: groupToolSurface } : {}),
             ...(groupToolIcon ? { toolIcon: groupToolIcon } : {}),
             ...(primarySourceKey ? { toolSourceKey: primarySourceKey } : {}),
+            // A calm summary says its own failures.
             hasFailure:
+              !calm &&
               latestToolEntry !== undefined &&
               workEntryDisplayIndicatesToolFailure(latestToolEntry),
           });
@@ -2969,6 +3032,15 @@ export function deriveMessagesTimelineRows(
         createdAt: input.activeTurnStartedAt ?? null,
         groupId,
         expanded,
+        ...(calm
+          ? {
+              label: withFailedSteps(
+                resolve(msg("Thinking")),
+                countFailedSteps(groupedEntries),
+                resolve,
+              ),
+            }
+          : {}),
       });
       if (expanded) {
         nextRows.push(expandedWorkGroupRow(groupId, failedGroupAnchor.createdAt, groupedEntries));
@@ -3120,6 +3192,7 @@ export function timelineTurnFoldRunIdsByEntryId(
     | "runlessWorkActive"
     | "runningRunId"
     | "toolCallVisibility"
+    | "calm"
     | "revealedMessageId"
   >,
   m: M,
@@ -3488,6 +3561,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.groupId === bw.groupId &&
         a.expanded === bw.expanded &&
         a.active === bw.active &&
+        a.summary === bw.summary &&
         Equal.equals(a.entry, bw.entry) &&
         sameWorkEntries(a.groupedEntries, bw.groupedEntries)
       );
