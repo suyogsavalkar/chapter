@@ -34,6 +34,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
+  "assistant-details",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -94,6 +95,7 @@ export type RightPanelSurface =
     }
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: "subagents"; kind: "subagents" }
+  | { id: "assistant-details"; kind: "assistant-details" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -144,7 +146,7 @@ export function decodeThreadSurface(surface: object): ThreadSurface | null {
 }
 
 const RIGHT_PANEL_STORAGE_KEY = "chapter:right-panel-state:v2";
-const RIGHT_PANEL_STORAGE_VERSION = 17;
+const RIGHT_PANEL_STORAGE_VERSION = 18;
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
   EnvironmentId.make("pull-requests-panel"),
@@ -217,6 +219,8 @@ interface RightPanelStoreState {
       "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
     >,
   ) => void;
+  /** Shows the assistant's details, or closes the panel when they are already in front. */
+  toggleAssistantDetailsSurface: (ref: ScopedThreadRef) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
   openThread: (ref: ScopedThreadRef, threadId: ThreadId) => void;
   openLinkedThread: (ref: ScopedThreadRef, target: LinkedThreadTarget) => void;
@@ -368,6 +372,8 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "subagents":
       return { id: "subagents", kind };
+    case "assistant-details":
+      return { id: "assistant-details", kind };
     case "device":
       return { id: "device", kind };
   }
@@ -1184,6 +1190,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               return upsertSurface(current, existing ?? browserSurface(null));
             }
             return upsertSurface(current, singletonSurface(kind));
+          }),
+        ),
+      toggleAssistantDetailsSurface: (ref) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => {
+            const surface = singletonSurface("assistant-details");
+            if (!current.isOpen || current.activeSurfaceId !== surface.id) {
+              return upsertSurface(current, surface);
+            }
+            const { maximized: _maximized, ...rest } = current;
+            return { ...rest, isOpen: false };
           }),
         ),
       openDevice: (ref, target, automatic = false) =>

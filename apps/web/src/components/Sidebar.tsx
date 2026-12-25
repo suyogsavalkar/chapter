@@ -152,6 +152,7 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { useChangeThreadRole } from "../hooks/useChangeThreadRole";
+import { useRenameThread } from "../hooks/useRenameThread";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { openNewAssistantDialog } from "./NewAssistantDialog";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
@@ -1136,9 +1137,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     deleteThread,
   } = useThreadActions();
   const changeThreadRole = useChangeThreadRole();
-  const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
-    reportFailure: false,
-  });
+  const renameThread = useRenameThread();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
@@ -1965,30 +1964,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const cancelThreadRename = () => setRenamingThreadRef(null);
   const commitThreadRename = (threadRef: ScopedThreadRef, title: string) => {
     const originalTitle = renamingOriginalTitleRef.current;
-    void (async () => {
-      if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
-      const trimmed = title.trim();
-      setRenamingThreadRef(null);
-      if (trimmed.length === 0) {
-        toastManager.add({ type: "warning", title: gt`Thread title cannot be empty` });
-        return;
-      }
-      if (trimmed === originalTitle) return;
-      const result = await updateThreadMetadata({
-        environmentId: threadRef.environmentId,
-        input: { threadId: threadRef.threadId, title: trimmed },
-      });
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Failed to rename thread`,
-            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-          }),
-        );
-      }
-    })();
+    if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
+    setRenamingThreadRef(null);
+    void renameThread(threadRef, title, originalTitle);
   };
 
   const readOpensPullRequestsInRightPanel = useStableCallback(() => routeThreadRef !== null);
