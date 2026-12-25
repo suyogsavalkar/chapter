@@ -20,7 +20,7 @@ export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolea
   );
 }
 
-const MODEL_TUNING_OPTION_IDS = ["contextWindow", "serviceTier", "fastMode", "ultracode"];
+const MODEL_TUNING_OPTION_IDS = ["contextWindow", "serviceTier", "speed", "fastMode", "ultracode"];
 
 /**
  * How hard, fast or wide a model runs. Anything else counts as an agent's own option, because an

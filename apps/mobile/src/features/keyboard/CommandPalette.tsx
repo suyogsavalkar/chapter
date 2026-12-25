@@ -86,7 +86,11 @@ import {
   type CommandPaletteItem,
   type CommandPaletteResult,
 } from "./commandPaletteItems";
-import { parseActiveThreadPath, type HardwareKeyboardCommand } from "./hardwareKeyboardCommands";
+import {
+  isCodingToolsPath,
+  parseActiveThreadPath,
+  type HardwareKeyboardCommand,
+} from "./hardwareKeyboardCommands";
 import { threadJumpIndex } from "./threadKeyboardShortcuts";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { openSettings } from "../settings/settings-navigation";
@@ -516,7 +520,7 @@ export function CommandPalette(props: {
           searchTerms: ["developer", "git", "diff", "terminal", "pull request"],
           run: () => {
             setShowCodingTools(activeThread, !showCodingTools);
-            if (showCodingTools && /\/(?:terminal|review)(?:\/|$)/.test(props.pathname)) {
+            if (showCodingTools && isCodingToolsPath(props.pathname)) {
               selectDetail({
                 name: "Thread",
                 params: {

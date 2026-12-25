@@ -65,6 +65,16 @@ type ColumnControl =
   | { kind: "select"; descriptor: SelectDescriptor }
   | { kind: "boolean"; descriptor: BooleanDescriptor };
 
+function toColumnControls(
+  selects: ReadonlyArray<SelectDescriptor>,
+  toggles: ReadonlyArray<BooleanDescriptor>,
+): ReadonlyArray<ColumnControl> {
+  return [
+    ...selects.map((descriptor) => ({ kind: "select" as const, descriptor })),
+    ...toggles.map((descriptor) => ({ kind: "boolean" as const, descriptor })),
+  ];
+}
+
 /**
  * The column lists the model's reasoning levels under the header that names it. Other options,
  * such as an agent's session mode, sit below as one row each.
@@ -74,10 +84,7 @@ function columnControls(
   toggles: ReadonlyArray<BooleanDescriptor>,
 ) {
   const { columnSelects, columnToggles } = splitSpeed(selects, toggles);
-  const controls: ReadonlyArray<ColumnControl> = [
-    ...columnSelects.map((descriptor) => ({ kind: "select" as const, descriptor })),
-    ...columnToggles.map((descriptor) => ({ kind: "boolean" as const, descriptor })),
-  ];
+  const controls = toColumnControls(columnSelects, columnToggles);
   const effort = controls.find((control) => isReasoningControl(control.descriptor)) ?? null;
   return { effort, others: controls.filter((control) => control !== effort) };
 }
@@ -87,10 +94,11 @@ function agentOptionControls(
   selects: ReadonlyArray<SelectDescriptor>,
   toggles: ReadonlyArray<BooleanDescriptor>,
 ) {
-  const { others } = columnControls(selects, toggles);
   return {
     effort: null,
-    others: others.filter((control) => !isModelTuningOption(control.descriptor)),
+    others: toColumnControls(selects, toggles).filter(
+      (control) => !isModelTuningOption(control.descriptor),
+    ),
   };
 }
 

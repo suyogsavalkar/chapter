@@ -518,6 +518,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     pullRequestProjectId: props.serverConfig ? (project?.id ?? null) : null,
     pullRequestRepository: project?.repositoryIdentity?.displayName ?? null,
     threadPullRequests: props.selectedThread.pullRequests,
+    offersPullRequests: props.showCodingTools,
     selectedProviderStatus,
     hasThread: !props.isDraft,
     hasCompactableConversation: props.hasCompactableConversation,

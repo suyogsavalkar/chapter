@@ -1432,7 +1432,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const [promptCursorClamper] = useState(createPromptCursorClamper);
   const {
-    trigger: composerTrigger,
+    trigger: storedComposerTrigger,
     setTrigger: setComposerTrigger,
     followCaret: followComposerCaret,
     resolveTrigger: resolveComposerTrigger,
@@ -1441,6 +1441,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   } = useComposerTriggerState(() =>
     isLiteralPendingAnswer ? null : detectComposerTrigger(prompt, prompt.length),
   );
+  // Without coding tools, `#` is a hashtag rather than a pull request search.
+  const offeredComposerTrigger = (trigger: ComposerTrigger | null) =>
+    trigger?.kind === "pull-request" && !props.showCodingTools ? null : trigger;
+  const composerTrigger = offeredComposerTrigger(storedComposerTrigger);
   const [composerHighlightedItemId, setComposerHighlightedItemId] = useState<string | null>(null);
   const composerSuggestionId = useId();
   const composerSuggestionListId = `${composerSuggestionId}-${encodeURIComponent(draftId ?? activeThreadId ?? "new")}-suggestions`;
@@ -2615,7 +2619,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       snapshot,
       trigger: isLiteralPendingAnswer
         ? null
-        : resolveComposerTrigger(detectComposerTrigger(snapshot.value, snapshot.expandedCursor)),
+        : offeredComposerTrigger(
+            resolveComposerTrigger(detectComposerTrigger(snapshot.value, snapshot.expandedCursor)),
+          ),
     };
   };
 

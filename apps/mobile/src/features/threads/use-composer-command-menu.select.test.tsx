@@ -22,7 +22,7 @@ vi.mock("../../state/threads", async () => {
 });
 vi.mock("../../state/queries", () => ({
   useComposerPathSearch: () => ({ entries: [], isPending: false }),
-  useComposerPullRequestSearch: () => ({ entries: [], isPending: false, error: null }),
+  useComposerPullRequestSearch: vi.fn(() => ({ entries: [], isPending: false, error: null })),
   useThreadSearch: () => undefined,
 }));
 vi.mock("../../state/use-composer-drafts", async () => {
@@ -55,6 +55,7 @@ import * as Effect from "effect/Effect";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useVisibleThreadShells } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
+import { useComposerPullRequestSearch } from "../../state/queries";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
 import {
@@ -344,4 +345,34 @@ it.each([
   await act(async () => menu?.onSelect(fork));
   expect(consumed).toBe(false);
   act(() => root.unmount());
+});
+
+it.each([true, false])("offers pull requests for # only when shown: %s", async (offered) => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.mocked(serverEnvironment.providersValueAtom).mockReturnValue(Atom.make(null));
+  vi.mocked(useComposerPullRequestSearch).mockClear();
+  let menu: ReturnType<typeof useComposerCommandMenu> | undefined;
+  function Probe() {
+    menu = useComposerCommandMenu({
+      draftMessage: "Look at #12",
+      ownerKey: "draft",
+      environmentId: EnvironmentId.make("env"),
+      projectCwd: "/project",
+      hasThread: true,
+      hasCompactableConversation: false,
+      selectedProviderStatus: null,
+      onChangeDraftMessage: vi.fn(),
+      onOpenModelPicker: vi.fn(),
+      offersPullRequests: offered,
+    });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(<Probe />));
+  expect(menu?.trigger?.kind ?? null).toBe(offered ? "pull-request" : null);
+  const searched = vi
+    .mocked(useComposerPullRequestSearch)
+    .mock.calls.some(([target]) => target.query !== null);
+  expect(searched).toBe(offered);
+  await act(async () => root.unmount());
 });

@@ -310,6 +310,7 @@ export function useComposerCommandMenu({
   pullRequestProjectId = null,
   pullRequestRepository = null,
   threadPullRequests,
+  offersPullRequests = true,
   selectedProviderStatus,
   hasThread,
   hasCompactableConversation,
@@ -338,6 +339,8 @@ export function useComposerCommandMenu({
   readonly pullRequestProjectId?: ProjectId | null;
   readonly pullRequestRepository?: string | null;
   readonly threadPullRequests?: ReadonlyArray<ThreadPullRequestLink>;
+  /** Off, `#` is a hashtag rather than a pull request search. */
+  readonly offersPullRequests?: boolean;
   readonly selectedProviderStatus: ServerProvider | null;
   readonly hasThread: boolean;
   readonly hasCompactableConversation: boolean;
@@ -405,7 +408,8 @@ export function useComposerCommandMenu({
     if (!enabled || selection.start !== selection.end) {
       return null;
     }
-    return detectComposerMenuTrigger(draftMessage, selection.end);
+    const detected = detectComposerMenuTrigger(draftMessage, selection.end);
+    return detected?.kind === "pull-request" && !offersPullRequests ? null : detected;
   })();
   const pathSearch = useComposerPathSearch({
     environmentId,

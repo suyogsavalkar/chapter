@@ -106,7 +106,11 @@ function buildFileContextMenuItems(input: {
   return items;
 }
 
-export function useFileContextMenu(environmentId: EnvironmentId | null) {
+export function useFileContextMenu(
+  environmentId: EnvironmentId | null,
+  /** Off, files keep their open, reveal and copy actions but list no editors. */
+  offersEditors = true,
+) {
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const configAtom = serverEnvironment.configValueAtom(environmentId);
   const resolve = useMessages();
@@ -138,7 +142,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
   const capabilities: FileContextMenuCapabilities = {
     revealLabel,
     canOpenDefault: isLocalExec && availableEditors.includes("file-manager"),
-    editorIds: availableEditors,
+    editorIds: offersEditors ? availableEditors : [],
   };
   const editorIcons = useEditorMenuIcons(availableEditors);
 

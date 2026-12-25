@@ -7,6 +7,7 @@ import {
   type AssistantCodingTools,
 } from "@t3tools/client-runtime/state/assistant-coding-tools";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { createContext } from "react";
 import { create } from "zustand";
 
 import { subscribeLocalStorageKey } from "./hooks/useLocalStorage";
@@ -34,6 +35,9 @@ if (typeof window !== "undefined") {
   });
   import.meta.hot?.dispose(unsubscribe);
 }
+
+/** The enclosing chat's answer. A side chat follows the thread whose panel it is in. */
+export const ShowCodingToolsContext = createContext(true);
 
 const selectThreadRole = (thread: ReturnType<typeof readThreadShell>) => thread?.threadRole;
 

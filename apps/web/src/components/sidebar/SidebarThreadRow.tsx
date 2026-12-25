@@ -78,7 +78,7 @@ import { msg, T, useGT, useMessages, Var, plural, part, n } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
 
-import { readShowCodingTools } from "../../assistantCodingToolsStore";
+import { useShowCodingTools } from "../../assistantCodingToolsStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { useUiStateStore } from "../../uiStateStore";
@@ -1455,14 +1455,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     thread.projectId,
     supportsMultiplePullRequests ? thread.pullRequests : undefined,
   );
+  const showCodingTools = useShowCodingTools(threadRef);
   const openLinkedItems = () => {
-    if (readShowCodingTools(threadRef)) {
-      useRightPanelStore.getState().open(threadRef, "pull-requests");
-    }
+    const firstIssue = thread.issues?.[0];
+    // The linked list also holds pull requests, so without coding tools an issue opens itself.
+    if (showCodingTools) useRightPanelStore.getState().open(threadRef, "pull-requests");
+    else if (firstIssue) useRightPanelStore.getState().openIssue(threadRef, firstIssue);
     if (!props.isRouteThread) onThreadActivate(threadRef);
   };
   const prBadge =
-    prBadgeShape?.kind === "stack" || pr || currentLinkedPr ? (
+    showCodingTools && (prBadgeShape?.kind === "stack" || pr || currentLinkedPr) ? (
       <ThreadPullRequestBadgeControl
         render={<InlineButton />}
         badge={prBadgeShape}
@@ -1499,13 +1501,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         }}
       />
     ) : null;
-  const terminalStatusIcon = (
+  const terminalStatusIcon = showCodingTools ? (
     <ThreadTerminalStatusButton
       threadRef={threadRef}
       terminalIds={runningTerminalIds}
       onThreadActivate={onThreadActivate}
     />
-  );
+  ) : null;
   const draftIndicator = hasUnsentDraft ? (
     <SharedTooltipTrigger
       render={

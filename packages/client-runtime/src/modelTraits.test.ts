@@ -22,6 +22,7 @@ it("never counts an option that can affect approvals as model tuning", () => {
     select("effort"),
     select("contextWindow"),
     select("serviceTier"),
+    select("speed"),
     toggle("fastMode"),
     toggle("ultracode"),
   ]) {
