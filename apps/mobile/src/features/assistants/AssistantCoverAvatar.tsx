@@ -20,7 +20,7 @@ function CoverTitle(props: {
   readonly text: string;
   readonly ink: string;
 }) {
-  const { family, width, height } = measureCoverLettering(props.style, props.text);
+  const { family, width, height, descent } = measureCoverLettering(props.style, props.text);
   const { centers, scaleX, scaleY } = layoutCoverTitle(props.style, { width, height });
   return centers.map((center) => (
     <SvgText
@@ -31,7 +31,7 @@ function CoverTitle(props: {
       textAnchor="middle"
       transform={[scaleX, 0, 0, scaleY, COVER_ARTBOARD_SIZE / 2, center]}
       x={0}
-      y={height / 2}
+      y={height / 2 - descent}
     >
       {props.text}
     </SvgText>

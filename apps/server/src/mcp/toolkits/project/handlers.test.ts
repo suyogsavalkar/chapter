@@ -1023,6 +1023,8 @@ it.effect("a launch binds only an existing checkout that is one of the project's
       linked: true,
       importThread: (input) => {
         expect(input.worktreePath).toBe(worktree);
+        expect(input.threadRole).toBe("assistant");
+        expect(input.assistantCover).toBeUndefined();
         return Effect.succeed({
           threadId: ThreadId.make("thread:import:test"),
           projectId: input.projectId,
@@ -1079,6 +1081,15 @@ it.effect("a launch binds only an existing checkout that is one of the project's
       modelSelection,
       messages: [],
       worktreePath: alias,
+      threadRole: "assistant",
+      // From a newer build. The move still lands, without a cover this one cannot draw.
+      assistantCover: {
+        gear: "scout",
+        hat: true,
+        tone: "#fe4526",
+        background: "future",
+        style: "poster",
+      },
     });
     expect(imported.at(-1)?.result).toMatchObject({ projectId, created: true });
 

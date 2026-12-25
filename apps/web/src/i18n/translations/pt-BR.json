@@ -740,6 +740,7 @@
   "16f4cb59e0dd9ab1": "Seu DNS ou firewall pode estar bloqueando o Chapter Connect. Tente outra rede, como outro Wi-Fi ou dados móveis.",
   "6fe2a1d2cdd2b639": "Ele pode estar sobrecarregado, em repouso ou fora da rede.",
   "94bf1f38fc8b649e": [["host"], " não confirmou a mensagem em 60 segundos."],
+  "3223677bdf8eb4a9": "This computer runs an older version of Chapter that can't save covers. Update Chapter there, then try again.",
   "43f8b64a91308514": "URL do Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Digite o nome completo no formato proprietário/repositório.",

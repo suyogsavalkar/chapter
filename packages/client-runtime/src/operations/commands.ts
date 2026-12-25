@@ -1,5 +1,6 @@
 import { msg } from "gt-i18n";
-import { translatableMessage } from "../errors/translatable.ts";
+import { canEditAssistantCover } from "../assistantCover.ts";
+import { MarkedText, translatableMessage } from "../errors/translatable.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import type { ThreadToolOverrides } from "@t3tools/contracts/agentTools";
 import type { AssistantCover } from "@t3tools/contracts/assistantCover";
@@ -48,6 +49,7 @@ import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
@@ -153,7 +155,7 @@ export interface VisitThreadInput extends ThreadCommandInput {
 export type MarkThreadUnreadInput = ThreadCommandInput;
 
 export interface UpdateThreadMetadataInput extends ThreadCommandInput {
-  /** Send only to a server with the `assistantCovers` capability; older ones drop it. */
+  /** `requireAssistantCovers` first: an older server accepts the command and drops the cover. */
   readonly assistantCover?: AssistantCover;
   readonly threadRole?: OrchestrationV2ThreadRole;
   readonly limitRecovery?:
@@ -836,6 +838,26 @@ export const markThreadUnread = Effect.fn("EnvironmentCommands.markThreadUnread"
     threadId: input.threadId,
   });
 });
+
+export class AssistantCoversUnsupportedError extends Schema.TaggedError<AssistantCoversUnsupportedError>()(
+  "AssistantCoversUnsupportedError",
+  { message: Schema.String, i18nMessage: MarkedText },
+) {}
+
+/** Fails on a server that would accept a cover and silently drop it. */
+export const requireAssistantCovers = Effect.fn("EnvironmentCommands.requireAssistantCovers")(
+  function* () {
+    const config = yield* getInitialServerConfig();
+    if (canEditAssistantCover(config.environment.capabilities)) return;
+    return yield* new AssistantCoversUnsupportedError(
+      translatableMessage(
+        msg(
+          "This computer runs an older version of Chapter that can't save covers. Update Chapter there, then try again.",
+        ),
+      ),
+    );
+  },
+);
 
 export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadMetadata")(
   function* (input: UpdateThreadMetadataInput) {

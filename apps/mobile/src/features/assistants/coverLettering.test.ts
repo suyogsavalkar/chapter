@@ -1,22 +1,31 @@
-import {
-  assistantCoverLettering,
-  COVER_ARTBOARD_SIZE,
-  layoutCoverTitle,
-} from "@t3tools/client-runtime/assistant-cover";
+import { COVER_ARTBOARD_SIZE, layoutCoverTitle } from "@t3tools/client-runtime/assistant-cover";
 import { describe, expect, it } from "vite-plus/test";
 
-import { measureCoverLettering } from "./coverLettering";
+import { COVER_LETTERING_FONT_SIZE, measureCoverLettering } from "./coverLettering";
+
+// Widths CoreText measures for these titles in each font, in font sizes. Emoji are Android's, which
+// are wider.
+const DRAWN_WIDTHS = [
+  { title: "リサーチ", poster: 4, heavy: 4 },
+  { title: "ガイドブック", poster: 5.97, heavy: 5.97 },
+  { title: "東京リサーチ", poster: 6, heavy: 6 },
+  { title: "ＡＢＣ　ＶＣ", poster: 6, heavy: 6 },
+  { title: "リサーチ VC", poster: 5.18, heavy: 5.86 },
+  { title: "한국어 연구", poster: 4.56, heavy: 4.66 },
+  { title: "🚀🚀🚀", poster: 3.75, heavy: 3.75 },
+  { title: "ЩШЮЖМ", poster: 4.72, heavy: 4.72 },
+  { title: "NGHIÊN CỨU THỊ TRƯỜNG", poster: 9.91, heavy: 14.67 },
+  { title: "ÉCOLE", poster: 2.18, heavy: 3.72 },
+  { title: "WEEKLY FUNDRAISING RESEARCH AND", poster: 13.42, heavy: 21.96 },
+] as const;
 
 describe("measureCoverLettering", () => {
-  it.each(["poster", "repeat", "heavy"] as const)("keeps %s titles on the cover", (style) => {
-    for (const name of ["I", "Maya", "École", "リサーチ", "Weekly fundraising research and data"]) {
-      const { width, height } = measureCoverLettering(style, assistantCoverLettering({}, name));
-      const { centers, scaleX, scaleY } = layoutCoverTitle(style, { width, height });
-      const half = (height * scaleY) / 2;
-      expect(width * scaleX).toBeGreaterThan(0);
-      expect(width * scaleX).toBeLessThan(COVER_ARTBOARD_SIZE);
-      expect(centers[0]! - half).toBeGreaterThan(0);
-      if (centers.length > 1) expect(half * 2).toBeLessThan(centers[1]! - centers[0]!);
+  it.each(DRAWN_WIDTHS)("draws $title inside the cover", ({ title, poster, heavy }) => {
+    for (const style of ["poster", "repeat", "heavy"] as const) {
+      const { scaleX } = layoutCoverTitle(style, measureCoverLettering(style, title));
+      const drawn = (style === "poster" ? poster : heavy) * COVER_LETTERING_FONT_SIZE * scaleX;
+      expect(drawn).toBeLessThan(COVER_ARTBOARD_SIZE * 0.96);
+      expect(drawn).toBeGreaterThan(COVER_ARTBOARD_SIZE * 0.6);
     }
   });
 

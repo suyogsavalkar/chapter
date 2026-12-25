@@ -48,6 +48,7 @@ import {
   mergeThreadBack,
   promoteQueuedRun,
   reorderQueuedRun,
+  requireAssistantCovers,
   resumeThreadQueue,
   retryWorkspacePreparation,
   linkThreadPullRequest,
@@ -460,6 +461,11 @@ export function createThreadEnvironmentAtoms<R, E>(
       return connection !== null && connectionProjectionPhase(connection[0]) === "disconnected";
     }),
   );
+  // Checked before the cover shows, so one the server cannot keep never appears.
+  const checkCovers = createEnvironmentCommand(runtime, {
+    label: "environment-data:commands:thread:check-covers",
+    execute: () => requireAssistantCovers(),
+  });
   const updateIdentity = early(commands.updateMetadata, ThreadShellUpdates.setIdentity);
   const regenerateTitle = {
     label: commands.armTitleRegeneration.label,
@@ -531,11 +537,17 @@ export function createThreadEnvironmentAtoms<R, E>(
           readonly environmentId: EnvironmentId;
           readonly input: UpdateThreadMetadataInput;
         },
-      ) =>
-        (target.input.title === undefined && target.input.assistantCover === undefined
-          ? commands.updateMetadata
-          : updateIdentity
-        ).run(registry, target),
+      ) => {
+        if (target.input.assistantCover !== undefined) {
+          return checkCovers
+            .run(registry, target)
+            .pipe(Effect.andThen(updateIdentity.run(registry, target)));
+        }
+        return (target.input.title === undefined ? commands.updateMetadata : updateIdentity).run(
+          registry,
+          target,
+        );
+      },
     },
     setModelSelection: optimistic.wrap(
       commands.setModelSelection,

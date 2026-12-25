@@ -166,8 +166,8 @@ function CustomToneFields(props: {
 /**
  * Edits a draft of `cover` and hands it over on save; the caller stores it with
  * `threadEnvironment.updateMetadata` and closes the editor. It reads `cover` once, so key it by the
- * assistant's id, and put it in a scrolling sheet or screen. Offer it only where the server has the
- * `assistantCovers` capability.
+ * assistant's id, and put it in a scrolling sheet or screen. Offer it only where
+ * `canEditAssistantCover` allows.
  */
 export function AssistantCoverEditor(props: {
   /** The assistant's name, which the lettering follows until it gets a title of its own. */

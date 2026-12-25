@@ -3722,6 +3722,7 @@
   "16f4cb59e0dd9ab1": "Ваш DNS или файрвол может блокировать Chapter Connect. Попробуйте другую сеть, например другой Wi-Fi или мобильный интернет.",
   "6fe2a1d2cdd2b639": "Возможно, он перегружен, спит или отключён от сети.",
   "94bf1f38fc8b649e": [["host"], " не подтвердил сообщение в течение 60 секунд."],
+  "3223677bdf8eb4a9": "This computer runs an older version of Chapter that can't save covers. Update Chapter there, then try again.",
   "43f8b64a91308514": "URL Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Введите полное имя владелец/репозиторий.",

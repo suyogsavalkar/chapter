@@ -5,6 +5,7 @@ import {
   type AssistantCover,
   type AssistantCoverBackground,
 } from "@t3tools/contracts/assistantCover";
+import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
 import {
   type AssistantCoverRole,
   BEANIE_TONES,
@@ -15,6 +16,11 @@ import { msg, type Msg } from "gt-i18n";
 
 export { assistantCoverRole, suggestAssistantCover } from "@t3tools/shared/assistantCover";
 export { ASSISTANT_COVER_TITLE_MAX_LENGTH } from "@t3tools/contracts/assistantCover";
+
+/** Whether a server stores covers. Offer the editor only where it does; others refuse the save. */
+export const canEditAssistantCover = (
+  capabilities: Pick<ExecutionEnvironmentCapabilities, "assistantCovers"> | null | undefined,
+): boolean => capabilities?.assistantCovers === true;
 
 type CoverLabel = string | Msg;
 

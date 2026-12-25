@@ -1,3 +1,4 @@
+import type { AssistantCover } from "@t3tools/contracts/assistantCover";
 import { suggestAssistantCover } from "@t3tools/shared/assistantCover";
 import { describe, expect, it } from "@effect/vitest";
 import type { AuthEnvironmentScope, AuthSessionState } from "@t3tools/contracts/auth";
@@ -121,6 +122,8 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
   }) => Effect.Effect<OrchestrationV2ThreadFamily, Error>;
   /** What the host says this client may do. */
   readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
+  /** An older host has no `assistantCovers`. */
+  readonly assistantCovers?: boolean;
 }) {
   const assistants: OrchestrationV2CreateAssistantInput[] = [];
   const requests = yield* Queue.unbounded<{
@@ -129,6 +132,9 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
   }>();
   const reconciled = yield* Queue.unbounded<ThreadId>();
   const liveSession = Option.some({
+    initialConfig: Effect.succeed({
+      environment: { capabilities: { assistantCovers: options?.assistantCovers } },
+    }),
     client: {
       [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command: OrchestrationV2Command) =>
         Effect.gen(function* () {
@@ -533,7 +539,7 @@ describe("remote thread lifecycle commands", () => {
 
   it.effect("shows a new cover before the reply and sends it", () =>
     Effect.gen(function* () {
-      const h = yield* makeHarness();
+      const h = yield* makeHarness({ assistantCovers: true });
       const assistantCover = suggestAssistantCover("Editor");
       const saved = yield* Effect.forkChild(
         Effect.exit(
@@ -553,6 +559,32 @@ describe("remote thread lifecycle commands", () => {
       yield* Deferred.fail(reply, new Error("Remote rejected the cover"));
       expect((yield* Fiber.join(saved))._tag).toBe("Failure");
       expect(h.registry.get(h.visibleAtom)).toBe(SNAPSHOT);
+    }),
+  );
+
+  it.effect("refuses a cover an older server would drop, without showing it", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness();
+      const shown: Array<OrchestrationV2ShellSnapshot | null> = [];
+      h.registry.subscribe(h.visibleAtom, (snapshot) => shown.push(snapshot));
+      const update = (input: { title: string; assistantCover?: AssistantCover }) =>
+        h.commands.updateMetadata.run(h.registry, {
+          environmentId: ENVIRONMENT_ID,
+          input: { threadId: THREAD_ID, ...input },
+        });
+      const error = yield* update({
+        title: "Cuts",
+        assistantCover: suggestAssistantCover("Editor"),
+      }).pipe(Effect.flip);
+      expect(error).toMatchObject({ _tag: "AssistantCoversUnsupportedError" });
+      expect(yield* Queue.size(h.requests)).toBe(0);
+      expect(shown).toEqual([]);
+
+      const renamed = yield* Effect.forkChild(update({ title: "Cuts" }));
+      const { command, reply } = yield* Queue.take(h.requests);
+      expect(command).toMatchObject({ type: "thread.metadata.update", title: "Cuts" });
+      yield* Deferred.succeed(reply, { sequence: 2 });
+      yield* Fiber.join(renamed);
     }),
   );
 

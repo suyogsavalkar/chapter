@@ -3422,6 +3422,7 @@
   "16f4cb59e0dd9ab1": "你的 DNS 或防火墙可能阻止了 Chapter Connect。请尝试其他网络，例如其他 Wi-Fi 或移动数据网络。",
   "6fe2a1d2cdd2b639": "它可能负载过高、处于睡眠状态或已断网。",
   "94bf1f38fc8b649e": [["host"], " 在 60 秒内未确认该消息。"],
+  "3223677bdf8eb4a9": "This computer runs an older version of Chapter that can't save covers. Update Chapter there, then try again.",
   "43f8b64a91308514": "Git URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "请输入完整的所有者/仓库名称。",
