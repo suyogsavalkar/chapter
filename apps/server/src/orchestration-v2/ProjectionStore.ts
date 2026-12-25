@@ -13734,6 +13734,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               )
               AND ${indexedField("$.pinnedAt")} IS NULL
               AND json_extract(t.payload_json, '$.autoSettleDisabledAt') IS NULL
+              AND json_extract(t.payload_json, '$.threadRole') IS NOT 'assistant'
               AND (
                 ${indexedField("$.lineage.relationshipToParent")} IS NOT 'subagent'
                 OR NOT EXISTS (

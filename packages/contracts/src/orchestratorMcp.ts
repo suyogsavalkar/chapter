@@ -45,6 +45,7 @@ import {
   OrchestrationV2DelegatedFrom,
   OrchestrationV2FileOperation,
   OrchestrationV2RunStatus,
+  OrchestrationV2ThreadRole,
   OrchestrationV2TurnItemStatus,
   type OrchestrationV2ThreadHandoff,
   isProviderNativeSubagentThread,
@@ -841,6 +842,7 @@ export type OrchestratorMcpImportedMessage = typeof OrchestratorMcpImportedMessa
 export const MAX_HANDOFF_SUBAGENT_BRANCHES = 500;
 
 export const OrchestratorMcpThreadImportInput = Schema.Struct({
+  threadRole: Schema.optional(OrchestrationV2ThreadRole),
   group: Schema.optional(ThreadGroup),
   /** Where the conversation comes from; with `handoffId`, this names the import. */
   source: Schema.Struct({

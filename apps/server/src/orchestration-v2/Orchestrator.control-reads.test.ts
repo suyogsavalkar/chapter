@@ -3052,7 +3052,11 @@ it.effect("explicit settle clears snooze atomically and stays idempotent after r
   }).pipe(Effect.provide(layerTest)),
 );
 
-const finishedThreadToSettle = Effect.fn(function* (threadId: ThreadId, queueWake: boolean) {
+const finishedThreadToSettle = Effect.fn(function* (
+  threadId: ThreadId,
+  queueWake: boolean,
+  obsoleteRows = true,
+) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const sql = yield* SqlClient.SqlClient;
@@ -3094,6 +3098,7 @@ const finishedThreadToSettle = Effect.fn(function* (threadId: ThreadId, queueWak
     occurredAt: completedAt,
     payload: { ...run, status: "completed", startedAt: completedAt, completedAt },
   });
+  if (!obsoleteRows) return run;
   // Older than the run above; reading either row fails.
   yield* sql`INSERT INTO orchestration_v2_projection_runs
     (run_id, thread_id, ordinal, provider, status, requested_at, completed_at, payload_json)
@@ -3129,7 +3134,7 @@ it.effect("the assistant refuses settling and snoozing until its role is reverse
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const threadId = ThreadId.make("thread:assistant");
-    const run = yield* finishedThreadToSettle(threadId, false);
+    const run = yield* finishedThreadToSettle(threadId, false, false);
     let commands = 0;
     const base = (target = threadId) => ({
       commandId: CommandId.make(`assistant:${++commands}`),
@@ -3156,14 +3161,15 @@ it.effect("the assistant refuses settling and snoozing until its role is reverse
       }),
     );
     // A settle the agent asked for mid-turn, landing after the thread changed role.
-    yield* isRefused(
-      orchestrator.closeThreadIfUnchanged({
+    assert.equal(
+      yield* orchestrator.closeThreadIfUnchanged({
         action: "settle",
         ...base(),
         expectedLatestRunId: run.id,
         requestedAt: yield* DateTime.now,
         requestedSequence: 0,
       }),
+      "superseded",
     );
     const snooze = { type: "thread.snooze", snoozedUntil: "2099-07-25T09:00:00.000Z" } as const;
     yield* isRefused(orchestrator.dispatch({ ...snooze, ...base() }));

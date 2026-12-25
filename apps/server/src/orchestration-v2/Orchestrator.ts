@@ -12022,8 +12022,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           createdBy: command.createdBy,
           creationSource: command.creationSource,
         }),
-        // A task the assistant delegates is an ordinary thread that settles once it reports back.
-        threadRole: undefined,
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
@@ -21413,6 +21411,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             return "superseded" as const;
           }
           if (input.action === "settle") {
+            if (isAssistantThread(thread)) return "superseded" as const;
             yield* dispatchWithReceiptEffect({
               type: "thread.settle",
               commandId: input.commandId,

@@ -243,8 +243,7 @@ function pullRequestSettles(
 }
 
 export function isAutoSettlementCandidate(
-  thread: Omit<ProjectionStore.ProjectionSettlementCandidate, "latestResumingMessageAt"> &
-    Pick<OrchestrationV2ThreadShell, "threadRole">,
+  thread: Omit<ProjectionStore.ProjectionSettlementCandidate, "latestResumingMessageAt">,
   nowMs: number,
 ): boolean {
   if (isAssistantThread(thread)) return false;
