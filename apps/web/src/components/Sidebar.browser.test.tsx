@@ -43,6 +43,7 @@ import {
   readEnvironmentServerConfigLoaded,
   readThreadShell,
   useDescendantSubagentShells,
+  useMountedSubagentFamily,
   useProjects,
   useQuietThreadShells,
   useQuietThreadShellSelector,
@@ -1238,6 +1239,8 @@ it("lists an assistant's tasks under its row and opens one beside its chat", asy
   vi.mocked(useQuietThreadShells).mockReturnValue([assistant]);
   vi.mocked(useDescendantSubagentShells).mockReturnValue([task]);
   stack.defer(() => vi.mocked(useDescendantSubagentShells).mockRestore());
+  vi.mocked(useMountedSubagentFamily).mockReturnValue(undefined);
+  stack.defer(() => vi.mocked(useMountedSubagentFamily).mockRestore());
   vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
   stack.defer(() => vi.mocked(useThreadRouteTarget).mockRestore());
   stack.defer(() => useRightPanelStore.setState({ byThreadKey: {} }));
@@ -1247,7 +1250,7 @@ it("lists an assistant's tasks under its row and opens one beside its chat", asy
       <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
     </SidebarProvider>,
   );
-  const toggle = screen.getByRole("button", { name: "1 task, 1 working" });
+  const toggle = screen.getByRole("button", { name: "1 task running" });
   await userEvent.click(toggle);
   await userEvent.click(screen.getByRole("button", { name: /Draft the script/ }));
   expect(

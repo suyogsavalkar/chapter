@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import * as DateTime from "effect/DateTime";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 
-import { assistantRowPreview, deriveAssistantRowTasks } from "./assistantRow.ts";
+import { assistantRowSummary, deriveAssistantRowTasks } from "./assistantRow.ts";
 
 const assistantId = ThreadId.make("assistant");
 
@@ -26,7 +26,7 @@ function task(id: string, minute: number, overrides: Partial<TaskShell> = {}): T
 }
 
 describe("deriveAssistantRowTasks", () => {
-  it("lists working tasks before newer finished ones, and counts what it leaves out", () => {
+  it("lists working tasks before newer finished ones", () => {
     const row = deriveAssistantRowTasks(assistantId, [
       task("oldest", 1),
       task("running", 2, { status: "running" }),
@@ -41,7 +41,7 @@ describe("deriveAssistantRowTasks", () => {
       ["stopped", "stopped"],
       ["failed", "failed"],
     ]);
-    expect(row).toMatchObject({ total: 5, working: 1 });
+    expect(row.working).toBe(1);
   });
 
   it("leaves out archived tasks and the agents a task started itself", () => {
@@ -58,18 +58,14 @@ describe("deriveAssistantRowTasks", () => {
     ]);
 
     expect(row.tasks.map(({ threadId }) => threadId)).toEqual(["own"]);
-    expect(row.total).toBe(1);
   });
 });
 
-it("previews an assistant's last message as one line of plain text", () => {
-  const latestVisibleMessage = {
-    text: "## Script\n\n- **Hook** is done\n- See [draft](https://example.com)",
-  };
-  expect(
-    assistantRowPreview({ source: { latestVisibleMessage } } as Parameters<
-      typeof assistantRowPreview
-    >[0]),
-  ).toBe("Script Hook is done See draft");
-  expect(assistantRowPreview({})).toBeNull();
+it("says what an idle assistant is up to without claiming it has no messages", () => {
+  const idle = { goal: null, itemCount: 3 };
+  const goal = { objective: "Reach more shop owners", status: "active" } as const;
+  expect(assistantRowSummary({ goal: null, itemCount: 0 }, false)).toBe("No messages yet");
+  expect(assistantRowSummary(idle, false)).toBe("Ready");
+  expect(assistantRowSummary({ ...idle, goal }, false)).toBe("Reach more shop owners");
+  expect(assistantRowSummary({ ...idle, goal }, true)).toBe("New reply");
 });

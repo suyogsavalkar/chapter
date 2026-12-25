@@ -2,7 +2,7 @@ import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
-import { assistantRowPreview } from "@t3tools/client-runtime/state/assistant-row";
+import { assistantRowSummary } from "@t3tools/client-runtime/state/assistant-row";
 import { AssistantAvatar } from "../AssistantAvatar";
 import { AssistantThreadIcon } from "../AssistantThreadIcon";
 import { AssistantRowTaskList, AssistantRowTasksToggle } from "./AssistantRowTasks";
@@ -1678,9 +1678,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : topStatus ? (
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
-  // An assistant's row marks a finished turn with its dot, so the line keeps saying what it wrote.
+  // An assistant's row marks a finished turn with its dot, which leaves the line its own words.
   const assistantStatus = topStatus?.icon === "done" && !pendingSync ? null : statusNode;
-  const assistantPreview = isAssistantCard ? assistantRowPreview(thread) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -2385,13 +2384,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {isAssistant ? (
               <div className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-secondary-label text-xs">
                 <span className="min-w-0 flex-1 truncate" dir="auto">
-                  {assistantStatus ?? assistantPreview ?? <T>No messages yet</T>}
+                  {assistantStatus ?? assistantRowSummary(thread, isUnread, messages)}
                 </span>
                 {shows("issues") ? issueBadge : null}
                 <AssistantRowTasksToggle
                   threadRef={threadRef}
                   listId={tasksListId}
                   expanded={tasksExpanded}
+                  runningSubagents={runningSubagents}
                   onExpandedChange={setTasksExpanded}
                 />
                 {isUnread ? (

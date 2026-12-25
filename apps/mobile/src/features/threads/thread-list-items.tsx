@@ -1,4 +1,4 @@
-import { assistantRowPreview } from "@t3tools/client-runtime/state/assistant-row";
+import { assistantRowSummary } from "@t3tools/client-runtime/state/assistant-row";
 import { AssistantRowLines } from "./AssistantRowLines";
 import { appScheme } from "../../lib/appScheme";
 import {
@@ -2610,11 +2610,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       selected={selected}
     />
   ) : null;
-  const shownItemNode = (id: "issues" | "subagents") =>
-    rowLayout.hidden.some((token) => token.id === id)
-      ? null
-      : threadRowItemNode({ id, form: null, key: id }, rowItemContent, m);
-  // A finished turn shows as the unread dot, so the line keeps saying what the assistant wrote.
+  const assistantItemNode = (id: "issues" | "subagents") =>
+    threadRowItemNode({ id, form: null, key: id }, rowItemContent, m);
+  // A finished turn shows as the unread dot, which leaves the line its own words.
   const assistantStatusNode = isUnread && !pendingSync && !showsWoke ? undefined : statusNode;
 
   const cardContent = assistantCard ? (
@@ -2639,15 +2637,18 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         ) : (
           (assistantStatusNode ?? (
             <Text className={cn("flex-1 text-xs", rowItemContent.tone.text)} numberOfLines={1}>
-              {assistantRowPreview(thread) ?? gt`No messages yet`}
+              {assistantRowSummary(thread, isUnread && !syncing, m)}
             </Text>
           ))
         )
       }
       summaryTrailing={
         <>
-          {shownItemNode("issues")}
-          {shownItemNode("subagents")}
+          {rowLayout.hidden.some((token) => token.id === "issues")
+            ? null
+            : assistantItemNode("issues")}
+          {/* Thread rows hide this count until asked. An assistant's row is where its tasks show. */}
+          {assistantItemNode("subagents")}
         </>
       }
       unread={isUnread && !syncing && !selected}

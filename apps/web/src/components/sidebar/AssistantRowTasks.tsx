@@ -13,7 +13,7 @@ import { openSideThread } from "~/lib/sideChatPane";
 import { textDirection } from "~/textDirection";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { useDescendantSubagentShells } from "~/state/entities";
+import { useDescendantSubagentShells, useMountedSubagentFamily } from "~/state/entities";
 import { InlineButton } from "../ui/button";
 
 const TASK_STATES = {
@@ -28,29 +28,29 @@ function useAssistantRowTasks(threadRef: ScopedThreadRef) {
   return deriveAssistantRowTasks(threadRef.threadId, useDescendantSubagentShells(threadRef));
 }
 
-/** Opens and closes the list of an assistant's tasks. Draws nothing for one without tasks. */
+/** Opens and closes the list of an assistant's tasks. Draws nothing while no task is known. */
 export function AssistantRowTasksToggle(props: {
   readonly threadRef: ScopedThreadRef;
   readonly listId: string;
   readonly expanded: boolean;
+  /** Agents running on the assistant's own thread. Some have no thread to list. */
+  readonly runningSubagents: number;
   readonly onExpandedChange: (expanded: boolean) => void;
 }) {
   const gt = useGT();
-  const { total, working } = useAssistantRowTasks(props.threadRef);
-  if (total === 0) return null;
+  const { tasks, working } = useAssistantRowTasks(props.threadRef);
+  const running = Math.max(working, props.runningSubagents);
+  if (tasks.length === 0 && running === 0 && !props.expanded) return null;
   const label =
-    working > 0
+    running > 0
       ? gt`${plural(
-          { count: total },
+          { count: running },
           {
-            one: part`${{ count: total }} task, ${{ working }} working`,
-            other: part`${{ count: total }} tasks, ${{ working }} working`,
+            one: part`${{ count: running }} task running`,
+            other: part`${{ count: running }} tasks running`,
           },
         )}`
-      : gt`${plural(
-          { count: total },
-          { one: part`${{ count: total }} task`, other: part`${{ count: total }} tasks` },
-        )}`;
+      : gt`Tasks`;
   return (
     <InlineButton
       tone="muted"
@@ -63,8 +63,12 @@ export function AssistantRowTasksToggle(props: {
         props.onExpandedChange(!props.expanded);
       }}
     >
-      {working > 0 ? <span aria-hidden className="mr-0.5 size-1.5 rounded-full bg-info" /> : null}
-      <span className="tabular-nums">{total}</span>
+      {running > 0 ? (
+        <>
+          <span aria-hidden className="mr-0.5 size-1.5 rounded-full bg-info" />
+          <span className="tabular-nums">{running}</span>
+        </>
+      ) : null}
       <ChevronDownIcon
         aria-hidden
         className={cn("size-3.5 transition-transform", props.expanded && "rotate-180")}
@@ -96,8 +100,8 @@ export function AssistantRowTaskList(props: {
   const messages = useMessages();
   const gt = useGT();
   const sideThreadTrigger = useSideThreadTrigger();
-  const { tasks, total } = useAssistantRowTasks(threadRef);
-  if (total === 0) return null;
+  useMountedSubagentFamily(threadRef);
+  const { tasks } = useAssistantRowTasks(threadRef);
   const showAssistant = () => {
     if (!props.isRouteThread) onThreadActivate(threadRef);
   };
@@ -132,16 +136,14 @@ export function AssistantRowTaskList(props: {
           </TaskRow>
         );
       })}
-      {total > tasks.length ? (
-        <TaskRow
-          onClick={() => {
-            useRightPanelStore.getState().open(threadRef, "subagents");
-            showAssistant();
-          }}
-        >
-          <T>Show all tasks</T>
-        </TaskRow>
-      ) : null}
+      <TaskRow
+        onClick={() => {
+          useRightPanelStore.getState().open(threadRef, "subagents");
+          showAssistant();
+        }}
+      >
+        <T>Show all tasks</T>
+      </TaskRow>
     </ul>
   );
 }

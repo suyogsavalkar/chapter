@@ -2,23 +2,29 @@ import * as DateTime from "effect/DateTime";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { copySorted } from "@t3tools/shared/Array";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 import type { EnvironmentThreadShell } from "./models.ts";
-import { formatSubagentDisplayTitle, subagentCardDetail } from "./subagentDisplay.ts";
+import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
 import { isSubagentShellActive, shellSubagentStatus } from "./threadSubagents.ts";
-
-/** A row shows one narrow line, so the rest of a long reply is not worth cleaning. */
-const PREVIEW_SOURCE_LENGTH = 400;
 
 const ASSISTANT_ROW_TASK_LIMIT = 4;
 
-/** What an assistant's row says under its name while no status takes the line: its last message. */
-export function assistantRowPreview(thread: {
-  readonly source?: Pick<EnvironmentThreadShell["source"], "latestVisibleMessage"> | undefined;
-}): string | null {
-  return subagentCardDetail(
-    thread.source?.latestVisibleMessage?.text.slice(0, PREVIEW_SOURCE_LENGTH),
-  );
+/**
+ * What an assistant's row says under its name while no status takes the line. Thread rows carry no
+ * message text, by design, so this cannot quote the last reply.
+ */
+export function assistantRowSummary(
+  thread: Pick<EnvironmentThreadShell, "goal" | "itemCount">,
+  unread: boolean,
+  resolve: M = mSource,
+): string {
+  if (unread) return resolve(msg("New reply"));
+  if (thread.goal?.status === "active") return thread.goal.objective;
+  return thread.itemCount === 0
+    ? resolve(msg("No messages yet"))
+    : resolve(msg({ context: "an assistant with nothing to do right now" })`Ready`);
 }
 
 export type AssistantTaskState = "working" | "needs-user" | "failed" | "stopped" | "done";
@@ -32,7 +38,7 @@ export interface AssistantRowTask {
 export interface AssistantRowTasks {
   /** The tasks the row lists: working ones first, then the newest. */
   readonly tasks: ReadonlyArray<AssistantRowTask>;
-  readonly total: number;
+  /** Tasks still at work or waiting on the user, listed or not. */
   readonly working: number;
 }
 
@@ -56,7 +62,10 @@ function taskState(shell: TaskShell): AssistantTaskState {
   return status === "cancelled" || status === "interrupted" ? "stopped" : "done";
 }
 
-/** The tasks an assistant started itself. Agents its tasks started belong to those tasks. */
+/**
+ * The tasks an assistant started itself. Agents its tasks started belong to those tasks. Finished
+ * tasks can be missing from `descendants` until the thread's family is read, so this has no total.
+ */
 export function deriveAssistantRowTasks(
   assistantId: ThreadId,
   descendants: ReadonlyArray<TaskShell>,
@@ -77,7 +86,6 @@ export function deriveAssistantRowTasks(
       title: formatSubagentDisplayTitle(shell.title),
       state,
     })),
-    total: own.length,
     working: own.filter(({ state }) => !settled(state)).length,
   };
 }
