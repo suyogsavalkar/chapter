@@ -530,6 +530,7 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
   const queuedThreadKeys = new Set<string>();
   let latest: ReturnType<typeof useThreadList> | undefined;
   function Probe(props: {
+    readonly threads?: typeof threads;
     readonly workingShelfEnabled: boolean;
     readonly environmentId: EnvironmentId | null;
     readonly searchQuery: string;
@@ -537,7 +538,7 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
     readonly activeReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
   }) {
     const result = useThreadList({
-      threads,
+      threads: props.threads ?? threads,
       pendingTasks,
       environmentId: props.environmentId,
       projectRefs: null,
@@ -594,6 +595,41 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
     "online-snoozed": false,
     "offline-active": false,
   });
+
+  // The shelf sorts active threads but no assistants, so those still move.
+  const assistants = ["assistant-a", "assistant-b"].map((id) =>
+    presentThreadShell(
+      onlineEnvId,
+      makeRawThreadShell({ id: ThreadId.make(id), title: id, threadRole: "assistant" }),
+    ),
+  );
+  await act(async () =>
+    root.render(
+      <RegistryContext value={registry}>
+        <Probe
+          threads={[...threads, ...assistants]}
+          workingShelfEnabled={true}
+          environmentId={null}
+          searchQuery=""
+          pinReorderEnvironmentIds={onlineOnly}
+          activeReorderEnvironmentIds={onlineOnly}
+        />
+      </RegistryContext>,
+    ),
+  );
+  expect(reorderFlags()).toMatchObject({
+    "assistant-a": true,
+    "assistant-b": true,
+    "online-active": false,
+  });
+  expect(
+    latest!.items.filter(
+      (entry) => entry.type === "list-thread" && entry.item.thread.threadRole === "assistant",
+    ),
+  ).toMatchObject([
+    { canMoveUp: false, canMoveDown: true },
+    { canMoveUp: true, canMoveDown: false },
+  ]);
 
   // Working shelf off: online pinned, active, and settled rows support reorder; snoozed and offline rows do not.
   await act(async () =>

@@ -469,6 +469,7 @@ export interface ThreadListMoveRun {
 
 /** Every run that has rows, from one pass over the threads. */
 export function getThreadListMoveRuns(
+  /** `includeActive` is off while active threads sort themselves. Assistants never do. */
   input: OrderedSectionInput & { readonly includeActive: boolean },
 ): readonly ThreadListMoveRun[] {
   const visible = filterVisibleThreadListThreads(input.threads, {
@@ -480,8 +481,12 @@ export function getThreadListMoveRuns(
   };
   for (const thread of visible) {
     const section = movableSection(thread, input);
-    if (section === "pinned" || (section === "active" && input.includeActive))
-      rows[threadListRole(thread)][section].push(thread);
+    const role = threadListRole(thread);
+    if (
+      section === "pinned" ||
+      (section === "active" && (input.includeActive || role === "assistant"))
+    )
+      rows[role][section].push(thread);
   }
   return (["assistant", "thread"] as const).flatMap((role) =>
     (["pinned", "active"] as const).flatMap((section) => {
@@ -1232,7 +1237,7 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
       !item.snoozed &&
       (item.pinned
         ? input.pinReorderEnvironmentIds?.has(item.thread.environmentId) === true
-        : input.workingShelfEnabled !== true &&
+        : (input.workingShelfEnabled !== true || threadListRole(item.thread) === "assistant") &&
           input.activeReorderEnvironmentIds?.has(item.thread.environmentId) === true);
     return {
       type: "list-thread",

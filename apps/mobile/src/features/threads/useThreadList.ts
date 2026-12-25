@@ -22,6 +22,7 @@ import {
   type ThreadListProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
 import { useMemo, useState, useSyncExternalStore } from "react";
@@ -108,7 +109,8 @@ function visibleReorderSupportMask(
       !item.snoozed &&
       (item.pinned
         ? pinReorderEnvironmentIds.has(item.thread.environmentId)
-        : !workingShelfEnabled && activeReorderEnvironmentIds.has(item.thread.environmentId));
+        : (!workingShelfEnabled || isAssistantThread(item.thread)) &&
+          activeReorderEnvironmentIds.has(item.thread.environmentId));
     if (supported) {
       mask += "1";
       hasReorderable = true;
