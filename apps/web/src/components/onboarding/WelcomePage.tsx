@@ -32,6 +32,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { welcomeAgentState } from "@t3tools/client-runtime/state/subscription-readiness";
 import { Link, useBlocker } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -73,7 +74,6 @@ import {
   groupWelcomeAgents,
   isBrokenVersion,
   isFirstClassAgentDriver,
-  welcomeAgentState,
   welcomeOffersPhone,
 } from "../../onboarding/welcomePage.logic";
 import {
