@@ -56,6 +56,7 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
+  isAssistantThread,
   isListedThreadLineage,
   sameThreadGroup,
   ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES,
@@ -937,6 +938,23 @@ function pendingThreadTitleGenerationEffect(
     threadId,
     request: { type: "thread-title.generate", kind },
   };
+}
+
+/** Why a thread cannot change role; null when it can. A regular fork is a top-level thread. */
+function threadRoleChangeBlocker(thread: OrchestrationV2AppThread, now: DateTime.Utc) {
+  if (
+    !isListedThreadLineage(thread.lineage) ||
+    thread.workflowRun != null ||
+    isDelegatedAppThread(thread)
+  ) {
+    return "is not a top-level thread";
+  }
+  if (thread.archivedAt !== null) return "is archived";
+  if (thread.settledOverride === "settled" || thread.settledAt !== null) return "is settled";
+  if (thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now)) {
+    return "is snoozed";
+  }
+  return null;
 }
 
 // Clients seed a new thread with its first message, and empty threads start as "New thread" or
@@ -4228,6 +4246,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     });
     const message = messages[0];
     if (
+      isAssistantThread(thread) ||
       message === undefined ||
       message.attachments.length === 0 ||
       !message.attachments.every((attachment) => voiceMessageDuration(attachment) !== null)
@@ -5046,6 +5065,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
 
+    if (
+      isAssistantThread(command) &&
+      (command.workflowRun != null || command.delegatedFrom != null)
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Thread ${command.threadId} is not a top-level thread and cannot be the assistant.`,
+      });
+    }
+
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
     // Clients hide groups while the setting is off. A thread one still asks to group starts ungrouped.
@@ -5068,6 +5098,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       branch: command.branch,
       worktreePath: command.worktreePath,
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
+      ...(command.threadRole === undefined ? {} : { threadRole: command.threadRole }),
       ...(group === undefined ? {} : { group }),
       activeProviderThreadId: null,
       pullRequests:
@@ -5498,6 +5529,42 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandType: command.type,
         cause: `Thread ${command.threadId} is deleted.`,
       });
+    }
+    // The role this command leaves the thread with.
+    const assistant =
+      command.type === "thread.metadata.update" && command.threadRole !== undefined
+        ? isAssistantThread(command)
+        : isAssistantThread(thread);
+    if (assistant !== isAssistantThread(thread)) {
+      const blocker = threadRoleChangeBlocker(thread, yield* DateTime.now);
+      if (blocker !== null) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Thread ${command.threadId} ${blocker} and cannot change role.`,
+        });
+      }
+    }
+    if (assistant) {
+      // Every settlement ends here, automatic ones and those deferred until a run ends included.
+      const refused =
+        command.type === "thread.settle"
+          ? "be settled"
+          : command.type === "thread.snooze" ||
+              (command.type === "thread.metadata.update" && command.limitRecovery?.snooze === true)
+            ? "be snoozed"
+            : command.type === "thread.auto-settle.set" && command.enabled
+              ? "settle automatically"
+              : command.type === "thread.metadata.update" && command.regenerateTitle === true
+                ? "have its title generated"
+                : null;
+      if (refused !== null) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Thread ${command.threadId} is the assistant and cannot ${refused}.`,
+        });
+      }
     }
     if (
       command.type === "thread.pull-request.watch" &&
@@ -6158,6 +6225,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     let groupSnoozedUntil: DateTime.Utc | null = null;
     if (
       command.type === "thread.group.set" &&
+      !assistant &&
       command.group !== null &&
       command.group.id !== thread.group?.id &&
       thread.archivedAt === null &&
@@ -6411,12 +6479,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     ...command.limitRecovery,
                     autoResume:
                       command.limitRecovery.autoResume ?? previousRecovery?.autoResume ?? false,
-                    snooze: command.limitRecovery.snooze ?? previousRecovery?.snooze ?? false,
+                    // Un-snoozing keeps the earlier choice, which must not snooze an assistant.
+                    snooze:
+                      !assistant &&
+                      (command.limitRecovery.snooze ?? previousRecovery?.snooze ?? false),
                     requestId: command.commandId,
                   };
           return {
             ...thread,
             ...(command.title === undefined ? {} : { title: command.title, titleRenamed: true }),
+            ...(command.threadRole === undefined ? {} : { threadRole: command.threadRole }),
             ...(command.limitRecovery === undefined ? {} : { limitRecovery }),
             ...(command.limitRecovery !== undefined &&
             limitRecovery?.snooze === true &&
@@ -6464,7 +6536,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 }),
             ...(command.regenerateTitle === true
               ? { titleRegeneration: { requestId: command.commandId, startedAt: now } }
-              : command.regenerateTitle === false || command.title !== undefined
+              : // Dropping the request makes a title still being generated stale, even if the role
+                // changes back before it lands.
+                command.regenerateTitle === false || command.title !== undefined || assistant
                 ? { titleRegeneration: null }
                 : {}),
             updatedAt: now,
@@ -6793,6 +6867,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: thread.updatedAt,
           };
         case "thread.title.regeneration.complete":
+          if (assistant) return { ...thread, titleRegeneration: null };
           return thread.titleRegeneration?.requestId === command.requestId
             ? {
                 ...thread,
@@ -9137,6 +9212,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         0 &&
       !hasTitleSetBeforeFirstMessage(projection.thread, command.titleSeed);
     if (
+      !isAssistantThread(projection.thread) &&
       !isNativeMaintenanceCommand(command) &&
       (seedsUntitledThread ||
         (command.createdBy === "user" &&
@@ -11946,6 +12022,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           createdBy: command.createdBy,
           creationSource: command.creationSource,
         }),
+        // A task the assistant delegates is an ordinary thread that settles once it reports back.
+        threadRole: undefined,
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
@@ -19126,6 +19204,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ),
           );
         if (
+          isAssistantThread(thread) ||
           thread.settledOverride === "settled" ||
           (thread.settledOverride === "active" &&
             (command.settledAt === undefined ||
@@ -21250,14 +21329,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             thread.limitRecovery.resetAt === input.limitRecovery.resetAt
           )
             return;
-          // An automatic arm never shortens a snooze the user chose.
-          const keepsSnooze =
-            thread.snoozedUntil != null &&
-            DateTime.toEpochMillis(thread.snoozedUntil) > Date.parse(input.limitRecovery.resetAt);
+          // An automatic arm never shortens a snooze the user chose, nor snoozes the assistant,
+          // whose resume still has to be armed.
+          const omitsSnooze =
+            isAssistantThread(thread) ||
+            (thread.snoozedUntil != null &&
+              DateTime.toEpochMillis(thread.snoozedUntil) >
+                Date.parse(input.limitRecovery.resetAt));
           let command = {
             type: "thread.metadata.update",
             ...input,
-            limitRecovery: keepsSnooze
+            limitRecovery: omitsSnooze
               ? { ...input.limitRecovery, snooze: false }
               : input.limitRecovery,
           } as const;

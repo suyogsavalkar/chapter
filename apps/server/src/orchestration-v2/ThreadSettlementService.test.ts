@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { ProjectId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProjectId, RunId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
@@ -386,6 +386,45 @@ describe("resolveAutoSettlementAt", () => {
         autoSettleOnMerge: false,
       }),
     ).toEqual(shell().createdAt);
+  });
+});
+
+describe("assistant threads", () => {
+  it("never settles the assistant from inactivity, a merge or a finished quiet run", () => {
+    const idle = {
+      latestRunId: RunId.make("run-1"),
+      latestRunCompletedAt: at(-10 * DAY_MS),
+      latestRunQuiet: true,
+    };
+    const settledAt = (
+      threadRole: SettlementShell["threadRole"],
+      pullRequest: Parameters<
+        typeof ThreadSettlementService.resolveAutoSettlementAt
+      >[0]["pullRequest"],
+    ) =>
+      ThreadSettlementService.resolveAutoSettlementAt({
+        thread: shell({ ...idle, threadRole }),
+        pullRequest,
+        nowMs: NOW_MS,
+        autoSettleAfterDays: pullRequest === null ? 3 : null,
+        autoSettleOnMerge: true,
+      });
+    const merged = {
+      state: "merged",
+      closedAt: null,
+      mergedAt: DateTime.formatIso(at(-1_000)),
+    } as const;
+    for (const pullRequest of [null, merged]) {
+      expect(settledAt("standard", pullRequest)).not.toBeNull();
+      expect(settledAt("assistant", pullRequest)).toBeNull();
+    }
+    // A quiet check settles from candidacy alone.
+    expect(
+      ThreadSettlementService.isAutoSettlementCandidate(
+        shell({ ...idle, threadRole: "assistant" }),
+        NOW_MS,
+      ),
+    ).toBe(false);
   });
 });
 
