@@ -1259,8 +1259,9 @@ describe("deriveMessagesTimelineRows", () => {
         sourceItemId: item.id,
         item,
       }));
-    const viewedImages = (settled: boolean, expandedRunIds?: ReadonlySet<RunId>) => {
-      const rows = deriveMessagesTimelineRows({
+    const deriveRows = (settled: boolean, expandedRunIds?: ReadonlySet<RunId>, calm = false) =>
+      deriveMessagesTimelineRows({
+        calm,
         timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
           visibleTurnItems: items(settled),
           optimisticMessages: [],
@@ -1278,6 +1279,8 @@ describe("deriveMessagesTimelineRows", () => {
         turnDiffSummaries: [],
         supportsConversationRollback: false,
       });
+    const viewedImages = (...input: Parameters<typeof deriveRows>) => {
+      const rows = deriveRows(...input);
       return rows.flatMap((row, index) =>
         row.kind === "viewed-images"
           ? [{ after: rows[index - 1]?.kind, paths: row.images.map(({ path }) => path) }]
@@ -1290,6 +1293,15 @@ describe("deriveMessagesTimelineRows", () => {
     // A settled turn's fold keeps hiding its work, images included, until it is opened.
     expect(viewedImages(true)).toEqual([]);
     expect(viewedImages(true, new Set([runId]))).toEqual([{ after: "work-toggle", paths }]);
+
+    // An assistant thread shows them either way, once, and leaves the question it waits on open.
+    expect(viewedImages(true, undefined, true)).toEqual([{ after: "turn-fold", paths }]);
+    expect(viewedImages(true, new Set([runId]), true)).toEqual([{ after: "work-toggle", paths }]);
+    expect(deriveRows(false, undefined, true).slice(-3)).toMatchObject([
+      { kind: "work-toggle" },
+      { kind: "viewed-images" },
+      { kind: "work", displayLabel: "Input requested" },
+    ]);
   });
 
   it("reuses one activity row for initial thinking and the latest tool", () => {
@@ -1575,6 +1587,116 @@ describe("v2 run and attempt history", () => {
         "assistant-final",
       ]);
       expect(rowIds(entries, "zen")).toEqual(["user-1", "assistant-summary", "assistant-final"]);
+    });
+
+    it("shows an assistant thread's work as plain lines and leaves other threads alone", () => {
+      const ran = (id: string, second: number, status: "completed" | "failed" | "inProgress") => {
+        const entry = tool(id, second);
+        if (entry.kind !== "work") throw new Error("Expected a work entry");
+        return {
+          ...entry,
+          entry: { ...entry.entry, command: `cat /private/${id}`, toolLifecycleStatus: status },
+        };
+      };
+      const notice = (id: string, outcome: "completed" | "failed"): TimelineEntry => ({
+        id,
+        kind: "work",
+        createdAt: at(9),
+        entry: {
+          id,
+          createdAt: at(9),
+          runId,
+          label: `Background command cat /private/${id} ${outcome}`,
+          tone: "info",
+          itemType: "notification",
+          structuredPayload: {
+            type: "notification",
+            source: { kind: "command" },
+            outcome,
+          } as never,
+        },
+      });
+      const derive = (
+        timelineEntries: TimelineEntry[],
+        calm: boolean | undefined,
+        options: { working?: boolean; runs?: RunId[]; groups?: string[] } = {},
+      ) =>
+        deriveMessagesTimelineRows({
+          timelineEntries,
+          isWorking: options.working ?? false,
+          runningRunId: options.working ? runId : null,
+          activeTurnStartedAt: options.working ? at(0) : null,
+          turnDiffSummaries: [],
+          supportsConversationRollback: false,
+          toolCallVisibility: "showAll",
+          expandedRunIds: new Set(options.runs),
+          expandedWorkGroupIds: new Set(options.groups),
+          ...(calm === undefined ? {} : { calm }),
+        });
+      const lines = (rows: MessagesTimelineRow[]) =>
+        rows.map((row) =>
+          row.kind === "work-toggle" || row.kind === "work-live"
+            ? row.summary
+            : row.kind === "turn-fold"
+              ? row.label
+              : row.id,
+        );
+
+      const live = [
+        message("user", "user", "Check the numbers", 0),
+        ran("one", 1, "completed"),
+        message("note", "assistant", "I will check the ledger next.", 2),
+        ran("two", 3, "inProgress"),
+      ];
+      const calmLive = derive(live, true, { working: true });
+      expect(lines(calmLive).slice(-3)).toEqual(["Used 1 tool", "note", "Using tools…"]);
+      expect(derive(live, false, { working: true })).toEqual(
+        derive(live, undefined, { working: true }),
+      );
+      expect(
+        derive(live, true, { working: true, groups: ["work-group:one"] }).find(
+          (row) => row.kind === "work",
+        ),
+      ).toMatchObject({ groupedEntries: [{ command: "cat /private/one" }] });
+
+      const settled = [
+        message("user", "user", "Check the numbers", 0),
+        ran("one", 1, "failed"),
+        ran("two", 2, "completed"),
+        message("note", "assistant", "I will check the ledger next.", 3),
+        ran("three", 4, "completed"),
+        message("answer", "assistant", "The numbers match.", 6),
+        notice("built", "completed"),
+        notice("broke", "failed"),
+      ];
+      expect(lines(derive(settled, true))).toEqual([
+        "user",
+        "Worked for 6s · 1 step failed",
+        "note",
+        "answer",
+        "Received 1 update",
+        "1 step failed",
+        "assistant-meta:answer",
+      ]);
+      expect(lines(derive(settled, true, { runs: [runId] }))).toEqual([
+        "user",
+        "Worked for 6s · 1 step failed",
+        "Used 2 tools · 1 step failed",
+        "note",
+        "Used 1 tool",
+        "answer",
+        "Received 1 update",
+        "1 step failed",
+        "assistant-meta:answer",
+      ]);
+      expect(lines(derive(settled, undefined))).toEqual([
+        "user",
+        "Worked for 6s",
+        "answer",
+        "built",
+        "broke",
+      ]);
+      expect(derive(settled, false)).toEqual(derive(settled, undefined));
     });
   });
 
@@ -1970,8 +2092,10 @@ describe("v2 run and attempt history", () => {
       toolCallVisibility: "showAll" | "zen" = "showAll",
       phase?: "commentary" | "partial_answer" | "final_answer",
       nativeSteer = false,
+      calm = false,
     ) =>
       deriveMessagesTimelineRows({
+        calm,
         toolCallVisibility,
         timelineEntries: (
           [
@@ -2042,6 +2166,13 @@ describe("v2 run and attempt history", () => {
           for (const visibility of ["showAll", "zen"] as const) {
             const rows = rowsFor(completedSecond, runStatus, visibility, phase);
             expect(rows.some((row) => row.id === "old-reply-entry")).toBe(retained);
+            if (visibility === "showAll") {
+              const calmRows = rowsFor(completedSecond, runStatus, visibility, phase, false, true);
+              expect(calmRows.some((row) => row.id === "old-reply-entry")).toBe(retained);
+              expect(calmRows.some((row) => row.kind === "attempt-fold")).toBe(
+                rows.some((row) => row.kind === "attempt-fold"),
+              );
+            }
             if (phase !== undefined && runStatus === "completed") {
               const nativeRows = rowsFor(completedSecond, runStatus, visibility, phase, true);
               expect(nativeRows.some((row) => row.id === "old-reply-entry")).toBe(retained);

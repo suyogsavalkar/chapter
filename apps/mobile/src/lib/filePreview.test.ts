@@ -204,6 +204,7 @@ vi.mock("../features/threads/useThreadChipIcons", () => ({ useThreadChipIcons: (
 vi.mock("../state/entities", () => ({
   useLiveThreadLinkLabels: (text: string) => text,
   useEnvironmentPreviewTunnelOff: () => false,
+  useQuietThreadShellSelector: (_ref: unknown, select: (shell: null) => unknown) => select(null),
 }));
 vi.mock("../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
 vi.mock("../features/threads/useOpenThreadLink", () => ({ useOpenThreadLink: () => vi.fn() }));

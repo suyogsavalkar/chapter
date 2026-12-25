@@ -115,6 +115,20 @@ vi.mock(import("~/state/query"), async (original) => ({
   })) as never,
 }));
 
+const assistantThread = vi.hoisted(() => ({ id: "" }));
+vi.mock(import("~/state/entities"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    useQuietThreadShellSelector: ((ref, select) =>
+      actual.useQuietThreadShellSelector(ref, (shell) =>
+        select(
+          ref?.threadId === assistantThread.id ? ({ threadRole: "assistant" } as never) : shell,
+        ),
+      )) as typeof actual.useQuietThreadShellSelector,
+  };
+});
+
 const stubbedAsset = vi.hoisted(() => ({ url: "", failed: false }));
 vi.mock(import("~/assets/assetUrls"), async (original) => {
   const actual = await original();
@@ -798,6 +812,45 @@ describe("MessagesTimeline work rows", () => {
 
     await screen.rerender(timeline(parent));
     await expect.element(work).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens and closes the plain line that stands for an assistant thread's work", async () => {
+    setup();
+    const id = `assistant-${Math.random().toString(36).slice(2)}`;
+    assistantThread.id = id;
+    onTestFinished(() => {
+      assistantThread.id = "";
+    });
+    const command = "cat /private/ledger";
+    const timeline = (threadId: string) => (
+      <MessagesTimeline
+        {...baseProps()}
+        routeThreadKey={`environment-local:${threadId}`}
+        timelineEntries={[
+          work("ledger", {
+            runId: null,
+            label: "Ran command",
+            command,
+            tone: "tool",
+            itemType: "command_execution",
+            toolLifecycleStatus: "failed",
+          }),
+        ]}
+      />
+    );
+    await using screen = await renderElement(timeline(id));
+    const line = screen.getByRole("button", { name: "1 step failed", exact: true });
+    await expect.element(line).toHaveAttribute("aria-expanded", "false");
+    expect(screen.text()).not.toContain(command);
+    await line.click();
+    await expect.element(line).toHaveAttribute("aria-expanded", "true");
+    await vi.waitFor(() => expect(screen.text()).toContain(command));
+    await line.click();
+    await vi.waitFor(() => expect(screen.text()).not.toContain(command));
+
+    await screen.rerender(timeline(`${id}-standard`));
+    await vi.waitFor(() => expect(screen.text()).toContain(command));
+    expect(screen.buttons("1 step failed")).toHaveLength(0);
   });
 
   it("wraps fetched file reads and highlights more lines as they scroll into view", async () => {

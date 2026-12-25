@@ -2047,6 +2047,239 @@ describe("buildThreadFeed", () => {
       ),
     ).toEqual(["message", "run-fold", "message"]);
   });
+  it("shows an assistant thread's work as plain lines and leaves other threads alone", () => {
+    const at = (second: number) => `2026-06-20T00:00:0${second}.000Z`;
+    const ran = (name: string, second: number, status: "completed" | "failed" | "running") => ({
+      ...command(at(second)),
+      id: TurnItemId.make(name),
+      input: `cat /private/${name}`,
+      status,
+    });
+    const note = {
+      ...assistantMessage(at(4)),
+      id: TurnItemId.make("item-note"),
+      messageId: MessageId.make("message-note"),
+      text: "I will check the numbers next.",
+    };
+    const run = { runId, startedAt: at(1), completedAt: null, status: "running" as const };
+    const settledRun = { ...run, completedAt: at(7), status: "completed" as const };
+    const cache = createThreadFeedCache();
+    const present = (
+      feed: ReadonlyArray<ThreadFeedEntry>,
+      latestRun: ThreadFeedLatestRun,
+      calm: boolean | undefined,
+      open: { readonly runs?: RunId[]; readonly groups?: string[] } = {},
+    ) =>
+      deriveThreadFeedPresentation(
+        feed,
+        latestRun,
+        new Set(open.runs),
+        new Set(open.groups),
+        latestRun.completedAt === null ? at(1) : null,
+        false,
+        cache,
+        {
+          toolCallVisibility: "showAll",
+          revealedMessageId: null,
+          ...(calm === undefined ? {} : { calm }),
+        },
+      );
+    const lines = (rows: ReadonlyArray<ThreadFeedEntry>) =>
+      rows.map((row) =>
+        row.type === "work-toggle" ? row.summary : row.type === "run-fold" ? row.label : row.type,
+      );
+
+    const live = buildThreadFeed(
+      [userMessage(at(1)), ran("one", 2, "completed"), note, ran("two", 5, "running")].map(
+        (item, index) => projected(item, index),
+      ),
+    );
+    const standardLive = present(live, run, undefined);
+    const calmLive = present(live, run, true);
+    expect(lines(calmLive)).toEqual([
+      "message",
+      "Working",
+      "Used 1 tool",
+      "message",
+      "Using tools…",
+    ]);
+    expect(JSON.stringify(calmLive.filter((row) => row.type === "work-toggle"))).not.toContain(
+      "/private/",
+    );
+    // The role can arrive after the first render, over the same cache.
+    expect(present(live, run, false)).toEqual(standardLive);
+
+    const [lone] = calmLive.flatMap((row) => (row.type === "work-toggle" ? [row.groupId] : []));
+    const opened = present(live, run, true, { groups: [lone!] });
+    expect(opened[3]).toMatchObject({
+      type: "activity-group",
+      activities: [{ workEntry: { command: "cat /private/one" } }],
+    });
+
+    const settled = buildThreadFeed(
+      [
+        userMessage(at(1)),
+        ran("one", 2, "failed"),
+        ran("two", 3, "completed"),
+        note,
+        ran("three", 5, "completed"),
+        assistantMessage(at(7)),
+        ...(["completed", "failed"] as const).map((outcome, index) => ({
+          ...base(`notice-${outcome}`, at(8 + index), 9 + index),
+          type: "notification" as const,
+          source: { kind: "command" as const },
+          outcome,
+          summary: `Background command cat /private/notice ${outcome}`,
+        })),
+      ].map((item, index) => projected(item, index)),
+    );
+    expect(lines(present(settled, settledRun, true))).toEqual([
+      "message",
+      "Worked for 6s · 1 step failed",
+      "message",
+      "message",
+      "Received 1 update",
+      "1 step failed",
+    ]);
+    expect(lines(present(settled, settledRun, true, { runs: [runId] }))).toEqual([
+      "message",
+      "Worked for 6s · 1 step failed",
+      "Used 2 tools · 1 step failed",
+      "message",
+      "Used 1 tool",
+      "message",
+      "Received 1 update",
+      "1 step failed",
+    ]);
+    expect(lines(present(settled, settledRun, false))).toEqual([
+      "message",
+      "Worked for 6s",
+      "message",
+      "activity-group",
+      "activity-group",
+    ]);
+  });
+
+  it("never folds away what an assistant thread's user has to see", () => {
+    const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
+    const present = (
+      items: ReadonlyArray<OrchestrationV2TurnItem>,
+      settled: boolean,
+      open: { readonly runs?: RunId[]; readonly attempts?: OrchestrationV2RunAttempt[] } = {},
+    ) =>
+      deriveThreadFeedPresentation(
+        buildThreadFeed(
+          items.map((item, index) => projected(item, index)),
+          open.attempts ? { attempts: open.attempts } : undefined,
+        ),
+        {
+          runId,
+          startedAt: at(1),
+          completedAt: settled ? at(20) : null,
+          status: settled ? "completed" : "running",
+        },
+        new Set(open.runs),
+        new Set(),
+        settled ? null : at(1),
+        false,
+        undefined,
+        { toolCallVisibility: "showAll", revealedMessageId: null, calm: true },
+      );
+    const answer = assistantMessage(at(20));
+
+    const image = {
+      ...base("item-image", at(3), 2),
+      type: "dynamic_tool" as const,
+      toolName: "Read",
+      viewedImagePath: "/repo/mockup.png",
+      input: { file_path: "/repo/mockup.png" },
+    };
+    const looked = [userMessage(at(1)), command(at(2)), image, answer];
+    const folded = present(looked, true);
+    expect(folded.map((row) => row.type)).toEqual([
+      "message",
+      "run-fold",
+      "viewed-images",
+      "message",
+    ]);
+    const opened = present(looked, true, { runs: [runId] });
+    expect(opened.map((row) => row.type)).toEqual([
+      "message",
+      "run-fold",
+      "work-toggle",
+      "viewed-images",
+      "message",
+    ]);
+    expect(folded[2]).toEqual(opened[3]);
+
+    const waiting = {
+      ...base("item-waiting", at(3), 2),
+      title: "Run rm -rf /private/cache",
+      status: "waiting" as const,
+      completedAt: null,
+      requestId: RuntimeRequestId.make("request-1"),
+    };
+    for (const [request, label] of [
+      [{ ...waiting, type: "approval_request", requestKind: "command" }, "Approval requested"],
+      [{ ...waiting, type: "user_input_request", questions: [] }, "Input requested"],
+    ] as const) {
+      expect(present([userMessage(at(1)), command(at(2)), request], false).slice(-2)).toMatchObject(
+        [
+          { type: "work-toggle", summary: "Used 1 tool" },
+          { type: "activity-group", activities: [{ groupStandIn: { label } }] },
+        ],
+      );
+    }
+
+    // Its row holds the retry for a workspace that never finished setting up.
+    const interrupted = {
+      ...base("item-interrupted", at(3), 2),
+      type: "run_interrupt_result" as const,
+      status: "interrupted" as const,
+      message: "Run interrupted before provider start",
+    };
+    expect(present([userMessage(at(1)), interrupted], true).at(-1)).toMatchObject({
+      type: "activity-group",
+      activities: [{ projectedItem: { item: { type: "run_interrupt_result" } } }],
+    });
+
+    const rootNodeId = NodeId.make("node-steered");
+    const attempts: OrchestrationV2RunAttempt[] = [
+      {
+        id: RunAttemptId.make("attempt-steered"),
+        runId,
+        attemptOrdinal: 1,
+        rootNodeId,
+        providerInstanceId: ProviderInstanceId.make("provider-instance-1"),
+        providerThreadId: ProviderThreadId.make("provider-thread-1"),
+        providerTurnId: null,
+        reason: "initial",
+        status: "superseded",
+        startedAt: DateTime.makeUnsafe(at(1)),
+        completedAt: DateTime.makeUnsafe(at(10)),
+      },
+    ];
+    const reply = (id: string, second: number) => ({
+      ...assistantMessage(at(second)),
+      id: TurnItemId.make(id),
+      messageId: MessageId.make(id),
+      nodeId: rootNodeId,
+    });
+    const steered = present(
+      [userMessage(at(1)), reply("sent", 4), reply("cut-off", 11), answer],
+      true,
+      {
+        attempts,
+      },
+    );
+    expect(steered.map((row) => row.id)).toEqual([
+      "message-user",
+      "sent",
+      `run-fold:${runId}`,
+      "message-assistant",
+    ]);
+  });
+
   it("hides tool calls or everything but the final answer", () => {
     const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
     const say = (name: string, second: number, user = false, steer = false) => ({
