@@ -12,6 +12,7 @@
 //   vp run check:changed --compact        only print failing/timed-out step output plus summary
 //   vp run check:changed --format         format changed files before running checks (opt-in)
 //   vp run check:changed --concurrency 1  run the steps one at a time
+//   vp run check:changed --keep-going  run the tests even when a faster step has failed
 //
 // Uncommitted and untracked files count. Affected packages come from
 // .github/scripts/ci-changes.cjs, the same mapping CI uses to gate its jobs.
@@ -56,7 +57,7 @@ const GiB = 1024 ** 3;
 export const defaultConcurrency = (cores: number, availableBytes: number) =>
   Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / (6 * GiB))));
 
-export type Outcome = "pass" | "FAIL" | "TIMEOUT";
+export type Outcome = "pass" | "FAIL" | "TIMEOUT" | "SKIP";
 
 // Matches ANSI CSI sequences so diagnostic detection works when FORCE_COLOR=1.
 const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
@@ -105,6 +106,8 @@ export const compactStepOutput = (output: string, maxLines = 40): string => {
 export interface Step<R> {
   readonly name: string;
   readonly run: Effect.Effect<{ readonly ok: boolean; readonly output: string }, never, R>;
+  // Skipped when a step that finished before its turn did not pass: the run has already failed.
+  readonly skipAfterFailure?: boolean;
   // Budget slots the step holds: one per worker it runs in parallel.
   readonly weight?: number;
   // Vitest runs started together race to rebuild node_modules/.vitest-cache (ENOTEMPTY).
@@ -121,6 +124,7 @@ export const runSteps = Effect.fn("checkChanged.runSteps")(function* <R>(
     readonly concurrency: number;
     readonly timeoutSeconds: number;
     readonly compact?: boolean;
+    readonly alreadyFailed?: boolean;
   },
 ) {
   const budget = yield* Semaphore.make(options.concurrency);
@@ -128,10 +132,14 @@ export const runSteps = Effect.fn("checkChanged.runSteps")(function* <R>(
   // take free slots ahead of a waiting heavier one, which would delay typecheck.
   const admission = yield* Semaphore.make(1);
   const serial = yield* Semaphore.make(1);
+  let failed = options.alreadyFailed ?? false;
   return yield* Effect.forEach(
     steps,
     (step) => {
       const timed = Effect.gen(function* () {
+        if (step.skipAfterFailure && failed) {
+          return { name: step.name, outcome: "SKIP" as const, time: "not run" };
+        }
         const started = yield* Clock.currentTimeMillis;
         const result = yield* Effect.timeoutOption(step.run, `${options.timeoutSeconds} seconds`);
         const seconds = ((yield* Clock.currentTimeMillis) - started) / 1000;
@@ -139,6 +147,7 @@ export const runSteps = Effect.fn("checkChanged.runSteps")(function* <R>(
           onNone: () => "TIMEOUT",
           onSome: ({ ok }) => (ok ? "pass" : "FAIL"),
         });
+        if (outcome !== "pass") failed = true;
         const time =
           outcome === "TIMEOUT"
             ? `killed after ${options.timeoutSeconds}s`
@@ -350,6 +359,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   readonly timeout: Option.Option<number>;
   readonly compact: boolean;
   readonly format: boolean;
+  readonly keepGoing: boolean;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -714,6 +724,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
               ...vitestTests,
             ]),
             serial: true,
+            skipAfterFailure: !input.keepGoing,
           },
         ]
       : []),
@@ -738,6 +749,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
               compilerApps.flatMap((app) => app.pattern).join("|"),
             ]),
             serial: true,
+            skipAfterFailure: !input.keepGoing,
           },
         ]
       : []),
@@ -745,7 +757,12 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
 
   const results = [
     ...preResults,
-    ...(yield* runSteps(steps, { concurrency, timeoutSeconds, compact: input.compact })),
+    ...(yield* runSteps(steps, {
+      concurrency,
+      timeoutSeconds,
+      compact: input.compact,
+      alreadyFailed: preResults.some((result) => result.outcome !== "pass"),
+    })),
   ];
 
   const summary = ["check:changed summary"];
@@ -756,6 +773,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     summary.push(
       `  TIMEOUT: ran past ${timeoutSeconds}s and was killed; this is not a check failure. ` +
         "Raise --timeout or lower --concurrency.",
+    );
+  }
+  if (results.some((result) => result.outcome === "SKIP")) {
+    summary.push(
+      "  SKIP: a faster step failed first. Fix it and rerun, or pass --keep-going to run the tests anyway.",
     );
   }
   const ciOnly = Object.entries({
@@ -823,6 +845,10 @@ export const checkChangedCommand = Command.make(
       Flag.withDescription(
         "Format changed files before running checks (opt-in; default is read-only).",
       ),
+      Flag.withDefault(false),
+    ),
+    keepGoing: Flag.Boolean("keep-going").pipe(
+      Flag.withDescription("Run the tests even when a faster step has already failed."),
       Flag.withDefault(false),
     ),
   },
