@@ -2252,7 +2252,7 @@
   "1862a9ce101c12ef": [["count", "plural", { "=1": "Visa webbläsaren", "one": ["Visa ", ["count"], " webbläsarflik"], "other": ["Visa ", ["count"], " webbläsarflikar"] }]],
   "46215f972e430c49": "Gäst",
   "6852a074969dc277": "Ingen konversation än",
-  "6b6c65f2ed1d5b86": "Be agenten granska repot, köra ett kommando eller fortsätta den aktiva tråden.",
+  "357c7867ce2cd6fd": "Send a message to start the conversation.",
   "f3867dc4375508d8": "Sidochattar",
   "45c215da3febd92d": "Ta bort sidochatt",
   "4cf9f622f256004d": "Arbetsmappen saknas",
