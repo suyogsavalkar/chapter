@@ -24,6 +24,7 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2CreationSource,
   type OrchestrationV2GetThreadProjectionInput,
+  type OrchestrationV2ThreadRole,
   type ThreadGroup,
 } from "@t3tools/contracts/orchestrationV2";
 import type {
@@ -151,6 +152,7 @@ export interface VisitThreadInput extends ThreadCommandInput {
 export type MarkThreadUnreadInput = ThreadCommandInput;
 
 export interface UpdateThreadMetadataInput extends ThreadCommandInput {
+  readonly threadRole?: OrchestrationV2ThreadRole;
   readonly limitRecovery?:
     | import("@t3tools/contracts/orchestrationV2").OrchestrationV2LimitRecoveryUpdate
     | null;
@@ -603,6 +605,35 @@ export const deleteProject = Effect.fn("EnvironmentCommands.deleteProject")(func
   });
 });
 
+interface CreateAssistantInput extends ThreadCommandInput {
+  readonly projectId: ProjectId;
+  readonly title: string;
+  readonly creationSource: "web" | "mobile";
+  readonly modelSelection: ModelSelection;
+  readonly runtimeMode: RuntimeMode;
+  readonly interactionMode: ProviderInteractionMode;
+}
+
+export const createAssistant = Effect.fn("EnvironmentCommands.createAssistant")(function* (
+  input: CreateAssistantInput,
+) {
+  return yield* dispatch({
+    type: "thread.create",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    projectId: input.projectId,
+    threadRole: "assistant",
+    title: input.title,
+    createdBy: "user",
+    creationSource: input.creationSource,
+    modelSelection: input.modelSelection,
+    runtimeMode: input.runtimeMode,
+    interactionMode: input.interactionMode,
+    branch: null,
+    worktreePath: null,
+  });
+});
+
 function simpleThreadCommand(
   type:
     | "thread.archive"
@@ -805,6 +836,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
     const commandId = yield* allocateCommandId(input);
     let result = null;
     if (
+      input.threadRole !== undefined ||
       input.title !== undefined ||
       input.branch !== undefined ||
       input.worktreePath !== undefined ||
@@ -814,6 +846,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
     ) {
       result = yield* dispatch({
         type: "thread.metadata.update",
+        ...(input.threadRole === undefined ? {} : { threadRole: input.threadRole }),
         ...(input.limitRecovery === undefined ? {} : { limitRecovery: input.limitRecovery }),
         commandId,
         threadId: input.threadId,

@@ -7,6 +7,7 @@ import {
   threadLimitNoticeResetAt,
 } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_USAGE_URL,
@@ -223,11 +224,13 @@ export function UsageLimitRecoveryCard({
                   disabled={pending}
                   onPress={() => void toggle("resume")}
                 />
-                <RecoveryAction
-                  label={snoozed ? gt`Wake now` : gt`Snooze until reset`}
-                  disabled={pending || (!snoozed && resetPassed)}
-                  onPress={() => void toggle("snooze")}
-                />
+                {snoozed || !isAssistantThread(thread) ? (
+                  <RecoveryAction
+                    label={snoozed ? gt`Wake now` : gt`Snooze until reset`}
+                    disabled={pending || (!snoozed && resetPassed)}
+                    onPress={() => void toggle("snooze")}
+                  />
+                ) : null}
               </>
             ) : null}
           </View>

@@ -3052,7 +3052,11 @@ it.effect("explicit settle clears snooze atomically and stays idempotent after r
   }).pipe(Effect.provide(layerTest)),
 );
 
-const finishedThreadToSettle = Effect.fn(function* (threadId: ThreadId, queueWake: boolean) {
+const finishedThreadToSettle = Effect.fn(function* (
+  threadId: ThreadId,
+  queueWake: boolean,
+  obsoleteRows = true,
+) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const sql = yield* SqlClient.SqlClient;
@@ -3094,6 +3098,7 @@ const finishedThreadToSettle = Effect.fn(function* (threadId: ThreadId, queueWak
     occurredAt: completedAt,
     payload: { ...run, status: "completed", startedAt: completedAt, completedAt },
   });
+  if (!obsoleteRows) return run;
   // Older than the run above; reading either row fails.
   yield* sql`INSERT INTO orchestration_v2_projection_runs
     (run_id, thread_id, ordinal, provider, status, requested_at, completed_at, payload_json)
@@ -3122,6 +3127,132 @@ it.effect.each(["thread.settle", "thread.auto-settle"] as const)(
       );
       assert.equal((yield* projections.getThread(threadId)).settledOverride, "settled");
     }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("the assistant refuses settling and snoozing until its role is reversed", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const threadId = ThreadId.make("thread:assistant");
+    const run = yield* finishedThreadToSettle(threadId, false, false);
+    let commands = 0;
+    const base = (target = threadId) => ({
+      commandId: CommandId.make(`assistant:${++commands}`),
+      threadId: target,
+    });
+    const setRole = (threadRole: "standard" | "assistant", target = threadId) =>
+      orchestrator.dispatch({ type: "thread.metadata.update", ...base(target), threadRole });
+    const isRefused = <A>(effect: Effect.Effect<A, Orchestrator.OrchestratorV2Error>) =>
+      effect.pipe(
+        Effect.flip,
+        Effect.map((error) => assert.instanceOf(error, Orchestrator.OrchestratorDispatchError)),
+      );
+
+    yield* setRole("assistant");
+    const assistant = yield* projections.getThread(threadId);
+    assert.deepInclude(assistant, { title: "Long history", threadRole: "assistant" });
+    yield* isRefused(orchestrator.dispatch({ type: "thread.settle", ...base() }));
+    yield* isRefused(
+      orchestrator.dispatch({
+        type: "thread.auto-settle",
+        ...base(),
+        snapshotAt: assistant.updatedAt,
+        settledAt: assistant.createdAt,
+      }),
+    );
+    // A settle the agent asked for mid-turn, landing after the thread changed role.
+    assert.equal(
+      yield* orchestrator.closeThreadIfUnchanged({
+        action: "settle",
+        ...base(),
+        expectedLatestRunId: run.id,
+        requestedAt: yield* DateTime.now,
+        requestedSequence: 0,
+      }),
+      "superseded",
+    );
+    const snooze = { type: "thread.snooze", snoozedUntil: "2099-07-25T09:00:00.000Z" } as const;
+    yield* isRefused(orchestrator.dispatch({ ...snooze, ...base() }));
+    yield* isRefused(
+      orchestrator.dispatch({ type: "thread.auto-settle.set", ...base(), enabled: true }),
+    );
+    assert.deepEqual(yield* projections.getThread(threadId), assistant);
+
+    // Conversion needs an awake, unsettled, unarchived thread; repeating a role is not one.
+    yield* setRole("standard");
+    yield* orchestrator.dispatch({ ...snooze, ...base() });
+    yield* setRole("standard");
+    yield* isRefused(setRole("assistant"));
+    yield* orchestrator.dispatch({ type: "thread.unsnooze", ...base(), reason: "user" });
+    yield* orchestrator.dispatch({ type: "thread.settle", ...base() });
+    yield* isRefused(setRole("assistant"));
+    yield* orchestrator.dispatch({ type: "thread.unsettle", ...base(), reason: "user" });
+    yield* setRole("assistant");
+    yield* orchestrator.dispatch({ type: "thread.archive", ...base() });
+    yield* isRefused(setRole("standard"));
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("a task the assistant delegates stays an ordinary thread", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const parentThreadId = ThreadId.make("thread:assistant-parent");
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-assistant-parent"),
+      threadId: parentThreadId,
+      projectId: ProjectId.make("project:assistant"),
+      title: "Assistant",
+      threadRole: "assistant",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("start-assistant-parent"),
+      threadId: parentThreadId,
+      messageId: MessageId.make("message:assistant-parent"),
+      text: "Delegate the research",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const parentRun = (yield* projections.getThreadProjection(parentThreadId)).runs[0]!;
+    yield* orchestrator.dispatch({
+      type: "delegated_task.request",
+      commandId: CommandId.make("delegate-assistant-task"),
+      parentThreadId,
+      parentRunId: parentRun.id,
+      parentNodeId: parentRun.rootNodeId!,
+      task: "Research the sources",
+      completionWake: "settled_only",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    const { thread, subagents } = yield* projections.getThreadProjection(parentThreadId);
+    assert.equal(thread.threadRole, "assistant");
+    const childThreadId = subagents[0]!.childThreadId!;
+    assert.isUndefined((yield* projections.getThread(childThreadId)).threadRole);
+    const refused = yield* orchestrator
+      .dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make("convert-assistant-task"),
+        threadId: childThreadId,
+        threadRole: "assistant",
+      })
+      .pipe(Effect.flip);
+    assert.instanceOf(refused, Orchestrator.OrchestratorDispatchError);
+  }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("background work blocks settling when an automatic message is queued after it", () =>

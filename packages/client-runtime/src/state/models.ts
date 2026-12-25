@@ -2,6 +2,7 @@ import {
   backgroundWorkHoldsCompletion,
   backgroundWorkNeedsUserAction,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { effectiveSnoozed } from "./threadSettled.ts";
 import { isThreadPullRequestDismissed, threadPullRequestsOf } from "../threadPullRequests.ts";
 import type {
   EnvironmentId,
@@ -11,6 +12,7 @@ import type {
   RunId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import type {
   OrchestrationV2ProviderGoal,
@@ -218,6 +220,7 @@ export interface EnvironmentThreadShell {
   readonly interactionMode: OrchestrationV2ThreadShell["interactionMode"];
   readonly branch: string | null;
   readonly worktreePath: string | null;
+  readonly threadRole?: OrchestrationV2ThreadShell["threadRole"];
   readonly lineage: OrchestrationV2ThreadShell["lineage"];
   readonly forkedFrom: OrchestrationV2ThreadShell["forkedFrom"];
   readonly linkOrigin: OrchestrationV2ThreadShell["linkOrigin"] | null;
@@ -283,6 +286,32 @@ export interface EnvironmentThreadShell {
   readonly titleRegeneration?: { readonly requestId: string; readonly startedAt: string } | null;
   readonly deletedAt: string | null;
   readonly source: OrchestrationV2ThreadShell;
+}
+
+type ThreadHandoff = NonNullable<OrchestrationV2ThreadShell["handoff"]>;
+
+/** The copy left behind takes no messages once the move is under way. */
+export const threadHandoffClosesComposer = (
+  handoff: ThreadHandoff | null | undefined,
+): handoff is Extract<ThreadHandoff, { state: "departing" | "departed" }> =>
+  handoff?.state === "departing" || handoff?.state === "departed";
+
+export function canChangeThreadRole(
+  thread: EnvironmentThreadShell,
+  project: EnvironmentProject | null | undefined,
+): boolean {
+  return (
+    isListedThreadLineage(thread.lineage) &&
+    thread.delegatedFrom === null &&
+    thread.workflowRun === null &&
+    thread.deletedAt === null &&
+    thread.archivedAt === null &&
+    (thread.threadRole === "assistant" || (project != null && !project.isScratch)) &&
+    !threadHandoffClosesComposer(thread.handoff) &&
+    (thread.snoozedUntil == null ||
+      !effectiveSnoozed(thread, { now: DateTime.formatIso(DateTime.nowUnsafe()) })) &&
+    thread.settledOverride !== "settled"
+  );
 }
 
 function iso(value: DateTime.Utc): string {
@@ -407,6 +436,7 @@ export function presentThreadShell(
         ? branchPullRequest
         : null,
     issues: thread.issues ?? [],
+    ...(thread.threadRole === undefined ? {} : { threadRole: thread.threadRole }),
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,
     linkOrigin: thread.linkOrigin ?? null,

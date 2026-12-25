@@ -24,6 +24,7 @@ import { useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { readNewThreadProject } from "../../state/new-thread-project";
 import { projectEnvironment } from "../../state/projects";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentShell } from "../../state/shell";
@@ -48,6 +49,8 @@ import { ProjectRepositoriesSection } from "./ProjectRepositoriesSection";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 import { leaveSettingsPage } from "./settings-navigation";
+import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { promptNewAssistant, useAssistantSupport } from "../threads/assistantThreads";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { DEFAULT_SETTINGS_PAGE } from "../layout/workspace/workspace-tab-navigation";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
@@ -149,6 +152,7 @@ function ProjectOverviewContent(props: {
 }) {
   const m = useMessages();
   const gt = useGT();
+  const selectDetail = useSelectWorkspaceDetail();
   const { isRemoving, setIsRemoving, startRemoval, finishRemoval } = props;
   const representative = props.members[0]!;
   const displayName = deriveProjectGroupLabel({
@@ -160,6 +164,10 @@ function ProjectOverviewContent(props: {
   const [isSaving, setIsSaving] = useState(false);
   const allMembers = props.group.members.map((member) => member.project);
   const removableEnvironments = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
+  const assistantProject = props.members.find(
+    (member) => !member.isScratch && removableEnvironments.has(member.environmentId),
+  );
+  const assistantSupport = useAssistantSupport(assistantProject?.environmentId);
   const canRemoveGroup = props.members.every((member) =>
     removableEnvironments.has(member.environmentId),
   );
@@ -384,6 +392,16 @@ function ProjectOverviewContent(props: {
             ) : null}
           </View>
         </View>
+        {assistantSupport && assistantProject && !props.group.archived ? (
+          <SettingsActionRow
+            icon="person.crop.circle"
+            label={gt`New assistant`}
+            description={gt`Creates an assistant in this project and opens it.`}
+            onPress={() =>
+              void promptNewAssistant(readNewThreadProject(assistantProject), selectDetail)
+            }
+          />
+        ) : null}
       </SettingsSection>
 
       {canOrganize ? (

@@ -13,6 +13,7 @@ import {
   OrchestrationV2DelegatedFrom,
   OrchestrationV2WorkflowOrigin,
   OrchestrationV2RunStatus,
+  OrchestrationV2ThreadRole,
 } from "@t3tools/contracts/orchestrationV2";
 import {
   clampedPositiveInt,
@@ -188,7 +189,7 @@ const ThreadLaunchWorkspaceStrategy = Schema.Union([
       Schema.Array(Schema.Struct({ path: NonBlankString }))
         .check(Schema.isMaxLength(PROJECT_TRACKED_FOLDERS_MAX))
         .annotate({
-          description: "Tracked Git folders to give a worktree. Default: all, or none above 8.",
+          description: "Tracked Git folders. Default all unless over 8, then none.",
         }),
     ),
   }),
@@ -202,16 +203,16 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     projectId: Schema.optional(ProjectId),
     scratch: Schema.optional(
       Schema.Boolean.annotate({
-        description:
-          "No project: a new Scratch folder. Not with `projectId` or `workspaceStrategy`.",
+        description: "New scratch folder. Excludes projectId and workspaceStrategy.",
       }),
     ),
     reviewPullRequest: Schema.optional(
       Schema.String.annotate({
-        description: "Dedicated review thread's PR URL; it settles on merge.",
+        description: "Review PR URL. Settles on merge.",
       }),
     ),
     title: TrimmedNonEmptyString,
+    threadRole: Schema.optional(OrchestrationV2ThreadRole),
     generateTitle: Schema.optional(Schema.Boolean),
     modelSelection: Schema.optional(OrchestratorMcpModelSelection),
     runtimeMode: Schema.optional(RuntimeMode),
@@ -219,12 +220,12 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     workspaceStrategy: Schema.optional(
       ThreadLaunchWorkspaceStrategy.annotate({
         description:
-          "worktree: from baseRef. Honor a requested base; else independent work: remote/branch (e.g. origin/main), startFromOrigin true; no remote: local default. Stacked/unpublished: local base, startFromOrigin false. existing_worktree: bind worktreePath. root (default): project checkout, not yours. Uncommitted edits not copied.",
+          "worktree: honor requested baseRef, else remote/branch with startFromOrigin true (local default if no remote). Stacked/unpublished: local base, startFromOrigin false. existing_worktree: bind worktreePath. root (default): project checkout. No uncommitted edits copied.",
       }),
     ),
     message: Schema.optional(
       Schema.String.check(Schema.isMaxLength(120000)).annotate({
-        description: "First prompt. Omit it and `attachments` for idle.",
+        description: "Omit prompt and attachments for idle.",
       }),
     ),
     attachments: Schema.optional(Schema.Array(McpAttachmentInput).check(Schema.isMaxLength(8))),
@@ -236,8 +237,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
     notifyOnCompletion: Schema.optional(
       Schema.Boolean.annotate({
-        description:
-          "Wake you once when its first run ends, only to act on its result. Best effort.",
+        description: "Best-effort wake after first run. Only to act on results.",
       }),
     ),
     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */

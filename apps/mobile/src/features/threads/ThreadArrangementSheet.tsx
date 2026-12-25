@@ -4,6 +4,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import {
   getThreadListOrderedSection,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
@@ -339,6 +340,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
       ) {
         if (
           current.sourceSection !== target.section &&
+          !(target.section === "settled" && isAssistantThread(current.thread)) &&
           latest.current.configs.has(current.thread.environmentId)
         )
           destination = { section: target.section, targetId: null, placement: "before" };
@@ -489,6 +491,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                           label: string;
                         }>((section) => {
                           if (section === item.section) return [];
+                          if (section === "settled" && isAssistantThread(thread)) return [];
                           const label = threadDragAction(item.section, section, m);
                           if (!label) return [];
                           if (section === "settled" || (section === "active" && activeAutoSorted))

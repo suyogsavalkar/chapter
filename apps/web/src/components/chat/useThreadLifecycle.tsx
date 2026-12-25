@@ -29,6 +29,7 @@ import {
 } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { effectiveSnoozed, threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
@@ -783,6 +784,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
         return false;
       if (!threadTriagePermitted(environmentId)) return false;
+      if (activeThreadShell && isAssistantThread(activeThreadShell) && !activeThreadSettled)
+        return false;
       // A held key would toggle back on every repeat; act on the first press only.
       if (event.repeat || !activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
       if (activeThreadSettled) {
@@ -832,6 +835,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
         return false;
       if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
+      if (activeThreadShell && isAssistantThread(activeThreadShell)) return false;
       if (event.repeat || !activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
       if (activeThreadShell.titleRegeneration != null) return;
       void regenerateThreadTitle({

@@ -45,6 +45,7 @@ import {
   OrchestrationV2DelegatedFrom,
   OrchestrationV2FileOperation,
   OrchestrationV2RunStatus,
+  OrchestrationV2ThreadRole,
   OrchestrationV2TurnItemStatus,
   type OrchestrationV2ThreadHandoff,
   isProviderNativeSubagentThread,
@@ -503,6 +504,7 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   snoozedUntil: Schema.NullOr(IsoDateTime),
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
+  threadRole: Schema.optional(OrchestrationV2ThreadRole),
   group: Schema.optional(ThreadGroup),
   /** Absent from linked environments that predate it. */
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
@@ -616,6 +618,7 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   snoozedUntil: Schema.NullOr(IsoDateTime),
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
+  threadRole: Schema.optional(OrchestrationV2ThreadRole),
   group: Schema.optional(ThreadGroup),
   /** Absent from linked environments that predate it. */
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
@@ -841,6 +844,7 @@ export type OrchestratorMcpImportedMessage = typeof OrchestratorMcpImportedMessa
 export const MAX_HANDOFF_SUBAGENT_BRANCHES = 500;
 
 export const OrchestratorMcpThreadImportInput = Schema.Struct({
+  threadRole: Schema.optional(OrchestrationV2ThreadRole),
   group: Schema.optional(ThreadGroup),
   /** Where the conversation comes from; with `handoffId`, this names the import. */
   source: Schema.Struct({

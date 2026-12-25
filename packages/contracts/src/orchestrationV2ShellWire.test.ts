@@ -13,6 +13,7 @@ import {
   OrchestrationV2ThreadFamily,
   OrchestrationV2ThreadShell,
   OrchestrationV2ThreadShellPatch,
+  isAssistantThread,
 } from "./orchestrationV2.ts";
 import { PROJECT_SHELL_WIRE_POLICY, THREAD_SHELL_WIRE_POLICY } from "./orchestrationV2ShellWire.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
@@ -548,6 +549,37 @@ describe("compact shell wire codec", () => {
     };
     expect(decodeStreamItem(JSON.parse(JSON.stringify(encodeStreamItem(syncMarker))))).toEqual(
       syncMarker,
+    );
+  });
+
+  it("preserves threadRole (omitted, standard, and assistant) and its reversal in sparse patches", () => {
+    const snapshot: OrchestrationV2ShellHttpSnapshot = {
+      schemaVersion: 1,
+      snapshotSequence: 9,
+      projects: [makeProjectShell(projectA)],
+      threads: [
+        makeFullThreadShell("thread:role-omitted"),
+        makeFullThreadShell("thread:role-standard", { threadRole: "standard" }),
+        makeFullThreadShell("thread:role-assistant", { threadRole: "assistant" }),
+      ],
+      archivedThreads: [],
+    };
+
+    const decoded = decodeHttp(
+      JSON.parse(JSON.stringify(encodeHttp({ ...snapshot, compactShell: true, idTable: true }))),
+    );
+    expect(decoded).toEqual(snapshot);
+    expect(decoded.threads.map(isAssistantThread)).toEqual([false, false, true]);
+
+    const reverted: OrchestrationV2ShellStreamItem = {
+      kind: "thread.patched",
+      sequence: 10,
+      location: "active",
+      threadId: snapshot.threads[2]!.id,
+      patch: { threadRole: "standard" },
+    };
+    expect(decodeStreamItem(JSON.parse(JSON.stringify(encodeStreamItem(reverted))))).toEqual(
+      reverted,
     );
   });
 

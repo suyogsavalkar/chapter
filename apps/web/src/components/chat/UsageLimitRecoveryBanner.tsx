@@ -31,6 +31,8 @@ type RecoveryProps = {
   isRetry: boolean;
   stoppedAt: string;
   settled: boolean;
+  /** An assistant resumes at the reset but is never snoozed until it. */
+  isAssistant?: boolean;
   requestPending: boolean;
   snoozedUntil: string | null;
   recovery: OrchestrationV2LimitRecovery | null;
@@ -157,7 +159,14 @@ function usageLimitRecoveryBannerItem(
   };
 }
 
-function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: RecoveryProps) {
+function RecoveryActions({
+  runId,
+  resetAt,
+  recovery,
+  snoozedUntil,
+  isAssistant,
+  onChange,
+}: RecoveryProps) {
   const m = useMessages();
   const gt = useGT();
   const [pendingAction, setPendingAction] = useState<"resume" | "snooze" | null>(null);
@@ -213,17 +222,19 @@ function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: R
               ? gt`Resume now`
               : gt`Resume at reset`}
       </InlineButton>
-      <InlineButton
-        touchTarget="padded"
-        disabled={pending || (!snoozed && resetPassed)}
-        onClick={() => void toggle("snooze")}
-      >
-        {pendingAction === "snooze"
-          ? gt`Saving...`
-          : snoozed
-            ? gt`Wake now`
-            : gt`Snooze until reset`}
-      </InlineButton>
+      {isAssistant && !snoozed ? null : (
+        <InlineButton
+          touchTarget="padded"
+          disabled={pending || (!snoozed && resetPassed)}
+          onClick={() => void toggle("snooze")}
+        >
+          {pendingAction === "snooze"
+            ? gt`Saving...`
+            : snoozed
+              ? gt`Wake now`
+              : gt`Snooze until reset`}
+        </InlineButton>
+      )}
     </span>
   );
 }

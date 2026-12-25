@@ -25,6 +25,8 @@ export type ThreadActionMenuId =
   | GroupMenuId
   | "rename"
   | "regenerate-title"
+  | "convert-to-assistant"
+  | "convert-to-regular-thread"
   | "mark-unread"
   | "organize"
   | "hand-off"
@@ -123,6 +125,8 @@ export interface ThreadActionMenuState {
   readonly isSnoozed: boolean;
   readonly canSnoozeNow: boolean;
   readonly isRegeneratingTitle: boolean;
+  readonly isAssistant?: boolean;
+  readonly canChangeRole?: boolean;
   /** Archive rejects attached providers, so disable it while running. */
   readonly isRunning: boolean;
   /** The server marks unread against the latest run's completion, so in-flight runs cannot be. */
@@ -205,6 +209,48 @@ export function isThreadTriageAction(action: string): boolean {
     action === "unsnooze" ||
     action.startsWith("snooze:")
   );
+}
+
+/**
+ * An assistant stays active under the name it was given, so it takes none of these. Un-settle and
+ * Wake are left out: a thread that was set aside before it became an assistant needs a way back.
+ */
+export function isRegularThreadAction(action: string): boolean {
+  return (
+    action === "settle" ||
+    action === "snooze" ||
+    action.startsWith("snooze:") ||
+    action === "auto-settle" ||
+    action.startsWith("auto-settle:") ||
+    action === "regenerate-title"
+  );
+}
+
+function withoutRegularThreadActions(
+  items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
+  isAssistant: boolean | undefined,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return isAssistant ? items.filter((item) => !isRegularThreadAction(item.id)) : items;
+}
+
+function roleMenuItems(
+  state: Pick<ThreadActionMenuState, "isAssistant" | "canChangeRole">,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  if (!state.canChangeRole) return [];
+  return [
+    state.isAssistant
+      ? {
+          id: "convert-to-regular-thread",
+          label: resolve(msg("Convert to regular thread")),
+          icon: "message-square",
+        }
+      : {
+          id: "convert-to-assistant",
+          label: resolve(msg("Convert to assistant")),
+          icon: "briefcase",
+        },
+  ];
 }
 
 /** Lists the groups to join. With none to join, the entry opens the dialog for a new group. */
@@ -464,7 +510,7 @@ export function buildSidebarThreadMenuItems(
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest…")) }]
       : []),
   ];
-  const groupedItems = joinMenuGroups([
+  const itemGroups: ReadonlyArray<ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>> = [
     status,
     [
       {
@@ -483,6 +529,7 @@ export function buildSidebarThreadMenuItems(
             },
           ]
         : []),
+      ...roleMenuItems(state, resolve).map(({ icon: _icon, ...item }) => item),
       ...submenuOrSingle(
         {
           id: "organize",
@@ -530,7 +577,10 @@ export function buildSidebarThreadMenuItems(
         destructive: true,
       },
     ],
-  ]);
+  ];
+  const groupedItems = joinMenuGroups(
+    itemGroups.map((group) => withoutRegularThreadActions(group, state.isAssistant)),
+  );
   const items = withShortcutDetails(groupedItems, state.shortcutLabel);
   return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
 }
@@ -624,6 +674,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
+    ...roleMenuItems(state, resolve),
     ...(state.hasCompletedRun && !state.isRunning
       ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")), icon: "mail-open" }]
       : []),
@@ -709,6 +760,9 @@ export function buildThreadActionMenuItems(
       icon: "trash",
     },
   ];
-  const items = withShortcutDetails(menuItems, state.shortcutLabel);
+  const items = withShortcutDetails(
+    withoutRegularThreadActions(menuItems, state.isAssistant),
+    state.shortcutLabel,
+  );
   return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
 }

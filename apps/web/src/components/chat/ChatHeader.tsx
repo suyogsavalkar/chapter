@@ -60,6 +60,7 @@ interface ChatHeaderProps {
   activeThreadTitle: string;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
+  isAssistant?: boolean;
   activeProject: EnvironmentProject | null;
   /** Where the thread came from: its parent, the thread it was forked from or that launched it. */
   originTitle: string | null;
@@ -89,6 +90,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadTitle,
   activeThreadLinkOrigin,
   isServerThread,
+  isAssistant,
   activeProject,
   originTitle,
   originDescription,
@@ -442,6 +444,11 @@ export const ChatHeader = memo(function ChatHeader({
               <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
             </SharedTooltipTrigger>
           )}
+          {renamingTitle === null && isAssistant ? (
+            <Badge variant="secondary" size="sm">
+              <T context="thread role">Assistant</T>
+            </Badge>
+          ) : null}
           {renamingTitle === null && activeThreadLinkOrigin ? (
             <SharedTooltipTrigger
               render={<Badge variant="info" size="sm" />}

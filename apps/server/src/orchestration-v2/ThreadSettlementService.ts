@@ -8,6 +8,7 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import { CommandId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
+  isAssistantThread,
   isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   type OrchestrationV2DomainEvent,
@@ -245,6 +246,7 @@ export function isAutoSettlementCandidate(
   thread: Omit<ProjectionStore.ProjectionSettlementCandidate, "latestResumingMessageAt">,
   nowMs: number,
 ): boolean {
+  if (isAssistantThread(thread)) return false;
   if (thread.archivedAt !== null || thread.settledOverride === "settled") return false;
   if (
     thread.settledOverride === "active" &&

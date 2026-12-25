@@ -74,6 +74,7 @@ export function hasQueuedTurnStart(
 }
 
 export interface ThreadSnoozeShell extends QueuedThreadShell {
+  readonly threadRole?: EnvironmentThreadShell["threadRole"];
   readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest">;
   readonly snoozedUntil?: string | null;
   readonly snoozedAt?: string | null;
@@ -136,6 +137,7 @@ function failureEdgeAt(shell: ThreadSnoozeShell): string | null | undefined {
 export function canSnooze(
   shell: Pick<
     ThreadSnoozeShell,
+    | "threadRole"
     | "hasPendingApprovals"
     | "hasPendingUserInput"
     | "pendingSubagentRequest"
@@ -149,6 +151,7 @@ export function canSnooze(
   >,
   options: { readonly now: string },
 ): boolean {
+  if (shell.threadRole === "assistant") return false;
   if (shell.hasPendingApprovals) return false;
   const request = shell.source?.pendingRuntimeRequest;
   if (request != null && request.kind !== "user_input") return false;

@@ -64,6 +64,7 @@ import {
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
+  BriefcaseBusinessIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
@@ -271,6 +272,7 @@ import {
   sourceControlHostIcon,
 } from "./CommandPaletteAddProject";
 import { useCommandPaletteThreadActions } from "./CommandPaletteThreadActions";
+import { openNewAssistantDialog } from "./NewAssistantDialog";
 import {
   CommandPaletteThreadQueryContext,
   useCommandPaletteThreadItems,
@@ -807,6 +809,11 @@ function OpenCommandPaletteDialog(props: {
       );
     },
   });
+  const preferredProjectEntry = projectPickerEntries.find((entry) => entry.isPreferred);
+  const canOperatePreferredProject = useEnvironmentScope(
+    preferredProjectEntry?.targetProject.environmentId ?? null,
+    AuthOrchestrationOperateScope,
+  );
   const pickerProjects = projectPickerEntries.map(({ group, targetProject }) => ({
     ...targetProject,
     displayName: group.displayName,
@@ -1653,6 +1660,30 @@ function OpenCommandPaletteDialog(props: {
       icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
       addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
       groups: [{ value: NEW_THREAD_IN_GROUP, label: gt`Projects`, items: projectThreadItems }],
+    });
+  }
+
+  if (
+    preferredProjectEntry &&
+    canOperatePreferredProject &&
+    connectedEnvironmentIds.has(preferredProjectEntry.targetProject.environmentId) &&
+    serverConfigs.get(preferredProjectEntry.targetProject.environmentId)?.environment.capabilities
+      .assistantThreads === true &&
+    !isScratchProject(
+      preferredProjectEntry.targetProject,
+      scratchWorkspaceRootFor(preferredProjectEntry.targetProject.environmentId),
+    )
+  ) {
+    const { group, targetProject } = preferredProjectEntry;
+    actionItems.push({
+      kind: "action",
+      value: "action:new-assistant",
+      searchTerms: ["new assistant", "assistant", "create", "agent"],
+      title: gt`New assistant in ${{ project: group.displayName }}`,
+      icon: <BriefcaseBusinessIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openNewAssistantDialog(scopeProjectRef(targetProject.environmentId, targetProject.id));
+      },
     });
   }
 

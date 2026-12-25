@@ -19,6 +19,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
 
@@ -26,6 +27,7 @@ import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.sn
 import {
   buildThreadActionMenuItems,
   canMarkLatestRunUnread,
+  isRegularThreadAction,
   isThreadTriageAction,
   threadActionRequiresOperate,
   type ThreadActionMenuId,
@@ -46,6 +48,7 @@ import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orc
 import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
+  readEnvironmentSupportsAssistantThreads,
   readEnvironmentSupportsAutoSettleOptOut,
   readProjects,
   readThreadShell,
@@ -60,7 +63,8 @@ import {
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
 import { buildPhysicalToLogicalProjectKeyMap } from "../sidebarProjectGrouping";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import { canChangeThreadRole, threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import { useChangeThreadRole } from "./useChangeThreadRole";
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
@@ -105,6 +109,7 @@ export function useThreadActionMenu(input: {
     turnThreadIntoProject,
   } = useThreadActions();
   const setThreadGroups = useSetThreadGroups();
+  const changeThreadRole = useChangeThreadRole();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
@@ -164,6 +169,16 @@ export function useThreadActionMenu(input: {
         isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
         canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
         isRegeneratingTitle,
+        isAssistant: isAssistantThread(thread),
+        canChangeRole:
+          readEnvironmentSupportsAssistantThreads(threadRef.environmentId) &&
+          canChangeThreadRole(
+            thread,
+            readProjects().find(
+              (project) =>
+                project.environmentId === thread.environmentId && project.id === thread.projectId,
+            ),
+          ),
         isRunning: !threadRuntimeCanArchive(thread.runtime),
         hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
         supports,
@@ -191,6 +206,13 @@ export function useThreadActionMenu(input: {
           new Error(m(msg("This connection cannot change threads."))),
           m,
         );
+        return;
+      }
+      // The menu can outlive the role it was built for, as an open command palette does.
+      if (
+        isRegularThreadAction(action) &&
+        isAssistantThread(readThreadShell(threadRef) ?? thread)
+      ) {
         return;
       }
       if (action.startsWith("snooze:")) {
@@ -328,6 +350,12 @@ export function useThreadActionMenu(input: {
           if (toast) toastManager.add(toast);
           return;
         }
+        case "convert-to-assistant":
+          await changeThreadRole(threadRef, "assistant");
+          return;
+        case "convert-to-regular-thread":
+          await changeThreadRole(threadRef, "standard");
+          return;
         case "mark-unread":
           markThreadUnread(threadRef);
           return;

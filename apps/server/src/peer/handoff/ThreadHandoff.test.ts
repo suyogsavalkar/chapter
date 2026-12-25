@@ -534,6 +534,16 @@ it.live("finishes the original thread move after disconnecting during packaging"
         })
         .pipe(Effect.forkScoped);
       yield* Deferred.await(packaging);
+      const convert = (phase: string) =>
+        a.orchestrator
+          .dispatch({
+            type: "thread.metadata.update",
+            threadId,
+            commandId: CommandId.make(`convert:${phase}`),
+            threadRole: "assistant",
+          })
+          .pipe(Effect.flip);
+      expect(yield* convert("departing")).toBeInstanceOf(Orchestrator.OrchestratorDispatchError);
       const source = yield* a.orchestrator.getThreadProjection(threadId);
       // A WebSocket disconnect interrupts its outstanding request.
       const disconnect = yield* Fiber.interrupt(request).pipe(
@@ -548,6 +558,7 @@ it.live("finishes the original thread move after disconnecting during packaging"
         ({ thread }) => thread.handoff?.state === "departed",
       );
       expect(after.thread.handoff?.handoffId).toBe(source.thread.handoff?.handoffId);
+      expect(yield* convert("departed")).toBeInstanceOf(Orchestrator.OrchestratorDispatchError);
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );
@@ -572,6 +583,14 @@ it.live.each([
         yield* linkTo(a.links, b, "full-access");
         yield* seedThread(a, laptopRepo);
 
+        if (lost === 0) {
+          yield* a.orchestrator.dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("command:make-assistant"),
+            threadId,
+            threadRole: "assistant",
+          });
+        }
         // The thread's work on the laptop: an unpushed commit, then uncommitted edits.
         yield* git(laptopRepo, ["checkout", "--quiet", "-b", "fix/login"]);
         yield* fileSystem.writeFileString(
@@ -613,6 +632,7 @@ it.live.each([
 
         // On the box: the thread, its history, its first run with that context.
         const there = yield* idle(b.orchestrator, moved.threadId);
+        expect(there.thread.threadRole).toBe(lost === 0 ? "assistant" : undefined);
         expect(there.thread.historyOrigin).toBe("v1_import");
         expect(there.messages.some((message) => message.text.includes("LAPTOP_QUESTION"))).toBe(
           true,

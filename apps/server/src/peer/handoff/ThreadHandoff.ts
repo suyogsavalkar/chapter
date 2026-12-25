@@ -858,6 +858,7 @@ const make = Effect.gen(function* () {
         },
         ...(scratch === undefined ? { projectId } : {}),
         title: thread.title,
+        ...(thread.threadRole === "assistant" ? { threadRole: thread.threadRole } : {}),
         modelSelection: thread.modelSelection,
         runtimeMode: yield* modeWithinLink(handoff.environmentId, thread.runtimeMode),
         interactionMode: thread.interactionMode,

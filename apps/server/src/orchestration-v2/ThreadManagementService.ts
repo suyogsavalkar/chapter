@@ -1908,7 +1908,11 @@ const make = Effect.gen(function* () {
     "orchestrationV2.threadManagement.closeThread",
   )(function* (input) {
     const shell = input.byOwnAgent ? yield* orchestrator.getThreadShell(input.threadId) : null;
-    if (shell != null && shell.activeRunId !== null) {
+    if (
+      shell != null &&
+      shell.activeRunId !== null &&
+      !(input.action === "settle" && shell.threadRole === "assistant")
+    ) {
       // Whatever cancels this request also cancels an older one, so only the newest waits.
       yield* closeAfterRun({
         action: input.action,

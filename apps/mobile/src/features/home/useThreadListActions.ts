@@ -6,6 +6,7 @@ import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./thread-undo-notice";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as Haptics from "expo-haptics";
 import { type M, useMessages, msg, part, plural } from "gt-react-native";
@@ -478,6 +479,7 @@ export function useThreadListActions(): {
     });
   };
   const settleThread = async (thread: EnvironmentThreadShell) => {
+    if (isAssistantThread(thread)) return false;
     const key = scopedThreadKey(thread.environmentId, thread.id);
     const plan = ThreadUndo.planThreadUndo("settle", thread);
     const sequence = ThreadUndo.nextSequence();
@@ -494,6 +496,7 @@ export function useThreadListActions(): {
     return succeeded;
   };
   const snoozeThread = async (thread: EnvironmentThreadShell, snoozedUntil: string) => {
+    if (isAssistantThread(thread)) return false;
     if (!checkThreadOperationPermission(m, thread, m(msg("Could not snooze thread")), true)) {
       return false;
     }
@@ -708,6 +711,7 @@ export function useThreadListActions(): {
     return true;
   };
   const setThreadAutoSettle = async (thread: EnvironmentThreadShell, enabled: boolean) => {
+    if (isAssistantThread(thread)) return false;
     if (!environmentSupportsAutoSettleOptOut(thread.environmentId)) {
       Dialog.alert(
         m(msg("Could not update auto-settle")),
@@ -737,6 +741,7 @@ export function useThreadListActions(): {
     return true;
   };
   const regenerateThreadTitle = async (thread: EnvironmentThreadShell) => {
+    if (isAssistantThread(thread)) return false;
     if (!checkThreadOperationPermission(m, thread, m(msg("Could not regenerate title"))))
       return false;
     const key = scopedThreadKey(thread.environmentId, thread.id);
@@ -992,7 +997,7 @@ export function useThreadListActions(): {
     const failures: string[] = [];
     const eligible: EnvironmentThreadShell[] = [];
     for (const thread of threads) {
-      if (thread.settledOverride === "settled") continue;
+      if (isAssistantThread(thread) || thread.settledOverride === "settled") continue;
       if (!hasThreadOperationPermission(thread, true)) {
         failures.push(m(msg("This connection cannot change threads.")));
         continue;
@@ -1126,7 +1131,7 @@ export function useThreadListActions(): {
     const eligible: EnvironmentThreadShell[] = [];
     for (const thread of threads) {
       const key = scopedThreadKey(thread.environmentId, thread.id);
-      if (snoozeInFlightThreadKeys.current.has(key)) continue;
+      if (isAssistantThread(thread) || snoozeInFlightThreadKeys.current.has(key)) continue;
       if (!hasThreadOperationPermission(thread, true)) {
         failures.push(m(msg("This connection cannot change threads.")));
         continue;
@@ -1432,6 +1437,7 @@ export function useThreadListActions(): {
     for (const thread of threads) {
       const key = scopedThreadKey(thread.environmentId, thread.id);
       if (
+        isAssistantThread(thread) ||
         thread.titleRegeneration != null ||
         titleRegenerationInFlightThreadKeys.current.has(key)
       ) {

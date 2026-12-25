@@ -80,6 +80,14 @@ Enable **Settings → Labs → Boring sidebar (group by project)** on web, deskt
 
 On web and desktop, set **Settings → General → Project order** to **Manual**, then drag a project heading onto another heading to move the folder and its threads. Pinned projects stay above unpinned projects.
 
+## Keep an assistant in your list
+
+Open a project's menu, choose **New assistant**, and give it a name. To keep an existing conversation, choose **Convert to assistant** from an active thread's menu. The messages stay in place.
+
+An assistant keeps its name until you rename it. It stays active even after a quiet scheduled run. It can delegate work to separate threads, which can still settle normally. Creating an assistant doesn't start a recurring task or keep a model running.
+
+Choose **Convert to regular thread** to make settling and snoozing available again. You can also archive an assistant and restore it later.
+
 ## Settle, snooze, and archive
 
 | Action      | When to use          | Effect                                                                                                                                         |

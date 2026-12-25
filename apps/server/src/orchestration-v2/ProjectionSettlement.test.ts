@@ -161,7 +161,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
-      const idle = yield* createThread("idle");
+      const idle = yield* createThread("idle", { threadRole: "standard" });
       const completed = yield* createThread("completed");
       yield* createRun(completed);
       for (const [name, overrides] of [
@@ -170,6 +170,7 @@ it.effect(
         ["settled", { settledOverride: "settled" }],
         ["unsettled", { settledOverride: "active" }],
         ["pinned", { pinnedAt: old }],
+        ["assistant", { threadRole: "assistant" }],
         ["auto-settle-disabled", { autoSettleDisabledAt: old }],
       ] satisfies ReadonlyArray<readonly [string, Partial<OrchestrationV2AppThread>]>) {
         yield* createRun(yield* createThread(name, overrides));
@@ -336,6 +337,7 @@ it.effect(
       );
       for (const candidate of candidates) {
         const expected = shell.threads.find((thread) => thread.id === candidate.id)!;
+        assert.equal(candidate.threadRole, expected.threadRole);
         assert.deepEqual(candidate.pendingBackgroundTasks, expected.pendingBackgroundTasks);
         const memory = ProjectionStore.threadShellFromProjection(
           yield* store.getThreadProjection(candidate.id),

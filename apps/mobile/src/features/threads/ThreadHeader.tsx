@@ -1,7 +1,10 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { useProject } from "../../state/entities";
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { View } from "react-native";
+import { canChangeThreadRole } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   threadTitleSnoozes,
@@ -10,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 
@@ -23,6 +27,7 @@ import {
 } from "../../state/session";
 import { useNowAfter } from "../../lib/clock";
 import { useThreadListActions } from "../home/useThreadListActions";
+import { setThreadRole } from "./assistantThreads";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { useThreadListNow } from "./use-thread-list-now";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -66,6 +71,8 @@ export function ThreadHeader(props: {
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const denied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   const thread = !denied && serverConfig ? props.thread : undefined;
+  const project = useProject(thread ? scopeProjectRef(environmentId, thread.projectId) : null);
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const triage = useThreadListActions();
   const [customFor, setCustomFor] = useState<string | null>(null);
   const listNow = useThreadListNow(thread ? [thread] : []);
@@ -112,6 +119,7 @@ export function ThreadHeader(props: {
         ],
       });
     }
+    const assistant = isAssistantThread(thread);
     const id = menu.primary;
     const action =
       id === "unsnoozeThread"
@@ -122,9 +130,32 @@ export function ThreadHeader(props: {
               icon: "arrow.uturn.backward",
             }
           : { title: gt({ context: "verb, thread action" })`Settle`, icon: "checkmark" };
-    titleMenu.push({ id, ...action, onPress: () => void triage[id](thread) });
+    if (id !== "settleThread" || !assistant) {
+      titleMenu.push({ id, ...action, onPress: () => void triage[id](thread) });
+    }
+    if (
+      serverConfig.environment.capabilities.assistantThreads === true &&
+      canOperate &&
+      id !== "unsnoozeThread" &&
+      canChangeThreadRole(thread, project)
+    ) {
+      titleMenu.push(
+        assistant
+          ? {
+              id: "convert-to-regular",
+              title: gt`Convert to regular thread`,
+              icon: "bubble.left",
+              onPress: () => void setThreadRole(thread, "standard"),
+            }
+          : {
+              id: "convert-to-assistant",
+              title: gt`Convert to assistant`,
+              icon: "person.crop.circle",
+              onPress: () => void setThreadRole(thread, "assistant"),
+            },
+      );
+    }
   }
-  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];

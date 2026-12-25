@@ -13,6 +13,7 @@ import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { TextGenerationError } from "@t3tools/contracts/git";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -394,6 +395,113 @@ describe("ThreadTitleRegenerationService", () => {
         const renamed = yield* threads.getThreadProjection(threadId);
         assert.equal(renamed.thread.title, "Manual title");
         assert.isNotOk(renamed.thread.titleRegeneration);
+      }).pipe(Effect.provide(harness.layer));
+    }),
+  );
+
+  it.effect("keeps the assistant's name through its first message and a late title", () =>
+    Effect.gen(function* () {
+      const generating = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const harness = makeHarness({
+        generateTitle: () =>
+          Deferred.succeed(generating, undefined).pipe(
+            Effect.andThen(Deferred.await(release)),
+            Effect.as({ title: "Late title" }),
+          ),
+      });
+      yield* Effect.gen(function* () {
+        const threads = yield* ThreadManagement.ThreadManagementService;
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const titleRegeneration = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+        const threadId = yield* createThread({
+          command: "command:title:assistant:create",
+          thread: "thread:title:assistant",
+        });
+        const setRole = (command: string, threadRole: "standard" | "assistant") =>
+          threads.dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make(command),
+            threadId,
+            threadRole,
+          });
+        const title = threads
+          .getThreadProjection(threadId)
+          .pipe(Effect.map((projection) => projection.thread.title));
+
+        // The title is still being generated when the thread changes role, and lands after it
+        // changed back.
+        const requestId = yield* armRegeneration({
+          command: "command:title:assistant:1",
+          threadId,
+        });
+        yield* dispatchUserMessage({
+          command: "command:title:assistant:history",
+          threadId,
+          text: "Plan the launch",
+        });
+        const generation = yield* Effect.forkChild(
+          titleRegeneration.execute({ threadId, requestId, kind: { type: "regenerate" } }),
+        );
+        yield* Deferred.await(generating);
+        yield* setRole("command:title:assistant:convert", "assistant");
+        yield* setRole("command:title:assistant:revert", "standard");
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(generation);
+        assert.equal(yield* title, "Seed title");
+
+        const refused = yield* setRole("command:title:assistant:again", "assistant").pipe(
+          Effect.andThen(armRegeneration({ command: "command:title:assistant:2", threadId })),
+          Effect.flip,
+        );
+        assert.equal(refused._tag, "OrchestratorDispatchError");
+
+        yield* threads.dispatch({
+          type: "thread.metadata.update",
+          commandId: CommandId.make("command:title:assistant:rename"),
+          threadId,
+          title: "Renamed by hand",
+        });
+        assert.equal(yield* title, "Renamed by hand");
+
+        // A placeholder name is replaced by the first message on every other thread.
+        const createdId = ThreadId.make("thread:title:assistant:created");
+        yield* threads.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("command:title:assistant:created"),
+          threadId: createdId,
+          projectId,
+          title: "New thread",
+          threadRole: "assistant",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        const firstMessage = CommandId.make("command:title:assistant:first");
+        yield* threads.dispatch({
+          type: "message.dispatch",
+          commandId: firstMessage,
+          threadId: createdId,
+          messageId: MessageId.make("command:title:assistant:first:message"),
+          text: "work on this",
+          titleSeed: "work on this",
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "defer_start" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+        const created = (yield* threads.getThreadProjection(createdId)).thread;
+        assert.equal(created.title, "New thread");
+        assert.isFalse(
+          (yield* outbox.listByCommandId(firstMessage)).some(
+            (effect) => effect.request.type === "thread-title.generate",
+          ),
+        );
       }).pipe(Effect.provide(harness.layer));
     }),
   );
