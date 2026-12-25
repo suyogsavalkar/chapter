@@ -206,7 +206,7 @@ export function useServerUpdate() {
         description:
           selfUpdate === "desktop-managed"
             ? m(msg`Desktop app relaunched on ${{ version: result.value.targetVersion }}.`)
-            : m(msg`Reconnected on t3@${{ version: result.value.targetVersion }}.`),
+            : m(msg`Reconnected on chapter@${{ version: result.value.targetVersion }}.`),
       });
     }
     return { status: "updated" };
@@ -248,7 +248,7 @@ export function ServerUpdatesAction({
       if (desktopTargets.length > 0) {
         const confirmed =
           (await requestConfirmDialog(
-            gt`Update the T3 Code desktop apps on ${{ servers: desktopTargets.map((target) => target.serverLabel).join(", ") }}? They will close and relaunch on those machines.`,
+            gt`Update the Chapter desktop apps on ${{ servers: desktopTargets.map((target) => target.serverLabel).join(", ") }}? They will close and relaunch on those machines.`,
             { initialFocus: "confirm" },
           )) ?? true;
         if (!confirmed) return;
@@ -356,8 +356,8 @@ export function ServerUpdateAction({
         type: "success",
         title: updatesInstall ? gt`Update command copied` : gt`Relaunch command copied`,
         description: updatesInstall
-          ? gt`Run \`${{ command }}\` on ${{ serverLabel }}, then restart t3 with your usual options.`
-          : gt`Stop t3 on ${{ serverLabel }}, then relaunch with \`${{ command }}\` using the same subcommand and options. This does not update an installed t3 command.`,
+          ? gt`Run \`${{ command }}\` on ${{ serverLabel }}, then restart chapter with your usual options.`
+          : gt`Stop chapter on ${{ serverLabel }}, then relaunch with \`${{ command }}\` using the same subcommand and options. This does not update an installed chapter command.`,
       });
     },
     onError: (error) => {
@@ -379,7 +379,7 @@ export function ServerUpdateAction({
     if (isDesktopAppUpdate) {
       const confirmed =
         (await requestConfirmDialog(
-          gt`Update the T3 Code desktop app that runs the ${{ serverLabel }}? It will close and relaunch on that machine.`,
+          gt`Update the Chapter desktop app that runs the ${{ serverLabel }}? It will close and relaunch on that machine.`,
           { initialFocus: "confirm" },
         )) ?? true;
       if (!confirmed) {
@@ -508,7 +508,9 @@ export function OutdatedServerUpdateAction({
       type: "success",
       title: m(msg`${{ serverLabel }} updated`),
       ...(switchedOn
-        ? { description: m(msg`Reconnected on t3@${{ version: result.value.targetVersion }}.`) }
+        ? {
+            description: m(msg`Reconnected on chapter@${{ version: result.value.targetVersion }}.`),
+          }
         : {}),
     });
   };

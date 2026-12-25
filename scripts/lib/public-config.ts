@@ -62,42 +62,20 @@ export function loadRepoEnv({
           VITE_T3CODE_RELAY_URL: config.relayUrl,
         }
       : {}),
-    ...(config.mobileOtlpTracesUrl
-      ? {
-          T3CODE_MOBILE_OTLP_TRACES_URL: config.mobileOtlpTracesUrl,
-          EXPO_PUBLIC_OTLP_TRACES_URL: config.mobileOtlpTracesUrl,
-        }
-      : {}),
-    ...(config.mobileOtlpTracesDataset
-      ? {
-          T3CODE_MOBILE_OTLP_TRACES_DATASET: config.mobileOtlpTracesDataset,
-          EXPO_PUBLIC_OTLP_TRACES_DATASET: config.mobileOtlpTracesDataset,
-        }
-      : {}),
-    ...(config.mobileOtlpTracesToken
-      ? {
-          T3CODE_MOBILE_OTLP_TRACES_TOKEN: config.mobileOtlpTracesToken,
-          EXPO_PUBLIC_OTLP_TRACES_TOKEN: config.mobileOtlpTracesToken,
-        }
-      : {}),
-    ...(config.relayClientOtlpTracesUrl
-      ? {
-          T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: config.relayClientOtlpTracesUrl,
-          VITE_RELAY_OTLP_TRACES_URL: config.relayClientOtlpTracesUrl,
-        }
-      : {}),
-    ...(config.relayClientOtlpTracesDataset
-      ? {
-          T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: config.relayClientOtlpTracesDataset,
-          VITE_RELAY_OTLP_TRACES_DATASET: config.relayClientOtlpTracesDataset,
-        }
-      : {}),
-    ...(config.relayClientOtlpTracesToken
-      ? {
-          T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: config.relayClientOtlpTracesToken,
-          VITE_RELAY_OTLP_TRACES_TOKEN: config.relayClientOtlpTracesToken,
-        }
-      : {}),
+    // Always written, so trace settings copied from the upstream app never pass through the spreads above.
+    // Empty, not undefined: callers assign this to `process.env`, which stores "undefined".
+    T3CODE_MOBILE_OTLP_TRACES_URL: "",
+    T3CODE_MOBILE_OTLP_TRACES_DATASET: "",
+    T3CODE_MOBILE_OTLP_TRACES_TOKEN: "",
+    EXPO_PUBLIC_OTLP_TRACES_URL: config.mobileOtlpTracesUrl ?? "",
+    EXPO_PUBLIC_OTLP_TRACES_DATASET: config.mobileOtlpTracesDataset ?? "",
+    EXPO_PUBLIC_OTLP_TRACES_TOKEN: config.mobileOtlpTracesToken ?? "",
+    T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: config.relayClientOtlpTracesUrl ?? "",
+    T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: config.relayClientOtlpTracesDataset ?? "",
+    T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: config.relayClientOtlpTracesToken ?? "",
+    VITE_RELAY_OTLP_TRACES_URL: config.relayClientOtlpTracesUrl ?? "",
+    VITE_RELAY_OTLP_TRACES_DATASET: config.relayClientOtlpTracesDataset ?? "",
+    VITE_RELAY_OTLP_TRACES_TOKEN: config.relayClientOtlpTracesToken ?? "",
   };
 }
 
@@ -121,36 +99,15 @@ function resolvePublicConfig(...sources: readonly Environment[]): T3CodePublicCo
       "VITE_CLERK_CLI_OAUTH_CLIENT_ID",
     ),
     relayUrl: firstNonEmpty(sources, "T3CODE_RELAY_URL", "VITE_T3CODE_RELAY_URL"),
-    mobileOtlpTracesUrl: firstNonEmpty(
-      sources,
-      "T3CODE_MOBILE_OTLP_TRACES_URL",
-      "EXPO_PUBLIC_OTLP_TRACES_URL",
-    ),
-    mobileOtlpTracesDataset: firstNonEmpty(
-      sources,
-      "T3CODE_MOBILE_OTLP_TRACES_DATASET",
-      "EXPO_PUBLIC_OTLP_TRACES_DATASET",
-    ),
-    mobileOtlpTracesToken: firstNonEmpty(
-      sources,
-      "T3CODE_MOBILE_OTLP_TRACES_TOKEN",
-      "EXPO_PUBLIC_OTLP_TRACES_TOKEN",
-    ),
-    relayClientOtlpTracesUrl: firstNonEmpty(
-      sources,
-      "T3CODE_RELAY_CLIENT_OTLP_TRACES_URL",
-      "VITE_RELAY_OTLP_TRACES_URL",
-    ),
+    mobileOtlpTracesUrl: firstNonEmpty(sources, "CHAPTER_MOBILE_OTLP_TRACES_URL"),
+    mobileOtlpTracesDataset: firstNonEmpty(sources, "CHAPTER_MOBILE_OTLP_TRACES_DATASET"),
+    mobileOtlpTracesToken: firstNonEmpty(sources, "CHAPTER_MOBILE_OTLP_TRACES_TOKEN"),
+    relayClientOtlpTracesUrl: firstNonEmpty(sources, "CHAPTER_RELAY_CLIENT_OTLP_TRACES_URL"),
     relayClientOtlpTracesDataset: firstNonEmpty(
       sources,
-      "T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET",
-      "VITE_RELAY_OTLP_TRACES_DATASET",
+      "CHAPTER_RELAY_CLIENT_OTLP_TRACES_DATASET",
     ),
-    relayClientOtlpTracesToken: firstNonEmpty(
-      sources,
-      "T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN",
-      "VITE_RELAY_OTLP_TRACES_TOKEN",
-    ),
+    relayClientOtlpTracesToken: firstNonEmpty(sources, "CHAPTER_RELAY_CLIENT_OTLP_TRACES_TOKEN"),
   };
 }
 

@@ -434,7 +434,7 @@ export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination
 export const TelemetryTier = Schema.Literals(["off", "minimal", "full"]);
 export type TelemetryTier = typeof TelemetryTier.Type;
 export const isTelemetryTier = Schema.is(TelemetryTier);
-export const DEFAULT_TELEMETRY_TIER: TelemetryTier = "minimal";
+export const DEFAULT_TELEMETRY_TIER: TelemetryTier = "off";
 
 const TELEMETRY_TIER_RANK = { off: 0, minimal: 1, full: 2 } as const satisfies Record<
   TelemetryTier,
@@ -1570,7 +1570,7 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Holds an OS sleep inhibitor while any run is active; closing a laptop lid still sleeps it. */
   keepAwakeWhileAgentsWork: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  /** New T3 Connect device keys wait for approval from someone already trusted here. */
+  /** New Chapter Connect device keys wait for approval from someone already trusted here. */
   requireConnectDeviceApproval: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
@@ -1669,7 +1669,7 @@ export const ServerSettings = Schema.Struct({
    * groups and refuses agent edits; threads keep their group.
    */
   threadGroupsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  /** Beta: durable workflows from the workflows folder of the T3 home. Off runs none of them. */
+  /** Beta: durable workflows from the workflows folder of the Chapter home. Off runs none of them. */
   workflowsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Skipped top-level runs kept per workflow; older ones are deleted. */
   workflowSkippedRunsKept: WorkflowSkippedRunsKept.pipe(
@@ -1681,13 +1681,13 @@ export const ServerSettings = Schema.Struct({
   backgroundCompactionEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
-  /** T3 Code's command servers that start with every session; the others start on first use. */
+  /** Chapter's command servers that start with every session; the others start on first use. */
   eagerMcpServers: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   /** MCP servers whose sign-in notice the user turned off; new threads no longer show it. */
   dismissedMcpSignIns: Schema.Array(Schema.String).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
-  /** MCP servers from the agents' own configs that T3's agent sessions skip, by name. */
+  /** MCP servers from the agents' own configs that Chapter's agent sessions skip, by name. */
   disabledAgentMcpServers: Schema.Array(Schema.String).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),

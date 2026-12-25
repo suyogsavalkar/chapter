@@ -1,3 +1,4 @@
+import { appScheme } from "../../lib/appScheme";
 import {
   threadGroupRowLayout,
   type ThreadGroupRow,
@@ -2153,6 +2154,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           thread.title,
           undefined,
           m,
+          appScheme(),
         );
         void copyThreadReference(target).then((didCopy) => {
           if (!didCopy) Dialog.alert(target.failureTitle, gt`Try copying this thread again.`);

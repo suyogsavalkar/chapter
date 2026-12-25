@@ -1,3 +1,4 @@
+import { LINK_CLIENT_NAME_PREFIX } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
@@ -19,7 +20,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 
-/** The only MCP protocol version a T3 Code `/mcp` registers. */
+/** The only MCP protocol version a Chapter `/mcp` registers. */
 const PROTOCOL_VERSION = "2025-06-18";
 
 /** A title can be any length; the header carrying it stays well under HTTP header limits. */
@@ -32,7 +33,7 @@ export interface PeerCallLimits {
 }
 
 /**
- * Calls a linked environment's T3 MCP tools as this environment's outside
+ * Calls a linked environment's Chapter MCP tools as this environment's outside
  * agent. Each call carries the calling agent's limits in `T3-Mode-Limit`, so
  * the peer enforces the narrower of those and the link's own access.
  */
@@ -103,7 +104,7 @@ export const transportFailure = {
   gateway: (status: number, toolRequestSent: boolean) =>
     new OrchestratorMcpFailure({
       code: "orchestration_error",
-      message: `The linked environment's address answered HTTP ${status} instead of T3 Code. That is usually a tunnel or proxy in front of it reporting that T3 Code there is down, restarting, or took too long. ${toolRequestSent ? OUTCOME_UNKNOWN : NOTHING_SENT}`,
+      message: `The linked environment's address answered HTTP ${status} instead of Chapter. That is usually a tunnel or proxy in front of it reporting that Chapter there is down, restarting, or took too long. ${toolRequestSent ? OUTCOME_UNKNOWN : NOTHING_SENT}`,
     }),
 };
 
@@ -269,7 +270,7 @@ const make = Effect.gen(function* () {
       // The peer keeps the name this environment paired with; this one follows a rename.
       const labelHeader = {
         [McpInvocationContext.LINK_LABEL_HEADER]: encodeURIComponent(
-          `${PeerLinks.LINK_CLIENT_NAME_PREFIX}${(yield* environment.getDescriptor).label}`.toWellFormed(),
+          `${LINK_CLIENT_NAME_PREFIX}${(yield* environment.getDescriptor).label}`.toWellFormed(),
         ),
       };
       const sessionKey = `${input.environmentId} ${resolved.url}`;

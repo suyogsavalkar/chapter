@@ -58,9 +58,10 @@ const sentBy = <E>(
   program: (
     analytics: AnalyticsService.AnalyticsService["Service"],
   ) => Effect.Effect<void, E, never>,
-  { env = {}, policy, settings = {}, statuses = [204], holdFirstSend }: Harness = {},
+  { env = {}, policy, settings, statuses = [204], holdFirstSend }: Harness = {},
 ) =>
   Effect.gen(function* () {
+    if (!("CHAPTER_TELEMETRY_HOST" in env)) env.CHAPTER_TELEMETRY_HOST = "http://localhost";
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
     const client = HttpClient.make((request) =>
       Effect.gen(function* () {
@@ -79,7 +80,6 @@ const sentBy = <E>(
               ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-" }),
               ConfigProvider.layer(
                 ConfigProvider.fromUnknown({
-                  T3CODE_TELEMETRY_HOST: "http://localhost",
                   // A name its user chose; only the family may leave the machine.
                   WSL_DISTRO_NAME: "Acme-Client-Secret-Ubuntu",
                 }),
@@ -89,7 +89,7 @@ const sentBy = <E>(
               Layer.succeed(HostProcess.Architecture, "arm64"),
               Layer.succeed(HttpClient.HttpClient, client),
               ManagedPolicy.layerTest(policy),
-              ServerSettings.layerTest(settings),
+              ServerSettings.layerTest({ telemetryTier: "minimal", ...settings }),
             ),
           ),
         ),
@@ -357,6 +357,32 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         }),
       { settings: { telemetryTierUpdatedAt: "2026-02-01T00:00:00.000Z" } },
     ),
+  );
+
+  it.effect("a configuration copied from the upstream app sends nothing", () =>
+    Effect.gen(function* () {
+      const batches = yield* sentBy(
+        (analytics) =>
+          Effect.gen(function* () {
+            assert.isFalse(yield* analytics.record("provider.turn.completed", TURN));
+            assert.isFalse(yield* analytics.record("agent.feedback", { kind: "bug" }));
+            assert.isFalse(
+              yield* analytics.recordError({ runtime: "server", source: "test", errorTag: "Boom" }),
+            );
+            yield* analytics.flush;
+          }),
+        {
+          env: {
+            CHAPTER_TELEMETRY_HOST: undefined,
+            T3CODE_TELEMETRY_HOST: "https://ingest.t3.codes",
+            T3CODE_TELEMETRY_ENABLED: "true",
+            T3CODE_TELEMETRY_TIER: "full",
+          },
+          settings: { telemetryTier: "full" },
+        },
+      );
+      assert.deepEqual(batches, []);
+    }),
   );
 
   it.effect("a lock refuses a saved choice", () =>

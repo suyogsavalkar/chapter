@@ -1,3 +1,4 @@
+import { appScheme } from "../../lib/appScheme";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -2043,7 +2044,7 @@ function ThreadAutomationMessageRow(props: {
   );
 }
 
-/** Leads with why T3 Code compacted, when it did so without being asked. */
+/** Leads with why Chapter compacted, when it did so without being asked. */
 function compactionLabel(
   label: string,
   title: string | undefined,
@@ -2899,7 +2900,7 @@ function renderFeedEntry(
         >
           {presentation.attribution === "t3code" ? (
             <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
-              {m(msg("Sent by T3 Code"))}
+              {m(msg("Sent by Chapter"))}
             </Text>
           ) : null}
           {presentation.guestName !== undefined ? (
@@ -3896,7 +3897,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       path: fileRoutePathSegments(path),
     });
   };
-  // The message's own server serves T3 Code, so its thread routes open here too.
+  // The message's own server serves Chapter, so its thread routes open here too.
   const parseMessageThreadLink = (href: string) => {
     const connection = appAtomRegistry.get(
       environmentSession.preparedConnectionValueAtom(props.environmentId),
@@ -4313,7 +4314,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         if (actionId === "open-thread") onMarkdownLinkPress(href);
         else if (actionId === "copy-thread-link") {
           cancelPendingWorkRowCopy();
-          copyTextWithHaptic(hostedThreadLink(thread));
+          copyTextWithHaptic(hostedThreadLink(thread, undefined, appScheme()));
         }
         return;
       }

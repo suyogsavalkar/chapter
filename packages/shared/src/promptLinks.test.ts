@@ -12,7 +12,20 @@ import {
   sanitizeLinkedPrompt,
   withoutPromptLinkParams,
 } from "./promptLinks.ts";
-import { hostedThreadLink } from "./threadLinks.ts";
+import { hostedThreadLink, parseThreadLinkHref } from "./threadLinks.ts";
+
+const HOSTED = "https://app.example.test";
+
+it.each(["chapter", "chapter-dev", "chapter-preview"])("round-trips copied %s links", (scheme) => {
+  const ref = { environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("thread-1") };
+  const thread = hostedThreadLink(ref, undefined, scheme);
+  expect(thread).toBe(`${scheme}://threads/env-1/thread-1`);
+  expect(parseThreadLinkHref(thread)).toEqual({ ...ref, hosted: true });
+  expect(promptLinkAppPath(thread)).toBe("/env-1/thread-1");
+  const prompt = buildNewThreadLink({ prompt: "hello", scheme });
+  expect(prompt).toBe(`${scheme}://new?prompt=hello`);
+  expect(promptLinkAppPath(prompt)).toBe("/new?prompt=hello");
+});
 
 describe("sanitizeLinkedPrompt", () => {
   it("removes characters a reader cannot see and counts them", () => {
@@ -133,8 +146,8 @@ describe("link round trips", () => {
       provider: "claudeAgent",
       model: "opus",
     });
-    const path = promptLinkAppPath(link);
-    expect(path).toBe(new URL(link).pathname + new URL(link).search);
+    expect(link).toMatch(/^chapter:\/\/new\?/);
+    expect(promptLinkAppPath(link)).toBe(`/new${new URL(link).search}`);
     expect(new URL(link).searchParams.get("repo")).toBe("https://bitbucket.org/pingdotgg/t3code");
     const parsed = parseNewThreadLink(new URL(link).search, {
       ...noSourceControl,
@@ -160,29 +173,33 @@ describe("link round trips", () => {
   it("maps app scheme and hosted links to in-app paths, and nothing else", () => {
     expect(promptLinkAppPath("chapter://new?prompt=hi")).toBe("/new?prompt=hi");
     expect(promptLinkAppPath("chapter-dev://threads/env-1/thread-1")).toBe("/env-1/thread-1");
-    expect(promptLinkAppPath("https://app.t3.codes/env-1/thread-1?prompt=go")).toBe(
+    expect(promptLinkAppPath("https://app.example.test/env-1/thread-1?prompt=go", HOSTED)).toBe(
       "/env-1/thread-1?prompt=go",
     );
-    expect(promptLinkAppPath("https://app.t3.codes/threads/env-1/thread-1")).toBe(
+    expect(promptLinkAppPath("https://app.example.test/threads/env-1/thread-1", HOSTED)).toBe(
       "/env-1/thread-1",
     );
-    expect(promptLinkAppPath("https://app.t3.codes/threads/env-1/thread-1?prompt=go")).toBe(
-      "/env-1/thread-1?prompt=go",
-    );
+    expect(
+      promptLinkAppPath("https://app.example.test/threads/env-1/thread-1?prompt=go", HOSTED),
+    ).toBe("/env-1/thread-1?prompt=go");
     // The web app's own thread route, reloaded, is no link.
-    expect(promptLinkAppPath("https://app.t3.codes/env-1/thread-1")).toBeNull();
-    expect(promptLinkAppPath("https://app.t3.codes/threads/env-1")).toBeNull();
-    expect(promptLinkAppPath("https://app.t3.codes/settings/general")).toBeNull();
-    expect(promptLinkAppPath("https://evil.test/new?prompt=hi")).toBeNull();
+    expect(promptLinkAppPath("https://app.example.test/env-1/thread-1", HOSTED)).toBeNull();
+    expect(promptLinkAppPath("https://app.example.test/threads/env-1", HOSTED)).toBeNull();
+    expect(promptLinkAppPath("https://app.example.test/settings/general", HOSTED)).toBeNull();
+    expect(promptLinkAppPath("https://evil.test/new?prompt=hi", HOSTED)).toBeNull();
     expect(promptLinkAppPath("chapter://app/index.html")).toBeNull();
+    // With no hosted app configured, no web address is one.
+    expect(promptLinkAppPath("https://app.t3.codes/new?prompt=hi")).toBeNull();
   });
 
   it("maps links in browsers without URL.canParse, such as Safari before 17", () => {
     const canParse = URL.canParse;
     Reflect.deleteProperty(URL, "canParse");
     try {
-      expect(promptLinkAppPath("https://app.t3.codes/new?prompt=hi")).toBe("/new?prompt=hi");
-      expect(promptLinkAppPath("https://app.t3.codes/")).toBeNull();
+      expect(promptLinkAppPath("https://app.example.test/new?prompt=hi", HOSTED)).toBe(
+        "/new?prompt=hi",
+      );
+      expect(promptLinkAppPath("https://app.example.test/", HOSTED)).toBeNull();
       expect(promptLinkAppPath("not a url")).toBeNull();
     } finally {
       URL.canParse = canParse;

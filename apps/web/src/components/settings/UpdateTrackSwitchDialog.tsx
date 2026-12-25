@@ -49,7 +49,6 @@ export function UpdateTrackSwitchDialog({
 }) {
   const gt = useGT();
   const m = useMessages();
-  // npm dist-tags match the desktop channel names.
   const release = useAtomValue(npmReleaseAtom(channel));
   if (AsyncResult.isSuccess(release) && release.value !== null) {
     return <SwitchPlan release={{ channel, ...release.value }} onClose={onClose} />;
@@ -68,7 +67,7 @@ export function UpdateTrackSwitchDialog({
             {AsyncResult.isFailure(release)
               ? npmReleaseFailureMessage(release.cause, m)
               : AsyncResult.isSuccess(release)
-                ? gt`Could not find the latest ${{ label }} release in this environment's npm registry.`
+                ? gt`Could not find the latest ${{ label }} release on GitHub.`
                 : gt`Checking releases…`}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -206,7 +205,7 @@ function SwitchPlan({
           ? [gt`This app's updates are off here, so reinstall it yourself to switch.`]
           : []),
         ...(switchesLocal && isMacPlatform(navigator.platform)
-          ? [gt`If T3 Code does not reopen after it restarts, open it again.`]
+          ? [gt`If Chapter does not reopen after it restarts, open it again.`]
           : []),
       ]}
       restarts={everything.restarts}

@@ -5,7 +5,7 @@ import * as NodeProcess from "node:process";
 
 import { DESKTOP_DATA_DIRNAME } from "../app/desktopIdentity.ts";
 
-// Shared by dev and packaged builds; T3 Code keeps its own beside it and stops the backends listed there.
+// Shared by dev and packaged builds; the upstream app keeps its own beside it and stops the backends listed there.
 const RECOVERY_DIRECTORY_NAME = `${DESKTOP_DATA_DIRNAME}-backend-recovery`;
 
 export function ownsPrivateFile(info: { readonly uid: number; readonly mode: number }): boolean {
@@ -13,7 +13,7 @@ export function ownsPrivateFile(info: { readonly uid: number; readonly mode: num
 }
 
 export function recoveryDirectory(appDataDirectory: string) {
-  // Keep records on the system volume even if the T3 home or app lives on removable storage.
+  // Keep records on the system volume even if the Chapter home or app lives on removable storage.
   const directoryPath = NodePath.join(appDataDirectory, RECOVERY_DIRECTORY_NAME);
 
   const verify = async () => {

@@ -1,6 +1,7 @@
 import * as NodeOS from "node:os";
 
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -27,6 +28,7 @@ import {
   FeedbackStorageError,
   resolveFeedbackSubject,
 } from "./FeedbackReport.ts";
+import { effectiveFeedbackMode } from "./FeedbackMode.ts";
 import * as Store from "./FeedbackStore.ts";
 import {
   buildFeedbackTrace,
@@ -84,6 +86,7 @@ const make = Effect.fn("FeedbackService.make")(function* (
   const random = yield* SecureRandom.SecureRandom;
   const store = yield* Store.FeedbackStore;
   const failures = yield* ToolFailures.ToolFailures;
+  const environment = yield* HostProcess.Environment;
 
   const submit = Effect.fn("FeedbackService.submit")(function* (
     input: FeedbackInput,
@@ -91,7 +94,11 @@ const make = Effect.fn("FeedbackService.make")(function* (
   ) {
     const { agentFeedback } = yield* settings.getSettings.pipe(Effect.mapError(storageError));
     // Early, so a refused report shows no card; storing applies the rule again under the lock.
-    yield* Store.allowedBy(agentFeedback.mode, input.userRequested, caller.source);
+    yield* Store.allowedBy(
+      effectiveFeedbackMode(agentFeedback.mode, environment),
+      input.userRequested,
+      caller.source,
+    );
     const subject = resolveFeedbackSubject(input.subject, mcpToolNames());
     if (input.userRequested && caller.threadId === undefined) {
       return yield* new FeedbackApprovalError({});

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  mayContainT3PromptInstructions,
   stripT3PromptInstructions,
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
@@ -11,10 +12,10 @@ import {
 } from "./orchestrationInstructions.ts";
 import { buildRuntimeInstructions } from "./runtimeInstructions.ts";
 
-describe("T3 device instructions", () => {
+describe("Chapter device instructions", () => {
   it.each([
-    ["device", "## T3 Code devices"],
-    ["browser", "## T3 Code browser"],
+    ["device", "## Chapter devices"],
+    ["browser", "## Chapter browser"],
   ] as const)(
     "reach OpenCode and Cursor only when the session holds %s access",
     (tool, heading) => {
@@ -99,7 +100,7 @@ describe("T3 device instructions", () => {
         state: next,
         previousState: state,
       });
-      assert.equal(text.includes("## T3 Code browser"), hasBrowserTools);
+      assert.equal(text.includes("## Chapter browser"), hasBrowserTools);
       assert.equal(
         t3AcpPromptWithInstructions({ prompt: "Again.", state: next, previousState: next }),
         "Again.",
@@ -110,7 +111,7 @@ describe("T3 device instructions", () => {
           state,
           previousState: { ...state, hasBrowserTools: true },
         }),
-        "## T3 Code browser",
+        "## Chapter browser",
       );
     }
     assert.include(withDevices, T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
@@ -118,7 +119,7 @@ describe("T3 device instructions", () => {
       t3AcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
       "Again.",
     );
-    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "## T3 Code devices");
+    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "## Chapter devices");
     const withProxy = t3AcpPromptWithInstructions({
       prompt: "Render a chart.",
       state: { ...state, toolExposure: "deferred-proxy" },
@@ -169,6 +170,10 @@ describe("T3 device instructions", () => {
     });
     assert.equal(stripT3PromptInstructions(`Continue.${fullRuntimeBlock}`), "Continue.");
     assert.equal(stripT3PromptInstructions(`Continue.\n${fullRuntimeBlock}`), "Continue.");
+    const previousPrompt =
+      "Continue.\n<runtime_info>In case you're asked: you are running in T3 Code through the ACP harness.</runtime_info>\nUse `t3_feedback` only when the user asks you to send T3 feedback.";
+    assert.isTrue(mayContainT3PromptInstructions(previousPrompt));
+    assert.equal(stripT3PromptInstructions(previousPrompt), "Continue.");
     const quotedRuntimeBlock = `${fullRuntimeBlock}\nWhy is this in my prompt?`;
     assert.equal(stripT3PromptInstructions(quotedRuntimeBlock), quotedRuntimeBlock);
     const quotedWithFeedback = `Please explain this output: ${buildRuntimeInstructions({

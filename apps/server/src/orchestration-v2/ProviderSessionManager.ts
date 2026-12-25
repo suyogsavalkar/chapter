@@ -50,6 +50,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { effectiveFeedbackMode } from "../feedback/FeedbackMode.ts";
 import { normalizeModelMetricLabel } from "../observability/Attributes.ts";
 import {
   providerSessionsTotal,
@@ -621,10 +622,13 @@ export const layerWithOptions = (
             Effect.orElseSucceed(() => false),
           );
       // Read per turn, so the feedback instruction follows the setting without a restart.
+      const hostEnvironment = yield* HostProcess.Environment;
       const agentFeedbackMode = Option.isNone(serverSettings)
         ? Effect.succeed("off" as const)
         : serverSettings.value.getSettings.pipe(
-            Effect.map((settings) => settings.agentFeedback.mode),
+            Effect.map((settings) =>
+              effectiveFeedbackMode(settings.agentFeedback.mode, hostEnvironment),
+            ),
             Effect.orElseSucceed(() => "off" as const),
           );
       const mcpProjectFor = (settings: ServerSettingsValue, thread: OrchestrationV2AppThread) => ({

@@ -764,6 +764,12 @@ export const isProviderCheckoutInvestigationCapable = (snapshot: ServerProvider)
 export const OtlpEndpointSource = Schema.Literals(["environment", "bootstrap", "settings"]);
 export type OtlpEndpointSource = typeof OtlpEndpointSource.Type;
 
+/**
+ * The variable that names where telemetry goes. There is no default destination, so while it is
+ * unset the status is `off`, locked by the environment, with this name as its `lockDetail`.
+ */
+export const TELEMETRY_DESTINATION_VARIABLE = "CHAPTER_TELEMETRY_HOST";
+
 export const TelemetryLockSource = Schema.Literals(["managed_policy", "environment"]);
 export type TelemetryLockSource = typeof TelemetryLockSource.Type;
 
@@ -1779,7 +1785,7 @@ export class ServerNpmReleaseError extends Schema.TaggedError<ServerNpmReleaseEr
   { reason: Schema.String },
 ) {
   override get message(): string {
-    return `Could not check the configured npm registry: ${this.reason}`;
+    return `Could not check for releases: ${this.reason}`;
   }
 }
 
@@ -1828,7 +1834,7 @@ export type UpdatingTroubleshootingSection = (typeof UPDATING_TROUBLESHOOTING_SE
 
 /** Server update refusals link here as "More info". */
 export function updatingTroubleshootingUrl(section: UpdatingTroubleshootingSection): string {
-  return `https://github.com/pingdotgg/t3code/blob/main/docs/user/updating.md#${section}`;
+  return `https://github.com/suyogsavalkar/chapter/blob/main/docs/user/updating.md#${section}`;
 }
 
 export class ServerSelfUpdateError extends Schema.TaggedError<ServerSelfUpdateError>()(

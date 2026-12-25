@@ -5,7 +5,7 @@ import * as Path from "effect/Path";
 import { DESKTOP_DATA_DIRNAME, DESKTOP_DEV_APP_ID } from "./desktopIdentity.ts";
 
 /**
- * Never adopts another profile: T3 Code's hold its sign-ins, and on Windows its encryption key.
+ * Never adopts another profile: Chapter's hold its sign-ins, and on Windows its encryption key.
  */
 export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPath")(
   function* (input: {

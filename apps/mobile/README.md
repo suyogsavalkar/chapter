@@ -1,7 +1,7 @@
 # Chapter Mobile
 
 > [!NOTE]
-> Chapter has no store release yet. The App Store and Google Play listings are T3 Code's. This guide covers building Chapter from source.
+> Chapter has no store release yet. This guide covers building Chapter from source.
 
 ## Quickstart
 
@@ -14,13 +14,13 @@ This app has three variants:
 - `preview`: persistent internal preview build, `Chapter Preview` (`com.suyogsavalkar.chapter.preview`, `chapter-preview://`)
 - `production`: store/release build, `Chapter` (`com.suyogsavalkar.chapter`, `chapter://`)
 
-All three install side by side with each other and with T3 Code. The `com.suyogsavalkar.chapter` prefix is
+All three install side by side with each other and with the upstream app. The `com.suyogsavalkar.chapter` prefix is
 provisional. The identifier decides the app group, Keychain group and data container, so changing it
 later leaves installed apps' data behind.
 
 Run commands from `apps/mobile`.
 
-T3 Connect is optional and disabled in a fresh clone. Public configuration belongs in the
+Chapter Connect is optional and disabled in a fresh clone. Public configuration belongs in the
 repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 [`../../.env.example`](../../.env.example).
 
@@ -146,7 +146,7 @@ The native lint task runs SwiftLint for Swift plus ktlint and detekt for Kotlin.
 
 ## EAS Builds
 
-The checkout names no Apple team or EAS project, so nothing is signed or updated with T3 Code's.
+The checkout names no Apple team or EAS project, so nothing is signed or updated with Chapter's.
 Set these in the root `.env` or the build environment:
 
 - `CHAPTER_APPLE_TEAM_ID`: signs iOS builds. Without it, pick a team in Xcode.
@@ -154,7 +154,7 @@ Set these in the root `.env` or the build environment:
   updates stay off until the project ID is set.
 - `T3CODE_ANDROID_GOOGLE_SERVICES_FILE`: Android push, from a Firebase project that lists the package above.
 
-T3 Connect push also needs a relay whose APNs key belongs to your team, and Clerk sign-in needs a Clerk
+Chapter Connect push also needs a relay whose APNs key belongs to your team, and Clerk sign-in needs a Clerk
 instance that allows this app's identifiers. Pairing over a local network, Tailscale or a tunnel needs neither.
 
 Preview and production variants use Expo fingerprinting so OTA updates only reach binaries with matching native dependencies, config plugins, and patches. CI uses the `preview:dev` profile to reuse a compatible native build when possible.

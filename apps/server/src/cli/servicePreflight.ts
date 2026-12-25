@@ -25,7 +25,7 @@ import { hostShellWord } from "./invocation.ts";
 
 // Remote and local updates pass the same arguments, but only the server's own request runs here
 // with its launcher's context and directly under it. CLIs that clear the context for a local update
-// need no more; older ones pass it on, so there a thread id from a T3 terminal or agent marks it.
+// need no more; older ones pass it on, so there a thread id from a Chapter terminal or agent marks it.
 // A server can inherit a thread id too, so finding its launcher comes first.
 export const trialUnderLauncher = Effect.fn("cli.service_preflight.trial")(function* (
   databasePath: string,
@@ -41,14 +41,14 @@ export const trialUnderLauncher = Effect.fn("cli.service_preflight.trial")(funct
   if (running === undefined && environment[AGENT_THREAD_ENV]) return undefined;
   const available = yield* HostProcess.AvailableMemoryBytes;
   const platform = yield* HostProcess.Platform;
-  // The server's database is in <T3 home>/userdata. Always pass --base-dir so an outside shell's
+  // The server's database is in <Chapter home>/userdata. Always pass --base-dir so an outside shell's
   // CHAPTER_HOME cannot redirect the update away from this service.
   const path = yield* Path.Path;
   const baseDir = path.dirname(path.dirname(databasePath));
   const home = `--base-dir ${hostShellWord(platform, baseDir)}`;
   return {
-    updateCommand: `t3 update ${packageJson.version} --yes ${home}`,
-    restartCommand: `t3 service restart ${home}`,
+    updateCommand: `chapter update ${packageJson.version} --yes ${home}`,
+    restartCommand: `chapter service restart ${home}`,
     runningLauncherVersion: running,
     // A server whose launcher cannot be told may not run under the service at all.
     nextLauncherVersion: running

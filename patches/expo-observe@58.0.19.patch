@@ -1,0 +1,134 @@
+diff --git a/ios/ObserveUserDefaults.swift b/ios/ObserveUserDefaults.swift
+--- a/ios/ObserveUserDefaults.swift
++++ b/ios/ObserveUserDefaults.swift
+@@ -30,5 +30,4 @@
+     case lastDispatchedLogId
+     case lastDispatchDate
+-    case config
+     case bundleDefaults
+   }
+@@ -78,12 +77,9 @@
+   }
+
+-  static var config: PersistedConfig? {
+-    guard let data = defaults.data(forKey: Keys.config.rawValue) else { return nil }
+-    return try? JSONDecoder().decode(PersistedConfig.self, from: data)
+-  }
++  // Chapter must confirm consent again on each launch before any native dispatch.
++  private(set) static var config: PersistedConfig?
+
+   static func setConfig(_ newValue: PersistedConfig) {
+-    guard let data = try? JSONEncoder().encode(newValue) else { return }
+-    defaults.set(data, forKey: Keys.config.rawValue)
++    config = newValue
+   }
+
+diff --git a/ios/Observability.swift b/ios/Observability.swift
+--- a/ios/Observability.swift
++++ b/ios/Observability.swift
+@@ -42,10 +42,10 @@
+       // `dispatchTraces` rather than here, so a backoff on one endpoint doesn't suppress the
+       // others' traffic.
+-      let config = ObserveUserDefaults.config
+-      let shouldDispatch = Self.shouldDispatch(config: config, rate: config?.sampleRate)
++      guard let config = ObserveUserDefaults.config else { return }
++      let shouldDispatch = Self.shouldDispatch(config: config, rate: config.sampleRate)
+       // Installations in-sample for `sampleRate` send all logs. Errors use the higher of the two rates.
+       let shouldDispatchErrors = Self.shouldDispatch(
+         config: config,
+-        rate: config?.errorSampleRate ?? config?.sampleRate
++        rate: config.errorSampleRate ?? config.sampleRate
+       )
+
+@@ -383,5 +383,5 @@
+     isInSample: Bool
+   ) -> Bool {
+-    let dispatchingEnabled = config?.dispatchingEnabled ?? true
++    let dispatchingEnabled = config?.dispatchingEnabled ?? false
+     let dispatchInDebug = config?.dispatchInDebug ?? false
+     return dispatchingEnabled && isInSample && (!isDev || dispatchInDebug)
+diff --git a/ios/Tests/ObservabilityTests.swift b/ios/Tests/ObservabilityTests.swift
+--- a/ios/Tests/ObservabilityTests.swift
++++ b/ios/Tests/ObservabilityTests.swift
+@@ -67,7 +67,7 @@
+
+   @Test
+-  func `nil config defaults dispatchingEnabled true and dispatchInDebug false`() {
++  func `nil config disables dispatch`() {
+     #expect(
+-      ObservabilityManager.shouldDispatch(config: nil, isDev: false, isInSample: true) == true
++      ObservabilityManager.shouldDispatch(config: nil, isDev: false, isInSample: true) == false
+     )
+     #expect(
+diff --git a/android/src/main/java/expo/modules/observe/ObservePreferences.kt b/android/src/main/java/expo/modules/observe/ObservePreferences.kt
+--- a/android/src/main/java/expo/modules/observe/ObservePreferences.kt
++++ b/android/src/main/java/expo/modules/observe/ObservePreferences.kt
+@@ -7,5 +7,4 @@
+
+ private const val PREFS_NAME = "dev.expo.observe"
+-private const val KEY_CONFIG = "config"
+ private const val KEY_BUNDLE_DEFAULTS = "bundleDefaults"
+ private const val KEY_LAST_DISPATCHED_METRIC_ID = "lastDispatchedMetricId"
+@@ -33,15 +32,11 @@
+
+ object ObservePreferences {
+-  fun getConfig(context: Context): PersistedConfig? {
+-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+-    val json = prefs.getString(KEY_CONFIG, null) ?: return null
+-    return runCatching { Json.decodeFromString<PersistedConfig>(json) }.getOrNull()
+-  }
++  // Chapter must confirm consent again on each launch before any native dispatch.
++  @Volatile private var sessionConfig: PersistedConfig? = null
++
++  fun getConfig(context: Context): PersistedConfig? = sessionConfig
+
+   fun setConfig(context: Context, config: PersistedConfig) {
+-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+-    prefs.edit(commit = true) {
+-      putString(KEY_CONFIG, Json.encodeToString(config))
+-    }
++    sessionConfig = config
+   }
+
+diff --git a/android/src/main/java/expo/modules/observe/ObservabilityManager.kt b/android/src/main/java/expo/modules/observe/ObservabilityManager.kt
+--- a/android/src/main/java/expo/modules/observe/ObservabilityManager.kt
++++ b/android/src/main/java/expo/modules/observe/ObservabilityManager.kt
+@@ -135,7 +135,7 @@
+     }
+
++    val config = ObservePreferences.getConfig(context) ?: return
+     repairMetricCursorIfStale(context, sessionManager)
+-    val config = ObservePreferences.getConfig(context)
+-    if (!shouldDispatch(config, config?.sampleRate)) {
++    if (!shouldDispatch(config, config.sampleRate)) {
+       val maxId = sessionManager.getMaxMetricId() ?: -1
+       if (ObservePreferences.getLastDispatchedMetricId(context) != maxId) {
+@@ -215,9 +215,9 @@
+     }
+
++    val config = ObservePreferences.getConfig(context) ?: return
+     repairLogCursorIfStale(context, sessionManager)
+-    val config = ObservePreferences.getConfig(context)
+     // Installations in-sample for `sampleRate` send all logs. Errors use the higher of the two rates.
+-    val dispatchLogsAndErrors = shouldDispatch(config, config?.sampleRate)
+-    val dispatchErrors = shouldDispatch(config, config?.errorSampleRate ?: config?.sampleRate)
++    val dispatchLogsAndErrors = shouldDispatch(config, config.sampleRate)
++    val dispatchErrors = shouldDispatch(config, config.errorSampleRate ?: config.sampleRate)
+     if (!dispatchLogsAndErrors && !dispatchErrors) {
+       val maxId = sessionManager.getMaxLogId() ?: -1
+@@ -308,6 +308,6 @@
+     }
+
+-    val config = ObservePreferences.getConfig(context)
+-    if (!shouldDispatch(config, config?.sampleRate)) {
++    val config = ObservePreferences.getConfig(context) ?: return
++    if (!shouldDispatch(config, config.sampleRate)) {
+       // Mirrors metrics/logs advancing the cursor past rows they won't send.
+       sessionManager.getMaxSpanId()?.let { sessionManager.deleteSpansUpTo(it) }
+@@ -387,5 +387,5 @@
+
+   private fun shouldDispatch(config: PersistedConfig?, rate: Double?): Boolean {
+-    val dispatchingEnabled = config?.dispatchingEnabled ?: true
++    val dispatchingEnabled = config?.dispatchingEnabled ?: false
+     val dispatchInDebug = config?.dispatchInDebug ?: false
+     // `isDev` is the OR of the JS-bundle dev flag (pushed via `setBundleDefaults` on JS

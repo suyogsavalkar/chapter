@@ -5,7 +5,7 @@ import { msg } from "gt-react-native";
 import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
 
 const MOBILE_PAIRING_URL_PARAM = "pairingUrl";
-// T3 Code's schemes stay readable so a QR code from a T3 Code server still pairs. This app never
+// Chapter's schemes stay readable so a QR code from a Chapter server still pairs. This app never
 // registers them, so the system never sends it their links.
 const MOBILE_PAIRING_DEEP_LINK_PROTOCOLS = new Set([
   "chapter:",

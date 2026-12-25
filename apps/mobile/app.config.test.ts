@@ -38,7 +38,7 @@ it.each([
   ["production", "Chapter", "chapter", "com.suyogsavalkar.chapter"],
   ["preview", "Chapter Preview", "chapter-preview", "com.suyogsavalkar.chapter.preview"],
   ["development", "Chapter Dev", "chapter-dev", "com.suyogsavalkar.chapter.dev"],
-])("isolates APP_VARIANT=%j from T3 Code", async (value, name, scheme, identifier) => {
+])("isolates APP_VARIANT=%j from Chapter", async (value, name, scheme, identifier) => {
   const config = await loadConfig(value);
   expect(config).toMatchObject({
     name,
@@ -59,10 +59,31 @@ it.each([
       appGroupId: `group.${identifier}`,
     },
   });
-  // No T3 Code install ID, team, EAS project, scheme, domain or name may reach a build.
+  // No Chapter install ID, team, EAS project, scheme, domain or name may reach a build.
   expect(JSON.stringify(config)).not.toMatch(
     /t3tools|t3code|t3-code|t3 code|t3\.codes|pingdotgg|ARK85ZXQ4Z|d763fcb8/i,
   );
+});
+
+it("sends diagnostics only to endpoints named for Chapter", async () => {
+  const copied = await loadConfig("production", { T3CODE_RELAY_URL: "https://relay.t3.codes" });
+  expect(copied.extra).toMatchObject({
+    observability: {
+      crashReportsUrl: null,
+      clientAnalytics: false,
+      tracesUrl: null,
+      tracesDataset: null,
+      tracesToken: null,
+    },
+    eas: { observe: { endpointUrl: "https://observe.invalid" } },
+  });
+
+  const endpoint = "https://crash.chapter.test/v1/mobile/observe";
+  const configured = await loadConfig("production", { CHAPTER_MOBILE_CRASH_REPORTS_URL: endpoint });
+  expect(configured.extra).toMatchObject({
+    observability: { crashReportsUrl: endpoint },
+    eas: { observe: { endpointUrl: endpoint } },
+  });
 });
 
 it("checks for updates only in its own EAS project", async () => {

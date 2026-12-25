@@ -12,7 +12,9 @@ export const FEEDBACK_TRACE_TURNS = 5;
 
 const reportFields = {
   kind: AgentFeedbackKind,
-  subject: Schema.String.annotate({ description: "T3 tool name, `t3` command, or `general`." }),
+  subject: Schema.String.annotate({
+    description: "Chapter tool name, `chapter` command, or `general`.",
+  }),
   expected: FeedbackText,
   actual: FeedbackText,
   workaround: FeedbackText.annotate({ description: "What you did instead, or empty." }),
@@ -72,7 +74,7 @@ export const FeedbackAwaitingApproval = Schema.Struct({
 export type FeedbackAwaitingApproval = typeof FeedbackAwaitingApproval.Type;
 
 export const FEEDBACK_OFF_MESSAGE =
-  "Agent feedback is off. Turn it on in T3 Code under Settings > Maintenance, then try again.";
+  "Agent feedback is off. It needs a feedback destination (CHAPTER_TELEMETRY_HOST) on this computer and Agent feedback turned on in Settings > Maintenance.";
 
 export class FeedbackOffError extends Schema.TaggedError<FeedbackOffError>()(
   "FeedbackOffError",
@@ -87,7 +89,7 @@ export type FeedbackSource = "mcp" | "cli";
 
 // Requested reports count when their card is shown, unprompted ones when stored.
 export const MAX_REPORTS_PER_TURN = 3;
-// Reports from no turn, such as `t3 feedback`, have no turn to count in.
+// Reports from no turn, such as `chapter feedback`, have no turn to count in.
 export const MAX_REPORTS_OUTSIDE_TURNS_PER_HOUR = 10;
 
 // One machine sends a problem (a subject and the failed call it follows) once in this long, so a
@@ -130,116 +132,116 @@ export class FeedbackStorageError extends Schema.TaggedError<FeedbackStorageErro
   }
 }
 
-/** The MCP client label `t3 feedback` signs in with, so its reports count as `cli`. */
-export const FEEDBACK_CLI_CLIENT_LABEL = "t3 feedback cli";
+/** The MCP client label `chapter feedback` signs in with, so its reports count as `cli`. */
+export const FEEDBACK_CLI_CLIENT_LABEL = "chapter feedback cli";
 
-/** Listed `t3` command paths a report may name. */
-const T3_CLI_COMMANDS: ReadonlyArray<string> = [
-  "t3",
-  "t3 help",
-  "t3 serve",
-  "t3 app",
-  "t3 pair",
-  "t3 auth",
-  "t3 auth connect-device",
-  "t3 auth connect-device approve",
-  "t3 auth connect-device list",
-  "t3 auth connect-device revoke",
-  "t3 auth pairing",
-  "t3 auth pairing create",
-  "t3 auth pairing list",
-  "t3 auth pairing revoke",
-  "t3 auth session",
-  "t3 auth session issue",
-  "t3 auth session list",
-  "t3 auth session revoke",
-  "t3 environment",
-  "t3 environment name",
-  "t3 environment link",
-  "t3 environment list",
-  "t3 environment unlink",
-  "t3 mcp",
-  "t3 mcp url",
-  "t3 browser",
-  "t3 browser open",
-  "t3 browser setup",
-  "t3 project",
-  "t3 project add",
-  "t3 project remove",
-  "t3 project rename",
-  "t3 thread",
-  "t3 thread list",
-  "t3 thread start",
-  "t3 thread send",
-  "t3 thread show",
-  "t3 thread configure",
-  "t3 thread settle",
-  "t3 thread unsettle",
-  "t3 usage",
-  "t3 usage limits",
-  "t3 usage tokens",
-  "t3 usage cost",
-  "t3 feedback",
-  "t3 feedback list",
-  "t3 workflow",
-  "t3 workflow start",
-  "t3 workflow list",
-  "t3 workflow show",
-  "t3 workflow resume",
-  "t3 workflow cancel",
-  "t3 workflow signal",
-  "t3 workflow withdraw",
-  "t3 workflow questions",
-  "t3 workflow hooks",
-  "t3 workflow store",
-  "t3 workflow store list",
-  "t3 workflow store set",
-  "t3 workflow store delete",
-  "t3 up",
-  "t3 status",
-  "t3 service",
-  "t3 service install",
-  "t3 service restart",
-  "t3 service uninstall",
-  "t3 service status",
-  "t3 service protect",
-  "t3 update",
-  "t3 install",
-  "t3 uninstall",
-  "t3 theme",
-  "t3 theme set",
-  "t3 theme clear",
-  "t3 theme show",
-  "t3 trace",
-  "t3 trace summary",
-  "t3 doctor",
-  "t3 policy",
-  "t3 policy show",
-  "t3 policy check",
-  "t3 policy templates",
-  "t3 policy settings",
-  "t3 policy sign",
-  "t3 triage",
-  "t3 connect",
-  "t3 connect link",
-  "t3 connect login",
-  "t3 connect logout",
-  "t3 connect publish",
-  "t3 connect request",
-  "t3 connect request status",
-  "t3 connect request cancel",
-  "t3 connect status",
-  "t3 connect unlink",
+/** Listed `chapter` command paths a report may name. */
+const CHAPTER_CLI_COMMANDS: ReadonlyArray<string> = [
+  "chapter",
+  "chapter help",
+  "chapter serve",
+  "chapter app",
+  "chapter pair",
+  "chapter auth",
+  "chapter auth connect-device",
+  "chapter auth connect-device approve",
+  "chapter auth connect-device list",
+  "chapter auth connect-device revoke",
+  "chapter auth pairing",
+  "chapter auth pairing create",
+  "chapter auth pairing list",
+  "chapter auth pairing revoke",
+  "chapter auth session",
+  "chapter auth session issue",
+  "chapter auth session list",
+  "chapter auth session revoke",
+  "chapter environment",
+  "chapter environment name",
+  "chapter environment link",
+  "chapter environment list",
+  "chapter environment unlink",
+  "chapter mcp",
+  "chapter mcp url",
+  "chapter browser",
+  "chapter browser open",
+  "chapter browser setup",
+  "chapter project",
+  "chapter project add",
+  "chapter project remove",
+  "chapter project rename",
+  "chapter thread",
+  "chapter thread list",
+  "chapter thread start",
+  "chapter thread send",
+  "chapter thread show",
+  "chapter thread configure",
+  "chapter thread settle",
+  "chapter thread unsettle",
+  "chapter usage",
+  "chapter usage limits",
+  "chapter usage tokens",
+  "chapter usage cost",
+  "chapter feedback",
+  "chapter feedback list",
+  "chapter workflow",
+  "chapter workflow start",
+  "chapter workflow list",
+  "chapter workflow show",
+  "chapter workflow resume",
+  "chapter workflow cancel",
+  "chapter workflow signal",
+  "chapter workflow withdraw",
+  "chapter workflow questions",
+  "chapter workflow hooks",
+  "chapter workflow store",
+  "chapter workflow store list",
+  "chapter workflow store set",
+  "chapter workflow store delete",
+  "chapter up",
+  "chapter status",
+  "chapter service",
+  "chapter service install",
+  "chapter service restart",
+  "chapter service uninstall",
+  "chapter service status",
+  "chapter service protect",
+  "chapter update",
+  "chapter install",
+  "chapter uninstall",
+  "chapter theme",
+  "chapter theme set",
+  "chapter theme clear",
+  "chapter theme show",
+  "chapter trace",
+  "chapter trace summary",
+  "chapter doctor",
+  "chapter policy",
+  "chapter policy show",
+  "chapter policy check",
+  "chapter policy templates",
+  "chapter policy settings",
+  "chapter policy sign",
+  "chapter triage",
+  "chapter connect",
+  "chapter connect link",
+  "chapter connect login",
+  "chapter connect logout",
+  "chapter connect publish",
+  "chapter connect request",
+  "chapter connect request status",
+  "chapter connect request cancel",
+  "chapter connect status",
+  "chapter connect unlink",
 ];
 
 export type FeedbackInput = typeof FeedbackInput.Type;
 export type FeedbackReport = typeof FeedbackReport.Type;
 
 // The shared resolver knows the presented tools; the prefix covers the rest, such as these.
-// Codex also registers `t3-code-direct` for T3 tools it keeps out of Code Mode.
+// Codex also registers `t3-code-direct` for Chapter tools it keeps out of Code Mode.
 const T3_PREFIX = /^(?:mcp[-_]{1,2})?t3[-_]?code(?:[-_]direct)?(?:_{1,2}|[.:/])/iu;
 
-/** The bare name of a registered T3 tool however a provider prefixed it, else undefined. */
+/** The bare name of a registered Chapter tool however a provider prefixed it, else undefined. */
 export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>) => {
   const tool = resolveT3McpToolId(name) ?? name.replace(T3_PREFIX, "");
   if (toolNames.includes(tool)) return tool;
@@ -251,12 +253,12 @@ export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>
 };
 
 /**
- * The stored subject: a T3 tool, a `t3` command, or `general` for anything else. An agent names
+ * The stored subject: a Chapter tool, a `chapter` command, or `general` for anything else. An agent names
  * what it had trouble with, such as a bundled CLI; refusing that loses the report, and storing it
  * would send its free text.
  */
 export const resolveFeedbackSubject = (value: string, toolNames: ReadonlyArray<string>) => {
   const subject = value.trim();
-  if (T3_CLI_COMMANDS.includes(subject)) return subject;
+  if (CHAPTER_CLI_COMMANDS.includes(subject)) return subject;
   return resolveT3ToolName(subject, toolNames) ?? "general";
 };

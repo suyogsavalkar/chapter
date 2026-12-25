@@ -6,7 +6,11 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import type { OtlpEndpointSource, ServerTelemetryStatus } from "@t3tools/contracts/server";
+import {
+  TELEMETRY_DESTINATION_VARIABLE,
+  type OtlpEndpointSource,
+  type ServerTelemetryStatus,
+} from "@t3tools/contracts/server";
 import {
   DEFAULT_TELEMETRY_TIER,
   isTelemetryTier,
@@ -182,7 +186,7 @@ const exporter = (name: string): Config.Config<Setting<Exporter>> =>
         ? { value }
         : {
             value,
-            warning: `${name} names ${ignored.join(", ")}, which T3 Code does not export to, so ${ignored.length === 1 ? "it was" : "they were"} ignored`,
+            warning: `${name} names ${ignored.join(", ")}, which Chapter does not export to, so ${ignored.length === 1 ? "it was" : "they were"} ignored`,
           };
     }),
   );
@@ -341,15 +345,34 @@ const CI_VARIABLES = [
   "APPVEYOR",
 ] as const;
 
-/** CI runs are not installs, so telemetry is off there unless a T3 Code variable says otherwise. */
+/** CI runs are not installs, so telemetry is off there unless a Chapter variable says otherwise. */
 const isCiEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
   CI_VARIABLES.some((name) => {
     const value = env[name]?.trim().toLowerCase();
     return value !== undefined && value !== "" && value !== "false" && value !== "0";
   });
 
+// Chapter is a fork: its data never goes to the upstream service, even when a copied value names it.
+const UPSTREAM_HOST = /(^|\.)(t3\.(codes|tools|chat)|ping\.gg)$/u;
+
 /**
- * The tier a host runs at and what locks it. Precedence: managed policy, `DO_NOT_TRACK`,
+ * The origin this host sends usage events and feedback to, or undefined when none is configured.
+ * `T3CODE_TELEMETRY_HOST` is ignored on purpose: a copied upstream environment can still hold it.
+ */
+export function telemetryDestination(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const url = Option.getOrUndefined(
+    parseHttpUrl(env[TELEMETRY_DESTINATION_VARIABLE]?.trim() ?? ""),
+  );
+  if (url === undefined || UPSTREAM_HOST.test(url.hostname.replace(/\.$/u, ""))) return undefined;
+  const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  return url.protocol === "https:" || isLoopback ? url.origin : undefined;
+}
+
+/**
+ * The tier a host runs at and what locks it. Precedence: managed policy, a missing destination,
+ * `DO_NOT_TRACK`,
  * `T3CODE_TELEMETRY_ENABLED=false`, `T3CODE_TELEMETRY_TIER`, `T3CODE_TELEMETRY_ENABLED=true`,
  * CI detection, then the saved choice. An opt-out always wins over an opt-in.
  */
@@ -376,6 +399,9 @@ export function resolveTelemetryStatus(input: {
   if (input.deniedByPolicy !== undefined) {
     return locked("off", input.deniedByPolicy.trim(), "managed_policy");
   }
+  if (telemetryDestination(input.env) === undefined) {
+    return locked("off", TELEMETRY_DESTINATION_VARIABLE);
+  }
   if (T3CODE_TRUE.includes(read("DO_NOT_TRACK"))) return locked("off", "DO_NOT_TRACK");
   const enabled = read("T3CODE_TELEMETRY_ENABLED");
   if (T3CODE_FALSE.includes(enabled)) return locked("off", "T3CODE_TELEMETRY_ENABLED");
@@ -392,7 +418,10 @@ export function resolveTelemetryStatus(input: {
   return { effectiveTier: configuredTier, configuredTier };
 }
 
-/** Relay traces follow the telemetry tier, and the OTel SDK kill switches also stop them. */
+/**
+ * Relay traces follow the telemetry tier, and the OTel SDK kill switches also stop them. Without a
+ * saved tier this answers only whether the environment allows them.
+ */
 export const isRelayTracingEnabled = (
   env: Readonly<Record<string, string | undefined>>,
   telemetry?: Omit<Parameters<typeof resolveTelemetryStatus>[0], "env">,
@@ -400,8 +429,11 @@ export const isRelayTracingEnabled = (
   Config.all(sdkFlags).pipe(
     Effect.map(
       ({ t3, spec }) =>
-        resolveTelemetryStatus({ env, ...telemetry }).effectiveTier !== "off" &&
-        !(t3.value ?? spec.value ?? false),
+        resolveTelemetryStatus({
+          env,
+          deniedByPolicy: telemetry?.deniedByPolicy,
+          configuredTier: telemetry?.configuredTier ?? "minimal",
+        }).effectiveTier !== "off" && !(t3.value ?? spec.value ?? false),
     ),
     Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
     Effect.orDie,

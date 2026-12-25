@@ -111,13 +111,17 @@ export function AgentActivityWidget(
     ...(deepLink ? [widgetURL(deepLink)] : []),
   ];
 
-  // The template image ignores frame/foregroundStyle applied to itself; size
-  // and tint it through a container the resizable image fills.
+  // Images ignore frame/foregroundStyle applied to themselves; size and tint them through a
+  // container the resizable image fills. System tints keep only an image's alpha, which would
+  // flatten the full-color logo, so those modes get the single-color mark.
   const renderLogo = (height: number) => (
     <HStack
-      modifiers={[frame({ width: height * 1.5, height }), foregroundStyle(primaryForeground)]}
+      modifiers={[
+        frame({ width: monochrome ? height : height * 1.07, height }),
+        foregroundStyle(primaryForeground),
+      ]}
     >
-      <Image assetName="T3Mark" modifiers={[resizable()]} />
+      <Image assetName={monochrome ? "SkipMark" : "Skip"} modifiers={[resizable()]} />
     </HStack>
   );
 
@@ -173,7 +177,7 @@ export function AgentActivityWidget(
   return (
     <VStack alignment="leading" spacing={accessory ? 2 : 8} modifiers={rootModifiers}>
       <HStack spacing={6} alignment="center">
-        {accessory ? null : renderLogo(13)}
+        {accessory ? null : renderLogo(17)}
         <Text
           modifiers={[
             font({ weight: "semibold", size: 12 }),
@@ -181,7 +185,6 @@ export function AgentActivityWidget(
             lineLimit(1),
           ]}
         >
-          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product name */}
           {summary || (accessory ? "Chapter" : "")}
         </Text>
         <Spacer minLength={0} />

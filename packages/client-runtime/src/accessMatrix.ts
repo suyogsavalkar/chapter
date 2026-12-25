@@ -8,6 +8,7 @@ import {
   type AuthClientMetadata,
   type AuthSessionState,
   AuthTerminalOperateScope,
+  peerLinkMachineLabel,
   sessionGrantsScope,
 } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -47,9 +48,8 @@ import { formatRelativeTimeLabel } from "./relativeTime.ts";
 import { environmentRequestFailure } from "./rpc/http.ts";
 import type { AtomCommandResult } from "./state/runtime.ts";
 
-// The server's `MCP_CLIENT_SUBJECT` and `LINK_CLIENT_NAME_PREFIX`.
+// The server's `MCP_CLIENT_SUBJECT`.
 const MCP_CLIENT_SUBJECT = "mcp-client";
-const LINKED_MACHINE_PREFIX = "T3 Code · ";
 
 export interface AccessEnvironment extends MatrixEnvironment {
   /** "denied": this client may not see who has access. "pending" also while offline. */
@@ -147,7 +147,7 @@ export interface AccessPlace {
   readonly environment: AccessEnvironment;
   /** The one connected last comes first. */
   readonly sessions: ReadonlyArray<AccessClientSession>;
-  /** The T3 Connect approval, which lets a device in even while it has no session. */
+  /** The Chapter Connect approval, which lets a device in even while it has no session. */
   readonly approved: AuthConnectDevice | null;
 }
 
@@ -232,7 +232,7 @@ function accessPlaceName(
   return session === undefined ? deviceName(approved, resolve) : clientSessionName(session);
 }
 
-/** What a T3 Connect device calls itself. */
+/** What a Chapter Connect device calls itself. */
 const deviceName = (
   device: { readonly client?: AuthClientMetadata | undefined } | null | undefined,
   resolve: M,
@@ -579,22 +579,24 @@ function linkedMachineName(
   session: Pick<AccessClientSession, "subject" | "client">,
 ): string | null {
   const label = session.client.label;
-  return session.subject === MCP_CLIENT_SUBJECT && label?.startsWith(LINKED_MACHINE_PREFIX)
-    ? label.slice(LINKED_MACHINE_PREFIX.length).trim() || null
+  return session.subject === MCP_CLIENT_SUBJECT && label
+    ? peerLinkMachineLabel(label)?.trim() || null
     : null;
 }
 
 const linkedMachine = (kind: AccessClientRow["kind"], places: ReadonlyArray<AccessPlace>) =>
   kind === "sessions" ? linkedMachineName(places[0]!.sessions[0]!) : null;
 
-const lookAlikeKey = (session: AccessClientSession) =>
-  JSON.stringify([
-    linkedMachineName(session) !== null,
-    clientSessionName(session),
+const lookAlikeKey = (session: AccessClientSession) => {
+  const machine = linkedMachineName(session);
+  return JSON.stringify([
+    machine !== null,
+    machine ?? clientSessionName(session),
     session.client.deviceType,
     session.client.os ?? null,
     session.client.browser ?? null,
   ]);
+};
 
 const sessionCount = (count: number, resolve: M) =>
   resolve(
@@ -854,7 +856,7 @@ export function deviceRevocationCopy(
       ...(usesConnect && returns.length > 0
         ? [
             resolve(
-              msg`On ${{ environments: labels(returns) }} it can sign back in through T3 Connect, because approval is off.`,
+              msg`On ${{ environments: labels(returns) }} it can sign back in through Chapter Connect, because approval is off.`,
             ),
           ]
         : []),
@@ -1075,7 +1077,7 @@ export function otherClientsRevocationCopy(
         ? []
         : [
             resolve(
-              msg`On ${{ environments: labels(returns) }} they can sign back in through T3 Connect, because approval is off.`,
+              msg`On ${{ environments: labels(returns) }} they can sign back in through Chapter Connect, because approval is off.`,
             ),
           ]),
     ].join("\n\n"),

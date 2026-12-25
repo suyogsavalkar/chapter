@@ -1,3 +1,4 @@
+import { appScheme } from "../../lib/appScheme";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { msg, useMessages } from "gt-react-native";
 import { Platform } from "react-native";
@@ -68,6 +69,7 @@ export function HardwareKeyboardCommandProvider({
         : resolveThreadReferenceCopyTarget(
             {
               threadRef: activeThreadRef,
+              scheme: appScheme(),
               title: activeThread?.title ?? "",
               pullRequests: activeThread?.pullRequests,
               linkedPullRequestUrl:

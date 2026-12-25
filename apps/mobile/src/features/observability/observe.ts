@@ -1,11 +1,12 @@
 import Constants from "expo-constants";
 import { Observe } from "expo-observe";
 
-// Importing expo-observe installs its global JS error handler; reports leave only through the relay.
-const relayUrl: unknown = Constants.expoConfig?.extra?.relay?.url;
+// Importing expo-observe installs its global JS error handler; reports leave only for this endpoint.
+const crashReportsUrl: unknown = Constants.expoConfig?.extra?.observability?.crashReportsUrl;
 const appVariant: unknown = Constants.expoConfig?.extra?.appVariant;
 
-export const crashReportingAvailable = typeof relayUrl === "string" && relayUrl.trim() !== "";
+export const crashReportingAvailable =
+  typeof crashReportsUrl === "string" && crashReportsUrl.trim() !== "";
 
 interface PromiseRejectionTracker {
   readonly enablePromiseRejectionTracker?: (options: {
@@ -31,33 +32,31 @@ export async function setCrashReportsEnabled(enabled: boolean) {
   const configuration = ++latestConfiguration;
   const dispatchingEnabled = crashReportingAvailable && enabled;
   if (dispatchingEnabled) {
+    configureDispatch(false);
     await Observe.dispatchEvents();
     if (configuration !== latestConfiguration) return;
   }
+  configureDispatch(dispatchingEnabled);
+}
+
+function configureDispatch(dispatchingEnabled: boolean) {
   Observe.configure({
     dispatchingEnabled,
     ...(typeof appVariant === "string" ? { environment: appVariant } : {}),
   });
 }
 
+// Until preferences resolve, native dispatch leaves queued reports untouched. An explicit
+// opt-out discards them, so don't configure it while restoring a previous opt-in.
 if (!crashReportingAvailable) {
-  void setCrashReportsEnabled(false);
+  configureDispatch(false);
 } else {
-  // Observe keeps its last configuration across launches; configuring it off while the setting
-  // loads would drop the last session's native crash. Imported lazily so the persistence graph
-  // never runs ahead of the imports `index.ts` orders first.
-  const changedSinceLoad = () => latestConfiguration !== 0;
   void import("../../persistence/imperative")
     .then(({ loadPreferences }) => loadPreferences())
-    .then(
-      (preferences) =>
-        changedSinceLoad()
-          ? undefined
-          : setCrashReportsEnabled(preferences.crashReportsEnabled !== false),
-      // Observe keeps the last choice it was given, which stands in for the unreadable one.
-      (error: unknown) => console.warn("[observe] could not read the crash report setting", error),
-    )
+    .then((preferences) => {
+      if (latestConfiguration === 0) configureDispatch(preferences.crashReportsEnabled === true);
+    })
     .catch((error: unknown) => {
-      console.warn("[observe] could not apply the crash report setting", error);
+      console.warn("[observe] could not restore the crash report setting", error);
     });
 }
