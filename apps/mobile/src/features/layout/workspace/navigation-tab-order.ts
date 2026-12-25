@@ -74,8 +74,11 @@ export function moveNavigationTab(
   return order;
 }
 
-export function resolveHiddenNavigationTabs(saved?: readonly unknown[]): readonly NavigationTab[] {
-  return [...new Set(saved?.filter(isNavigationTab) ?? [])];
+/** Developer sections start out of the tab bar; a saved choice, even an empty one, wins. */
+export function resolveHiddenNavigationTabs(
+  saved: readonly unknown[] = SHARED_SLOT_TABS,
+): readonly NavigationTab[] {
+  return [...new Set(saved.filter(isNavigationTab))];
 }
 
 export function toggleNavigationTabVisibility(
@@ -86,7 +89,7 @@ export function toggleNavigationTabVisibility(
   return hidden.includes(tab) ? hidden.filter((candidate) => candidate !== tab) : [...hidden, tab];
 }
 
-export function enabledNavigationTabs(saved?: readonly unknown[], hidden?: readonly unknown[]) {
+export function enabledNavigationTabs(saved?: readonly unknown[], hidden: readonly unknown[] = []) {
   const excluded = resolveHiddenNavigationTabs(hidden);
   return resolveNavigationTabOrder(saved).filter((tab) => !excluded.includes(tab));
 }
