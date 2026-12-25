@@ -163,6 +163,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   assistantThreads: Schema.optionalKey(Schema.Boolean),
   /** Creates an assistant without a project, in a folder of its own. */
   assistantWorkspaces: Schema.optionalKey(Schema.Boolean),
+  /** Stores `assistantCover`; older servers drop the field and still accept the command. */
+  assistantCovers: Schema.optionalKey(Schema.Boolean),
   threadProjectFromScratch: Schema.optionalKey(Schema.Boolean),
   threadTitleRegeneration: Schema.optionalKey(Schema.Boolean),
   threadVisitedTracking: Schema.optionalKey(Schema.Boolean),

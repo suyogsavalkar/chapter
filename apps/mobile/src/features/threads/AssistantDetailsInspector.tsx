@@ -1,0 +1,207 @@
+import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { part, plural, useGT, useMessages } from "gt-react-native";
+import { type ReactNode, useState } from "react";
+import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { AssistantAvatar, type AssistantAvatarProps } from "../../components/AssistantAvatar";
+import { ProviderIcon } from "../../components/ProviderIcon";
+import { AppBar } from "../../components/ui/AppBar";
+import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import { groupedListInsets } from "../../components/ui/listMetrics";
+import { ListRow } from "../../components/ui/ListRow";
+import { ListRowLayout } from "../../components/ui/ListRowLayout";
+import { ListSection } from "../../components/ui/ListSection";
+import { ListToggleRow } from "../../components/ui/ListToggleRow";
+import { ScreenContent } from "../../components/ui/ScreenContent";
+import { SheetPane } from "../../components/ui/SheetPane";
+import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { useSetShowCodingTools, useShowCodingTools } from "../../state/assistant-coding-tools";
+import { useEnvironmentServerConfig, useProject, useQuietThreadShell } from "../../state/entities";
+import { useEnvironmentScope } from "../../state/session";
+import { useThreadListActions } from "../home/useThreadListActions";
+import { useThreadHasSubagents } from "./ThreadAgentsSheet";
+
+export interface AssistantCoverEditorProps {
+  readonly threadRef: ScopedThreadRef;
+  /** Returns to the details. */
+  readonly onDone: () => void;
+}
+
+interface AssistantDetailsInspectorProps {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly onOpenTasks: () => void;
+  /** Absent while the assistant has no folder to browse. */
+  readonly onOpenFiles?: (() => void) | undefined;
+  readonly renderAvatar?: ((props: AssistantAvatarProps) => ReactNode) | undefined;
+  /** Drawn in place of the details while the user edits the cover. Without it, Edit cover is off. */
+  readonly renderCoverEditor?: ((props: AssistantCoverEditorProps) => ReactNode) | undefined;
+}
+
+/** The inspector's Assistant pane. Callers key it by thread, which resets the open editor. */
+export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps) {
+  const { environmentId, threadId, renderCoverEditor } = props;
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  const threadRef = { environmentId, threadId };
+  const thread = useQuietThreadShell(threadRef);
+  const [editingCover, setEditingCover] = useState(false);
+  const closeEditor = () => setEditingCover(false);
+  const editor = editingCover ? renderCoverEditor : undefined;
+
+  return (
+    <SheetPane surface="screen">
+      <AppBar
+        title={
+          editor ? gt`Edit cover` : gt({ context: "badge, a persistent assistant" })`Assistant`
+        }
+        onBack={editor ? closeEditor : undefined}
+      />
+      <ScreenContent insetHorizontal>
+        <NativeScrollView
+          nestedScrollEnabled
+          className="flex-1 bg-screen"
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={{
+            ...groupedListInsets(true),
+            gap: 24,
+            paddingTop: 16,
+            paddingBottom: Math.max(insets.bottom, 18) + 18,
+          }}
+        >
+          {editor ? (
+            editor({ threadRef, onDone: closeEditor })
+          ) : thread ? (
+            <AssistantDetails
+              {...props}
+              thread={thread}
+              onEditCover={renderCoverEditor ? () => setEditingCover(true) : undefined}
+            />
+          ) : null}
+        </NativeScrollView>
+      </ScreenContent>
+    </SheetPane>
+  );
+}
+
+function AssistantDetails(
+  props: AssistantDetailsInspectorProps & {
+    readonly thread: EnvironmentThreadShell;
+    readonly onEditCover: (() => void) | undefined;
+  },
+) {
+  const { environmentId, threadId, thread } = props;
+  const gt = useGT();
+  const m = useMessages();
+  const threadRef = { environmentId, threadId };
+  const { renameThread } = useThreadListActions();
+  const canRename = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const showCodingTools = useShowCodingTools(thread);
+  const setShowCodingTools = useSetShowCodingTools();
+  const project = useProject(scopeProjectRef(environmentId, thread.projectId));
+  const hasTasks = useThreadHasSubagents(threadRef);
+  const running = thread.runningSubagentCount ?? 0;
+
+  const instanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+  const provider = useEnvironmentServerConfig(environmentId)?.providers.find(
+    (entry) => entry.instanceId === instanceId,
+  );
+  const { modelLabel } = resolveSubagentMetadata(
+    { model: thread.modelSelection.model, provider },
+    m,
+  );
+  const avatar: AssistantAvatarProps = { threadRef, size: "panel" };
+  const folder = thread.worktreePath ?? project?.workspaceRoot;
+
+  return (
+    <>
+      <View className="items-center gap-3">
+        {props.renderAvatar ? props.renderAvatar(avatar) : <AssistantAvatar {...avatar} />}
+        <Text
+          accessibilityRole="header"
+          textRole="title"
+          className="px-4 text-center font-t3-bold text-foreground"
+        >
+          {thread.title}
+        </Text>
+        <View className="flex-row flex-wrap justify-center gap-2">
+          {canRename ? (
+            <Button
+              size="compact"
+              icon="pencil"
+              label={gt({ context: "verb, thread action" })`Rename`}
+              onPress={() => renameThread(thread)}
+            />
+          ) : null}
+          <Button
+            size="compact"
+            icon="paintbrush"
+            label={gt`Edit cover`}
+            disabled={props.onEditCover === undefined}
+            onPress={() => props.onEditCover?.()}
+          />
+        </View>
+      </View>
+      <ListSection title={gt`Provider and model`}>
+        <ListRowLayout
+          leading={
+            provider ? (
+              <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={22} />
+            ) : undefined
+          }
+          label={modelLabel}
+          detail={provider ? resolveProviderInstanceDisplayName(provider) : undefined}
+        />
+      </ListSection>
+      <ListSection
+        title={gt`Tasks`}
+        footer={
+          hasTasks ? undefined : gt`No tasks yet. Work this assistant hands off shows up here.`
+        }
+      >
+        {hasTasks ? (
+          <ListRow
+            icon="person.2"
+            label={
+              running > 0
+                ? gt`${plural(
+                    { count: running },
+                    {
+                      one: part`${{ count: running }} task running`,
+                      other: part`${{ count: running }} tasks running`,
+                    },
+                  )}`
+                : gt`View tasks`
+            }
+            onPress={props.onOpenTasks}
+          />
+        ) : null}
+      </ListSection>
+      <ListSection title={gt`Workspace`} separated>
+        {project && folder && props.onOpenFiles ? (
+          <ListRow
+            icon="folder"
+            label={gt`Files in ${{ project: project.title }}`}
+            description={folder}
+            onPress={props.onOpenFiles}
+          />
+        ) : null}
+        <ListToggleRow
+          icon="chevron.left.forwardslash.chevron.right"
+          label={gt`Show coding tools`}
+          description={gt`Changes, terminal and pull requests in this chat.`}
+          value={showCodingTools}
+          onValueChange={(show) => setShowCodingTools(thread, show)}
+        />
+      </ListSection>
+    </>
+  );
+}

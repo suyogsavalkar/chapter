@@ -116,6 +116,7 @@ import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
+import { assistantCoverFor } from "@t3tools/shared/assistantCover";
 import { modelSwitchSince } from "./modelSwitch.ts";
 import {
   contextBoundaryOrdinal,
@@ -5136,6 +5137,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       worktreePath: command.worktreePath,
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
       ...(command.threadRole === undefined ? {} : { threadRole: command.threadRole }),
+      ...assistantCoverFor(command),
       ...(group === undefined ? {} : { group }),
       activeProviderThreadId: null,
       pullRequests:
@@ -5620,6 +5622,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Thread ${command.threadId} is the assistant and cannot ${refused}.`,
         });
       }
+    }
+    if (
+      !assistant &&
+      command.type === "thread.metadata.update" &&
+      command.assistantCover !== undefined
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Thread ${command.threadId} is not an assistant and has no cover.`,
+      });
     }
     if (
       command.type === "thread.pull-request.watch" &&
@@ -6534,6 +6547,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...thread,
             ...(command.title === undefined ? {} : { title: command.title, titleRenamed: true }),
             ...(command.threadRole === undefined ? {} : { threadRole: command.threadRole }),
+            ...(command.assistantCover !== undefined || command.threadRole === "assistant"
+              ? assistantCoverFor({
+                  threadRole: "assistant",
+                  title: command.title ?? thread.title,
+                  assistantCover: command.assistantCover ?? thread.assistantCover,
+                })
+              : {}),
             ...(command.threadRole === "assistant" && thread.snoozedUntil != null
               ? { snoozedUntil: null, snoozedAt: null, lastSnoozeWakeAt: now }
               : {}),

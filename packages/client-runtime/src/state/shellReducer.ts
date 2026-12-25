@@ -182,8 +182,9 @@ export function applyShellStreamThreadPatch(
   let next: Record<string, unknown> | undefined;
   for (const key in patchRecord) {
     if (!Object.hasOwn(patchRecord, key)) continue;
+    // An unchanged field has no key. One present but undefined changed to a value this build cannot
+    // read, so the old one goes, as it does in a full row.
     const value = patchRecord[key];
-    if (value === undefined) continue;
     if (sameData(existingRecord[key], value)) continue;
     next ??= { ...existing };
     next[key] = value;

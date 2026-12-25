@@ -41,6 +41,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   Bot,
+  BriefcaseBusinessIcon,
   CircleDotIcon,
   Smartphone,
   ChevronDown,
@@ -183,6 +184,8 @@ export interface RightPanelTabsProps {
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  /** Absent unless the panel belongs to an assistant. */
+  onAddAssistantDetails?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -380,6 +383,8 @@ function RightPanelEmptyState(props: {
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  /** Absent unless the panel belongs to an assistant. */
+  onAddAssistantDetails?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -397,6 +402,19 @@ function RightPanelEmptyState(props: {
   const [highlight, setHighlight] = useState(-1);
 
   const allActions = [
+    ...(props.onAddAssistantDetails
+      ? [
+          {
+            label: msg("Assistant details"),
+            description: msg("See who this assistant is and what it is working on."),
+            icon: BriefcaseBusinessIcon,
+            shortcut: "I",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddAssistantDetails,
+          },
+        ]
+      : []),
     {
       label: msg("Browser"),
       icon: Globe2,
@@ -691,6 +709,8 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "subagents":
       return resolve(msg("Subagents"));
+    case "assistant-details":
+      return resolve(msg({ context: "thread role" })`Assistant`);
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -808,6 +828,8 @@ function SurfaceIcon({
           ) : null}
         </>
       );
+    case "assistant-details":
+      return <BriefcaseBusinessIcon className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1379,6 +1401,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   };
 
   const allAddSurfaceActions = [
+    ...(props.onAddAssistantDetails
+      ? [
+          {
+            label: msg("Assistant details"),
+            icon: BriefcaseBusinessIcon,
+            shortcut: "I",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddAssistantDetails,
+          },
+        ]
+      : []),
     {
       label: msg("Browser"),
       icon: Globe2,
@@ -2018,6 +2052,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddDevice={props.onAddDevice}
             onAddSubagents={props.onAddSubagents}
             onAddSideChat={props.onAddSideChat}
+            onAddAssistantDetails={props.onAddAssistantDetails}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
             diffAvailable={props.diffAvailable}

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { OrchestrationV2ShellHttpSnapshot } from "@t3tools/contracts/orchestrationV2";
+import {
+  OrchestrationV2ShellHttpSnapshot,
+  OrchestrationV2ShellStreamItem,
+} from "@t3tools/contracts/orchestrationV2";
+import { suggestAssistantCover } from "@t3tools/shared/assistantCover";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import * as DateTime from "effect/DateTime";
@@ -308,6 +312,34 @@ describe("applyShellStreamEvents", () => {
     expect(batched.threads[0]?.visibleItemCount).toBe(3);
     expect(batched.threads[0]?.lastVisitedAt).toEqual(later);
     expect(batched.threads[0]?.providerInstanceHistory).toEqual([ProviderInstanceId.make("codex")]);
+  });
+
+  it("drops a cover when a patch replaces it with one this build cannot draw", () => {
+    const decode = Schema.decodeUnknownSync(Schema.toCodecJson(OrchestrationV2ShellStreamItem));
+    const assistantCover = suggestAssistantCover("Editor");
+    const patched = (sequence: number, patch: object) =>
+      decode({
+        kind: "thread.patched",
+        sequence,
+        location: "active",
+        threadId: a.id,
+        patch,
+      }) as ShellStreamEvent;
+    const seed = {
+      ...v2ShellSnapshot,
+      snapshotSequence: 1,
+      threads: [{ ...a, assistantCover }],
+    };
+
+    const renamed = applyShellStreamEvent(seed, patched(2, { title: "Cuts" }));
+    expect(renamed.threads[0]).toMatchObject({ title: "Cuts", assistantCover });
+
+    const newer = applyShellStreamEvent(
+      renamed,
+      patched(3, { assistantCover: { ...assistantCover, background: "future" } }),
+    );
+    expect(newer.threads[0]?.title).toBe("Cuts");
+    expect(newer.threads[0]?.assistantCover).toBeUndefined();
   });
 
   it("flags missing active thread.patched targets without advancing snapshotSequence past them", () => {

@@ -61,6 +61,29 @@ it("leaves the permission mode picked for an assistant alone", () => {
 });
 
 describe("a panel with its coding tabs hidden", () => {
+  it("keeps the assistant's details in front, and one toggle closes and reopens them", () => {
+    setShowCodingTools(ref, true);
+    const { open, setMaximized, toggleAssistantDetailsSurface } = useRightPanelStore.getState();
+    open(ref, "diff");
+    toggleAssistantDetailsSurface(ref);
+    setMaximized(ref, true);
+
+    setShowCodingTools(ref, false);
+    expect(withoutCodingSurfaces(panel())).toMatchObject({
+      isOpen: true,
+      activeSurfaceId: "assistant-details",
+      surfaces: [{ kind: "assistant-details" }],
+    });
+
+    toggleAssistantDetailsSurface(ref);
+    expect(panel().isOpen).toBe(false);
+    expect(panel().maximized).toBeUndefined();
+    toggleAssistantDetailsSurface(ref);
+    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, ref)).toBe(
+      "assistant-details",
+    );
+  });
+
   it("draws nothing for a stored diff, and opens on the launcher when asked", () => {
     useRightPanelStore.getState().open(ref, "diff");
     expect(withoutCodingSurfaces(panel())).toMatchObject({ isOpen: false, surfaces: [] });

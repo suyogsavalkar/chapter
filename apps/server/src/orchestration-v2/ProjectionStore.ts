@@ -2777,6 +2777,9 @@ export function threadShellFromProjection(
     ...(projection.thread.threadRole === undefined
       ? {}
       : { threadRole: projection.thread.threadRole }),
+    ...(projection.thread.assistantCover === undefined
+      ? {}
+      : { assistantCover: projection.thread.assistantCover }),
     lastVisitedAt: projection.thread.lastVisitedAt,
     opens: projection.thread.opens ?? null,
     titleRegeneration: projection.thread.titleRegeneration ?? null,
@@ -3063,6 +3066,9 @@ function shellFromState(input: {
     ...(input.state.thread.threadRole === undefined
       ? {}
       : { threadRole: input.state.thread.threadRole }),
+    ...(input.state.thread.assistantCover === undefined
+      ? {}
+      : { assistantCover: input.state.thread.assistantCover }),
     lastVisitedAt: input.state.thread.lastVisitedAt,
     opens: input.state.thread.opens ?? null,
     titleRegeneration: input.state.thread.titleRegeneration ?? null,

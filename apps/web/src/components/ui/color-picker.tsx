@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react";
 
-import type { HsvColor } from "../../lib/color";
+import type { HsvColor } from "@t3tools/client-runtime/hsv-color";
 import { cn } from "../../lib/utils";
 import { isPressMove } from "~/lib/pressPointer";
 

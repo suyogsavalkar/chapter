@@ -457,6 +457,7 @@ const make = Effect.gen(function* () {
           threadId,
           projectId,
           threadRole: "assistant",
+          ...(input.assistantCover === undefined ? {} : { assistantCover: input.assistantCover }),
           title: input.title,
           createdBy: "user",
           creationSource: input.creationSource,

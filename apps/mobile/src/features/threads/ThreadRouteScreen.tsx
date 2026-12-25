@@ -109,6 +109,7 @@ import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./T
 import { draftRouteIdentity } from "./thread-route-state";
 import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTaskDraftRouteScreen";
 import { GitOverviewSheet } from "./git/GitOverviewSheet";
+import { AssistantDetailsInspector } from "./AssistantDetailsInspector";
 import { ThreadAgentsSheet, useThreadHasSubagents } from "./ThreadAgentsSheet";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -929,6 +930,7 @@ function ThreadRouteContent(
           ? "route"
           : chosenInspectorMode;
     if (mode === "git" && !showCodingTools) return null;
+    if (mode === "assistant" && !(selectedThread && isAssistantThread(selectedThread))) return null;
     return mode === "files" && selectedThreadCwd === null ? null : mode;
   })();
   const revealPreview = useEffectEvent(() => showInspector());
@@ -1026,6 +1028,11 @@ function ThreadRouteContent(
     setChosenInspectorMode("agents");
     showInspector();
   };
+  const handleOpenAssistantInspector = () => {
+    navigation.setParams({ inspector: undefined });
+    setChosenInspectorMode("assistant");
+    showInspector();
+  };
   useHardwareKeyboardCommand(
     props.inspectorPresentation ? EMPTY_THREAD_KEYBOARD_COMMANDS : AGENTS_THREAD_KEYBOARD_COMMANDS,
     () => {
@@ -1060,6 +1067,17 @@ function ThreadRouteContent(
         active={inspectorMode === "agents"}
         environmentId={environmentId}
         threadId={ThreadId.make(threadId)}
+      />
+    ) : null;
+  const renderAssistantInspector = () =>
+    environmentId !== null && threadId !== null ? (
+      <AssistantInspectorWhileVisible
+        key={`${environmentId}:${threadId}`}
+        active={inspectorMode === "assistant"}
+        environmentId={environmentId}
+        threadId={ThreadId.make(threadId)}
+        onOpenTasks={handleOpenAgentsInspector}
+        onOpenFiles={selectedThreadCwd === null ? undefined : handleOpenFilesInspector}
       />
     ) : null;
   const renderFilesInspector = () =>
@@ -1123,6 +1141,7 @@ function ThreadRouteContent(
             { key: "files", render: renderFilesInspector, prewarm: true },
             ...(showCodingTools ? [{ key: "git", render: renderGitInspector, prewarm: true }] : []),
             { key: "agents", render: renderAgentsInspector },
+            { key: "assistant", render: renderAssistantInspector },
             ...(props.renderInspector ? [{ key: "route", render: props.renderInspector }] : []),
           ],
         };
@@ -1579,6 +1598,14 @@ function ThreadRouteContent(
     props.inspectorPresentation ? null : selectedThreadDetailRef,
   );
   const activityItems: AppBarMenuItem[] = [];
+  if (selectedThread && isAssistantThread(selectedThread) && !props.inspectorPresentation) {
+    activityItems.push({
+      id: "thread-assistant",
+      title: gt`Assistant details`,
+      icon: "briefcase",
+      onPress: handleOpenAssistantInspector,
+    });
+  }
   if (hasSubagents && !props.inspectorPresentation) {
     activityItems.push({
       id: "thread-agents",
@@ -1813,4 +1840,14 @@ function ThreadAgentsInspectorWhileVisible(props: {
       route={{ params: { environmentId: props.environmentId, threadId: props.threadId } }}
     />
   );
+}
+
+function AssistantInspectorWhileVisible(
+  props: { readonly active: boolean } & ComponentProps<typeof AssistantDetailsInspector>,
+) {
+  const { panes } = useWorkspacePaneState();
+  const closeInspectorSheet = use(InspectorSheetContext);
+  const { active, ...details } = props;
+  if (!active || (!panes.auxiliaryPaneVisible && closeInspectorSheet === null)) return null;
+  return <AssistantDetailsInspector {...details} />;
 }
