@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { hexToHsv, hsvToHex } from "./color";
+import { hexToHsv, hsvToHex } from "./hsvColor.ts";
 
 describe("picker color conversion", () => {
   it.each(["#000000", "#ff0000", "#00ff00", "#2563eb"])(

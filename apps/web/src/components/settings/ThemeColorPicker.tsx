@@ -3,7 +3,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import type { MessageResolver } from "../../i18n/messages";
 import { isThemeColor, themeColorToHex, type ThemeColorRole } from "../../themePalette";
 import { cn } from "../../lib/utils";
-import { hexToHsv, hsvToHex, type HsvColor } from "../../lib/color";
+import { hexToHsv, hsvToHex, type HsvColor } from "@t3tools/client-runtime/hsv-color";
 import { ColorHueSlider, ColorSaturationValuePlane } from "../ui/color-picker";
 import { Input } from "../ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";

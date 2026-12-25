@@ -116,6 +116,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         group: _group,
         // The source stays the assistant; its forks and side chats are standard threads.
         threadRole: _threadRole,
+        assistantCover: _assistantCover,
         ...inherited
       } = input.sourceProjection.thread;
       const contextThreadId = input.sideChat ? null : sideChatContextThreadId(sourceLineage);

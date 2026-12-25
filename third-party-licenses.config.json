@@ -141,6 +141,20 @@
       "sourceUrl": "https://github.com/ryanoasis/nerd-fonts"
     },
     {
+      "bundles": ["android", "assets", "ios", "mobile", "web"],
+      "license": "OFL-1.1",
+      "name": "Anton",
+      "noticeFile": "apps/web/src/assets/skip/anton-LICENSE.txt",
+      "sourceUrl": "https://github.com/googlefonts/AntonFont"
+    },
+    {
+      "bundles": ["android", "assets", "ios", "mobile", "web"],
+      "license": "OFL-1.1",
+      "name": "Archivo Black",
+      "noticeFile": "apps/web/src/assets/skip/archivo-black-LICENSE.txt",
+      "sourceUrl": "https://github.com/Omnibus-Type/ArchivoBlack"
+    },
+    {
       "bundles": ["android", "assets", "mobile"],
       "license": "Apache-2.0",
       "name": "MesloLGS NF",

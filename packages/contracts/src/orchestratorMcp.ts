@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Struct from "effect/Struct";
 
+import { StoredAssistantCover } from "./assistantCover.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import {
   ContextTransferId,
@@ -845,6 +846,8 @@ export const MAX_HANDOFF_SUBAGENT_BRANCHES = 500;
 
 export const OrchestratorMcpThreadImportInput = Schema.Struct({
   threadRole: Schema.optional(OrchestrationV2ThreadRole),
+  /** Lenient: a newer peer's cover must not stop the move, so an unknown one starts over. */
+  assistantCover: Schema.optional(StoredAssistantCover),
   group: Schema.optional(ThreadGroup),
   /** Where the conversation comes from; with `handoffId`, this names the import. */
   source: Schema.Struct({

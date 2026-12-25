@@ -1,3 +1,4 @@
+import type { AssistantCover } from "@t3tools/contracts/assistantCover";
 import {
   CommandId,
   MessageId,
@@ -153,7 +154,7 @@ const movedBranch = (handoffId: string, index: number, from: string | null) => {
   return `${HandoffGit.MOVED_BRANCH_PREFIX}${handoffId.slice(0, 8)}/${index + 1}-${slug || "subagent"}`;
 };
 
-// An older peer can omit the group, but must not silently lose the branches.
+// An older peer can omit the group and the cover, but must not silently lose the branches.
 const refusesArgument = (failure: OrchestratorMcpFailure, name: string) =>
   failure.code === "invalid_request" &&
   /^Invalid parameters for tool 't3_thread_import': Unknown arguments? (.+?)\. Accepted arguments: /
@@ -867,7 +868,12 @@ const make = Effect.gen(function* () {
         ...(subagentBranches.length === 0 ? {} : { subagentBranches }),
         ...(bundle === undefined ? {} : { bundle }),
       };
-      const importWith = (args: typeof importArgs & { readonly group?: ThreadGroup }) =>
+      const importWith = (
+        args: typeof importArgs & {
+          readonly group?: ThreadGroup;
+          readonly assistantCover?: AssistantCover;
+        },
+      ) =>
         Effect.suspend(() =>
           forwarding.call(
             scope,
@@ -876,16 +882,24 @@ const make = Effect.gen(function* () {
             scratch === undefined ? args : { ...args, scratch },
           ),
         );
-      const group = thread.group;
-      const sendImport = group
-        ? importWith({ ...importArgs, group }).pipe(
-            Effect.catchIf(
-              (error) =>
-                refusesArgument(error, "group") && !refusesArgument(error, "subagentBranches"),
-              () => importWith(importArgs),
-            ),
-          )
-        : importWith(importArgs);
+      const cover = thread.threadRole === "assistant" ? thread.assistantCover : undefined;
+      const extrasWithout = (refused: (name: string) => boolean) => ({
+        ...(thread.group && !refused("group") ? { group: thread.group } : {}),
+        ...(cover && !refused("assistantCover") ? { assistantCover: cover } : {}),
+      });
+      // An older peer names every argument it does not know, so one retry leaves them all out.
+      const sendImport = importWith({ ...importArgs, ...extrasWithout(() => false) }).pipe(
+        Effect.catchIf(
+          (error) =>
+            (refusesArgument(error, "group") || refusesArgument(error, "assistantCover")) &&
+            !refusesArgument(error, "subagentBranches"),
+          (error) =>
+            importWith({
+              ...importArgs,
+              ...extrasWithout((name) => refusesArgument(error, name)),
+            }),
+        ),
+      );
       // Older importers treated a failed shell lookup as absence. Their workspace
       // refusals need an independent read of this exact move before releasing the source.
       const importThere = sendImport.pipe(

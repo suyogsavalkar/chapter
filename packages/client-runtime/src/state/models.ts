@@ -221,6 +221,7 @@ export interface EnvironmentThreadShell {
   readonly branch: string | null;
   readonly worktreePath: string | null;
   readonly threadRole?: OrchestrationV2ThreadShell["threadRole"];
+  readonly assistantCover?: OrchestrationV2ThreadShell["assistantCover"];
   readonly lineage: OrchestrationV2ThreadShell["lineage"];
   readonly forkedFrom: OrchestrationV2ThreadShell["forkedFrom"];
   readonly linkOrigin: OrchestrationV2ThreadShell["linkOrigin"] | null;
@@ -437,6 +438,7 @@ export function presentThreadShell(
         : null,
     issues: thread.issues ?? [],
     ...(thread.threadRole === undefined ? {} : { threadRole: thread.threadRole }),
+    ...(thread.assistantCover === undefined ? {} : { assistantCover: thread.assistantCover }),
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,
     linkOrigin: thread.linkOrigin ?? null,

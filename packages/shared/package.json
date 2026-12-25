@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./appIdentity": "./src/appIdentity.ts",
+    "./assistantCover": "./src/assistantCover.ts",
     "./directoryEntries": "./src/directoryEntries.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": "./src/formatBytes.ts",

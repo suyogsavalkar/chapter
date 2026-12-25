@@ -113,10 +113,13 @@ export const setModelSelection =
   (input: Required<Pick<UpdateThreadMetadataInput, "modelSelection">>): ThreadShellUpdate =>
   (thread) => ({ ...thread, modelSelection: input.modelSelection });
 
-export const rename =
-  (input: Pick<UpdateThreadMetadataInput, "title">): ThreadShellUpdate =>
-  (thread) =>
-    input.title === undefined ? thread : { ...thread, title: input.title };
+export const setIdentity =
+  (input: Pick<UpdateThreadMetadataInput, "title" | "assistantCover">): ThreadShellUpdate =>
+  (thread) => ({
+    ...thread,
+    ...(input.title === undefined ? {} : { title: input.title }),
+    ...(input.assistantCover === undefined ? {} : { assistantCover: input.assistantCover }),
+  });
 
 // As the server does it: seen just before the latest completion, and a snooze that is over ends,
 // or the row would say "Woke" again.

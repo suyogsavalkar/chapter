@@ -1,3 +1,4 @@
+import { suggestAssistantCover } from "@t3tools/shared/assistantCover";
 import * as NodeSqlite from "node:sqlite";
 
 import { assert, it, vi } from "@effect/vitest";
@@ -3837,11 +3838,12 @@ it.effect("a new settlement of a worktree thread queues its settle script in the
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("SQL and memory shells keep the assistant role and its explicit reversal", () =>
+it.effect("SQL and memory shells keep the assistant cover, role, and its explicit reversal", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
     const now = yield* DateTime.now;
     const threadId = ThreadId.make("thread:assistant-role");
+    const assistantCover = { ...suggestAssistantCover("Editor"), title: "Cuts" };
     const expectRole = Effect.fnUntraced(function* (role: "assistant" | "standard" | undefined) {
       const projection = yield* store.getThreadProjection(threadId);
       const snapshot = yield* store.getShellSnapshot();
@@ -3853,6 +3855,16 @@ it.effect("SQL and memory shells keep the assistant role and its explicit revers
           snapshot.threads.find((thread) => thread.id === threadId)?.threadRole,
         ],
         [role, role, role, role],
+      );
+      const cover = role === undefined ? undefined : assistantCover;
+      assert.deepEqual(
+        [
+          projection.thread.assistantCover,
+          ProjectionStore.threadShellFromProjection(projection).assistantCover,
+          (yield* store.getThreadShell(threadId))?.assistantCover,
+          snapshot.threads.find((thread) => thread.id === threadId)?.assistantCover,
+        ],
+        [cover, cover, cover, cover],
       );
     });
     yield* store.apply(
@@ -3866,7 +3878,7 @@ it.effect("SQL and memory shells keep the assistant role and its explicit revers
         type: "thread.metadata-updated",
         threadId,
         occurredAt: now,
-        payload: { ...thread, threadRole },
+        payload: { ...thread, threadRole, assistantCover },
       });
       yield* expectRole(threadRole);
     }

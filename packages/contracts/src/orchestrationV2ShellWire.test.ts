@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
+import type { AssistantCover } from "./assistantCover.ts";
 import { ProjectId, RunId, ThreadId } from "./baseSchemas.ts";
 import { OrchestrationProjectShell } from "./orchestrationProject.ts";
 import {
@@ -552,7 +553,15 @@ describe("compact shell wire codec", () => {
     );
   });
 
-  it("preserves threadRole (omitted, standard, and assistant) and its reversal in sparse patches", () => {
+  it("preserves threadRole and the assistant cover, and drops a cover this build cannot draw", () => {
+    const cover: AssistantCover = {
+      gear: "scout",
+      hat: true,
+      tone: "#4b8d77",
+      background: "cobalt",
+      style: "poster",
+      title: "Deals",
+    };
     const snapshot: OrchestrationV2ShellHttpSnapshot = {
       schemaVersion: 1,
       snapshotSequence: 9,
@@ -560,7 +569,10 @@ describe("compact shell wire codec", () => {
       threads: [
         makeFullThreadShell("thread:role-omitted"),
         makeFullThreadShell("thread:role-standard", { threadRole: "standard" }),
-        makeFullThreadShell("thread:role-assistant", { threadRole: "assistant" }),
+        makeFullThreadShell("thread:role-assistant", {
+          threadRole: "assistant",
+          assistantCover: cover,
+        }),
       ],
       archivedThreads: [],
     };
@@ -576,11 +588,20 @@ describe("compact shell wire codec", () => {
       sequence: 10,
       location: "active",
       threadId: snapshot.threads[2]!.id,
-      patch: { threadRole: "standard" },
+      patch: { threadRole: "standard", assistantCover: { ...cover, hat: false } },
     };
     expect(decodeStreamItem(JSON.parse(JSON.stringify(encodeStreamItem(reverted))))).toEqual(
       reverted,
     );
+
+    const encodeShell = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ThreadShell));
+    const decodeShell = Schema.decodeUnknownSync(Schema.toCodecJson(OrchestrationV2ThreadShell));
+    const newer = decodeShell({
+      ...(encodeShell(snapshot.threads[2]!) as object),
+      assistantCover: { ...cover, background: "from-a-newer-build" },
+    });
+    expect(newer.threadRole).toBe("assistant");
+    expect(newer.assistantCover).toBeUndefined();
   });
 
   it("preserves pullRequests (omitted, explicit [], and non-empty) across compact round-trips", () => {
