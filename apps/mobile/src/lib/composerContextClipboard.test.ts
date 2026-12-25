@@ -252,33 +252,36 @@ describe("mobile context clipboard imports", () => {
     expect(result!.attachments).toHaveLength(1);
   });
 
-  it("pastes a thread link as a chip only where the destination's agent reads its machine", async () => {
-    const text = [
-      "https://app.t3.codes/threads/destination/local-thread",
-      "<t3-thread://v2/source/foreign-thread>",
-    ].join(" ");
-    const result = await importComposerContextClipboard(
-      { text, fragment: "", html: "" },
-      0,
-      new AbortController().signal,
-      0,
-      EnvironmentId.make("destination"),
-    );
-    const [record] = result!.context.records;
-    expect(record).toMatchObject({
-      kind: "thread",
-      environmentId: "destination",
-      threadId: "local-thread",
-    });
-    expect(result!.text).toBe(
-      `[Thread](t3-context://v1/thread/${record!.contextId}) <t3-thread://v2/source/foreign-thread>`,
-    );
-    expect(
-      await importComposerContextClipboard(
-        { text: "plain text", fragment: "", html: "" },
+  it.each(["chapter://", "chapter-dev://", "chapter-preview://", "https://app.t3.codes/"])(
+    "pastes a %s thread link as a chip only where the destination's agent reads its machine",
+    async (prefix) => {
+      const text = [
+        `${prefix}threads/destination/local-thread`,
+        "<t3-thread://v2/source/foreign-thread>",
+      ].join(" ");
+      const result = await importComposerContextClipboard(
+        { text, fragment: "", html: "" },
         0,
         new AbortController().signal,
-      ),
-    ).toBeNull();
-  });
+        0,
+        EnvironmentId.make("destination"),
+      );
+      const [record] = result!.context.records;
+      expect(record).toMatchObject({
+        kind: "thread",
+        environmentId: "destination",
+        threadId: "local-thread",
+      });
+      expect(result!.text).toBe(
+        `[Thread](t3-context://v1/thread/${record!.contextId}) <t3-thread://v2/source/foreign-thread>`,
+      );
+      expect(
+        await importComposerContextClipboard(
+          { text: "plain text", fragment: "", html: "" },
+          0,
+          new AbortController().signal,
+        ),
+      ).toBeNull();
+    },
+  );
 });

@@ -12,6 +12,7 @@ internal object T3ComposerClipboard {
   // Pasted thread links become chips in JS; packages/shared/src/threadLinks.ts parses them.
   fun hasThreadLink(text: String): Boolean =
     text.contains("t3-thread://v2/") || text.contains("chapter://threads/") ||
+      text.contains("chapter-dev://threads/") || text.contains("chapter-preview://threads/") ||
       text.contains("https://app.t3.codes/threads/")
 
   // Clipboard bridges can echo our text back without its HTML context metadata.
