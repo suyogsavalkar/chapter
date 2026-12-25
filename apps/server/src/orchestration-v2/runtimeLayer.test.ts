@@ -1,3 +1,4 @@
+import { suggestAssistantCover } from "@t3tools/shared/assistantCover";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -5450,7 +5451,12 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const fileSystem = yield* FileSystem.FileSystem;
       const threadId = ThreadId.make("assistant-without-project");
-      const create = workspace.createAssistant({ ...assistantInput, threadId });
+      const chosenCover = { ...suggestAssistantCover("Editor"), title: "Hi, Maya" };
+      const create = workspace.createAssistant({
+        ...assistantInput,
+        threadId,
+        assistantCover: chosenCover,
+      });
       const racers = yield* Effect.all([create, create, create], { concurrency: "unbounded" });
       // The client that lost its reply asks again.
       const { projectId } = yield* create;
@@ -5461,10 +5467,11 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
       assert.isTrue(yield* fileSystem.exists(project.workspaceRoot));
       const { threads } = yield* orchestrator.getShellSnapshot({ projectId });
       assert.deepEqual(
-        threads.map(({ id, title, threadRole, worktreePath, creationSource }) => ({
+        threads.map(({ id, title, threadRole, assistantCover, worktreePath, creationSource }) => ({
           id,
           title,
           threadRole,
+          assistantCover,
           worktreePath,
           creationSource,
         })),
@@ -5473,6 +5480,7 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
             id: threadId,
             title: "Maya",
             threadRole: "assistant",
+            assistantCover: chosenCover,
             worktreePath: null,
             creationSource: "mobile",
           },

@@ -1,0 +1,102 @@
+import type { AssistantCover } from "@t3tools/contracts/assistantCover";
+import type { OrchestrationV2ThreadRole } from "@t3tools/contracts/orchestrationV2";
+
+/** Beanie colors. Ember is the color of the knit in the artwork, so it needs no tint. */
+export const BEANIE_TONES = {
+  Ember: "#fe4526",
+  Honey: "#ffae24",
+  Pine: "#4b8d77",
+  Ocean: "#3a83fa",
+  Iris: "#9479aa",
+  Rose: "#b66c78",
+  Ink: "#41434b",
+} as const;
+
+const ROLE_COVERS = {
+  "VC Scout": {
+    gear: "scout",
+    tone: BEANIE_TONES.Ember,
+    background: "cobalt",
+    style: "poster",
+    hat: true,
+  },
+  Analyst: {
+    gear: "readers",
+    tone: BEANIE_TONES.Ink,
+    background: "spruce",
+    style: "heavy",
+    hat: true,
+  },
+  Editor: {
+    gear: "studio",
+    tone: BEANIE_TONES.Iris,
+    background: "clay",
+    style: "poster",
+    hat: true,
+  },
+  Social: {
+    gear: "shades",
+    tone: BEANIE_TONES.Honey,
+    background: "blossom",
+    style: "repeat",
+    hat: true,
+  },
+  Research: {
+    gear: "readers",
+    tone: BEANIE_TONES.Ocean,
+    background: "lavender",
+    style: "heavy",
+    hat: true,
+  },
+  General: {
+    gear: "plain",
+    tone: BEANIE_TONES.Ember,
+    background: "slate",
+    style: "repeat",
+    hat: true,
+  },
+} as const satisfies Record<string, AssistantCover>;
+
+export type AssistantCoverRole = keyof typeof ROLE_COVERS;
+
+const ROLE_WORDS: ReadonlyArray<readonly [AssistantCoverRole, RegExp]> = [
+  ["VC Scout", /^(vcs?|scout|scouting|venture|ventures|investors?|funds?|fundrais\w*)$/],
+  [
+    "Analyst",
+    /^(analysts?|analysis|analytics|data|metrics|financ\w*|account\w*|bookkeep\w*|legal|deals?)$/,
+  ],
+  ["Editor", /^(edit|editor|editing|videos?|audio|podcasts?|footage|clips?|film)$/],
+  [
+    "Social",
+    /^(social|socials|launch|instagram|tiktok|twitter|linkedin|youtube|marketing|community|posts?)$/,
+  ],
+  ["Research", /^(research|researcher|researching|papers?|literature|stud(y|ies)|science)$/],
+];
+
+/**
+ * The role an assistant's name describes. The last word that names one wins, since that is the
+ * job: a "Fund Analyst" is an analyst and "Market Research" is research.
+ */
+export function assistantCoverRole(name: string): AssistantCoverRole {
+  let role: AssistantCoverRole = "General";
+  for (const word of name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+    role = ROLE_WORDS.find(([, pattern]) => pattern.test(word))?.[0] ?? role;
+  }
+  return role;
+}
+
+/** The cover an assistant starts with. Its lettering follows the name, so none is stored. */
+export function suggestAssistantCover(name: string): AssistantCover {
+  return ROLE_COVERS[assistantCoverRole(name)];
+}
+
+/** The `assistantCover` a thread is written with: the chosen one, or an assistant's first. */
+export function assistantCoverFor(thread: {
+  readonly threadRole?: OrchestrationV2ThreadRole | undefined;
+  readonly title: string;
+  readonly assistantCover?: AssistantCover | undefined;
+}): { readonly assistantCover?: AssistantCover } {
+  return thread.threadRole === "assistant"
+    ? { assistantCover: thread.assistantCover ?? suggestAssistantCover(thread.title) }
+    : {};
+}

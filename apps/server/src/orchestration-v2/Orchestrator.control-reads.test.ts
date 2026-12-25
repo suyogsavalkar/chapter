@@ -1,3 +1,4 @@
+import { suggestAssistantCover } from "@t3tools/shared/assistantCover";
 import * as NodeSqlite from "node:sqlite";
 
 import { assert, it } from "@effect/vitest";
@@ -3148,9 +3149,26 @@ it.effect("the assistant refuses settling and snoozing until its role is reverse
         Effect.map((error) => assert.instanceOf(error, Orchestrator.OrchestratorDispatchError)),
       );
 
+    const assistantCover = { ...suggestAssistantCover("Editor"), title: "Cuts" };
+    const setCover = orchestrator.dispatch({
+      type: "thread.metadata.update",
+      ...base(),
+      assistantCover,
+    });
+    yield* isRefused(setCover);
+    yield* setRole("assistant");
+    assert.deepEqual(
+      (yield* projections.getThread(threadId)).assistantCover,
+      suggestAssistantCover("Long history"),
+    );
+    yield* orchestrator.dispatch({ type: "thread.metadata.update", ...base(), assistantCover });
     yield* setRole("assistant");
     const assistant = yield* projections.getThread(threadId);
-    assert.deepInclude(assistant, { title: "Long history", threadRole: "assistant" });
+    assert.deepInclude(assistant, {
+      title: "Long history",
+      threadRole: "assistant",
+      assistantCover,
+    });
     yield* isRefused(orchestrator.dispatch({ type: "thread.settle", ...base() }));
     yield* isRefused(
       orchestrator.dispatch({

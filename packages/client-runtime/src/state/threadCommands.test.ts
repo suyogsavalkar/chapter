@@ -1,3 +1,4 @@
+import { suggestAssistantCover } from "@t3tools/shared/assistantCover";
 import { describe, expect, it } from "@effect/vitest";
 import type { AuthEnvironmentScope, AuthSessionState } from "@t3tools/contracts/auth";
 import {
@@ -528,6 +529,31 @@ describe("remote thread lifecycle commands", () => {
         expect((yield* Fiber.join(result))._tag).toBe("Failure");
         expect(h.registry.get(h.visibleAtom)).toBe(initial);
       }),
+  );
+
+  it.effect("shows a new cover before the reply and sends it", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness();
+      const assistantCover = suggestAssistantCover("Editor");
+      const saved = yield* Effect.forkChild(
+        Effect.exit(
+          h.commands.updateMetadata.run(h.registry, {
+            environmentId: ENVIRONMENT_ID,
+            input: { threadId: THREAD_ID, assistantCover },
+          }),
+        ),
+        { startImmediately: true },
+      );
+      expect(h.registry.get(h.visibleAtom)?.threads[0]).toMatchObject({
+        title: SNAPSHOT.threads[0]!.title,
+        assistantCover,
+      });
+      const { command, reply } = yield* Queue.take(h.requests);
+      expect(command).toMatchObject({ type: "thread.metadata.update", assistantCover });
+      yield* Deferred.fail(reply, new Error("Remote rejected the cover"));
+      expect((yield* Fiber.join(saved))._tag).toBe("Failure");
+      expect(h.registry.get(h.visibleAtom)).toBe(SNAPSHOT);
+    }),
   );
 
   // The socket can close before the reply. Callers stay silent about an interrupt, so an action whose

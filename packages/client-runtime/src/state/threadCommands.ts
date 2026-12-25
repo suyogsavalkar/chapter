@@ -460,7 +460,7 @@ export function createThreadEnvironmentAtoms<R, E>(
       return connection !== null && connectionProjectionPhase(connection[0]) === "disconnected";
     }),
   );
-  const renameMetadata = early(commands.updateMetadata, ThreadShellUpdates.rename);
+  const updateIdentity = early(commands.updateMetadata, ThreadShellUpdates.setIdentity);
   const regenerateTitle = {
     label: commands.armTitleRegeneration.label,
     run: (
@@ -522,7 +522,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     unpin: optimistic.wrap(commands.unpin, () => ThreadShellUpdates.unpin),
     reorderPin: optimistic.wrap(commands.reorderPin, ThreadShellUpdates.reorderPin),
     reorderActive: optimistic.wrap(commands.reorderActive, ThreadShellUpdates.reorderActive),
-    // A new title shows until the server publishes it; other metadata is sent as before.
+    // A new title or cover shows until the server publishes it; other metadata is sent as before.
     updateMetadata: {
       label: commands.updateMetadata.label,
       run: (
@@ -532,10 +532,10 @@ export function createThreadEnvironmentAtoms<R, E>(
           readonly input: UpdateThreadMetadataInput;
         },
       ) =>
-        (target.input.title === undefined ? commands.updateMetadata : renameMetadata).run(
-          registry,
-          target,
-        ),
+        (target.input.title === undefined && target.input.assistantCover === undefined
+          ? commands.updateMetadata
+          : updateIdentity
+        ).run(registry, target),
     },
     setModelSelection: optimistic.wrap(
       commands.setModelSelection,

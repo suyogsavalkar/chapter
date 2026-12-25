@@ -51,6 +51,7 @@ import {
 } from "./baseSchemas.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
+import { AssistantCover, StoredAssistantCover } from "./assistantCover.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
@@ -678,6 +679,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   toolOverrides: Schema.optional(ThreadToolOverrides),
   /** Absent reads as standard. */
   threadRole: Schema.optional(OrchestrationV2ThreadRole),
+  /** Absent on standard threads and on assistants made before covers; clients then suggest one. */
+  assistantCover: Schema.optional(StoredAssistantCover),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2888,6 +2891,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   toolOverrides: Schema.optional(ThreadToolOverrides),
   /** Absent reads as standard. */
   threadRole: Schema.optional(OrchestrationV2ThreadRole),
+  /** Absent on standard threads and on assistants made before covers; clients then suggest one. */
+  assistantCover: Schema.optional(StoredAssistantCover),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   opens: Schema.optional(LenientThreadOpens),
   titleRegeneration: Schema.optional(
@@ -2979,6 +2984,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   group: OrchestrationV2ThreadShell.fields.group,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   threadRole: OrchestrationV2ThreadShell.fields.threadRole,
+  assistantCover: OrchestrationV2ThreadShell.fields.assistantCover,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
   titleRegeneration: OrchestrationV2ThreadShell.fields.titleRegeneration,
@@ -3664,6 +3670,8 @@ export const OrchestrationV2Command = Schema.Union([
     toolOverrides: Schema.optional(ThreadToolOverrides),
     /** Absent creates a standard thread. */
     threadRole: Schema.optional(OrchestrationV2ThreadRole),
+    /** For an assistant only. Absent picks a cover from its title. */
+    assistantCover: Schema.optional(AssistantCover),
     reviewPullRequest: Schema.optional(
       Schema.Struct({
         ...ThreadPullRequestKey.fields,
@@ -3857,6 +3865,8 @@ export const OrchestrationV2Command = Schema.Union([
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
     /** Absent leaves the role unchanged; send "standard" to undo a conversion. */
     threadRole: Schema.optional(OrchestrationV2ThreadRole),
+    /** For an assistant only. Absent leaves the cover unchanged. */
+    assistantCover: Schema.optional(AssistantCover),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.link"),
@@ -4679,6 +4689,8 @@ export const OrchestrationV2CreateAssistantInput = Schema.Struct({
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
+  /** Absent picks a cover from the title. */
+  assistantCover: Schema.optional(AssistantCover),
 });
 export type OrchestrationV2CreateAssistantInput = typeof OrchestrationV2CreateAssistantInput.Type;
 

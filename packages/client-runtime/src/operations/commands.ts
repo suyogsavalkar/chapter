@@ -2,6 +2,7 @@ import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import type { ThreadToolOverrides } from "@t3tools/contracts/agentTools";
+import type { AssistantCover } from "@t3tools/contracts/assistantCover";
 import {
   CommandId,
   CheckpointId,
@@ -152,6 +153,8 @@ export interface VisitThreadInput extends ThreadCommandInput {
 export type MarkThreadUnreadInput = ThreadCommandInput;
 
 export interface UpdateThreadMetadataInput extends ThreadCommandInput {
+  /** Send only to a server with the `assistantCovers` capability; older ones drop it. */
+  readonly assistantCover?: AssistantCover;
   readonly threadRole?: OrchestrationV2ThreadRole;
   readonly limitRecovery?:
     | import("@t3tools/contracts/orchestrationV2").OrchestrationV2LimitRecoveryUpdate
@@ -612,6 +615,8 @@ export interface CreateAssistantInput extends ThreadCommandInput {
   readonly modelSelection: ModelSelection;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
+  /** Absent lets the server pick a cover from the title. */
+  readonly assistantCover?: AssistantCover;
 }
 
 export const createAssistant = Effect.fn("EnvironmentCommands.createAssistant")(function* (
@@ -629,6 +634,7 @@ export const createAssistant = Effect.fn("EnvironmentCommands.createAssistant")(
     modelSelection: input.modelSelection,
     runtimeMode: input.runtimeMode,
     interactionMode: input.interactionMode,
+    ...(input.assistantCover === undefined ? {} : { assistantCover: input.assistantCover }),
     branch: null,
     worktreePath: null,
   });
@@ -837,6 +843,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
     let result = null;
     if (
       input.threadRole !== undefined ||
+      input.assistantCover !== undefined ||
       input.title !== undefined ||
       input.branch !== undefined ||
       input.worktreePath !== undefined ||
@@ -847,6 +854,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
       result = yield* dispatch({
         type: "thread.metadata.update",
         ...(input.threadRole === undefined ? {} : { threadRole: input.threadRole }),
+        ...(input.assistantCover === undefined ? {} : { assistantCover: input.assistantCover }),
         ...(input.limitRecovery === undefined ? {} : { limitRecovery: input.limitRecovery }),
         commandId,
         threadId: input.threadId,
