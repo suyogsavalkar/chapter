@@ -35,30 +35,28 @@ export async function setCrashReportsEnabled(enabled: boolean) {
     await Observe.dispatchEvents();
     if (configuration !== latestConfiguration) return;
   }
+  configureDispatch(dispatchingEnabled);
+}
+
+function configureDispatch(dispatchingEnabled: boolean) {
   Observe.configure({
     dispatchingEnabled,
     ...(typeof appVariant === "string" ? { environment: appVariant } : {}),
   });
 }
 
-if (!crashReportingAvailable) {
-  void setCrashReportsEnabled(false);
-} else {
-  // Observe keeps its last configuration across launches; configuring it off while the setting
-  // loads would drop the last session's native crash. Imported lazily so the persistence graph
-  // never runs ahead of the imports `index.ts` orders first.
-  const changedSinceLoad = () => latestConfiguration !== 0;
+// Native dispatch starts disabled on each launch. Restoring a saved opt-in must not
+// discard the previous crash as a new opt-in would.
+configureDispatch(false);
+if (crashReportingAvailable) {
   void import("../../persistence/imperative")
     .then(({ loadPreferences }) => loadPreferences())
-    .then(
-      (preferences) =>
-        changedSinceLoad()
-          ? undefined
-          : setCrashReportsEnabled(preferences.crashReportsEnabled === true),
-      // Observe keeps the last choice it was given, which stands in for the unreadable one.
-      (error: unknown) => console.warn("[observe] could not read the crash report setting", error),
-    )
+    .then((preferences) => {
+      if (latestConfiguration === 0 && preferences.crashReportsEnabled === true) {
+        configureDispatch(true);
+      }
+    })
     .catch((error: unknown) => {
-      console.warn("[observe] could not apply the crash report setting", error);
+      console.warn("[observe] could not restore the crash report setting", error);
     });
 }

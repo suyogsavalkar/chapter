@@ -266,6 +266,7 @@ patchedDependencies:
   micromark-extension-gfm-footnote@2.1.0: patches/micromark-extension-gfm-footnote@2.1.0.patch
   mdast-util-to-hast@13.2.1: patches/mdast-util-to-hast@13.2.1.patch
   expo-audio@58.0.12: patches/expo-audio@58.0.12.patch
+  expo-observe@58.0.19: patches/expo-observe@58.0.19.patch
   expo-camera@58.0.14: patches/expo-camera@58.0.14.patch
   expo-image-manipulator@58.0.16: patches/expo-image-manipulator@58.0.16.patch
   expo-video@58.0.14: patches/expo-video@58.0.14.patch
