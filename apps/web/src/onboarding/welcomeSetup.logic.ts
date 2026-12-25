@@ -1,3 +1,4 @@
+import { welcomeAgentState } from "@t3tools/client-runtime/state/subscription-readiness";
 import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
 import type {
   ProviderAuthInteraction,
@@ -11,7 +12,7 @@ import {
   readCodexSetupMode,
   withProviderEnabled,
 } from "@t3tools/client-runtime/provider-instance-settings";
-import { isBrokenVersion, welcomeAgentState } from "./welcomePage.logic";
+import { isBrokenVersion } from "./welcomePage.logic";
 
 type ComputerSettings = Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">;
 

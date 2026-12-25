@@ -19,6 +19,8 @@ import { resetRootStack } from "../../lib/root-stack-reset";
 import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
 import { environmentCatalog } from "../../connection/catalog";
 import { accountSheetPresentedAtom, openAccount } from "../layout/account-presentation";
+import { FirstAssistantOffer } from "../onboarding/FirstAssistantOffer";
+import { clearFirstAssistant, requestFirstAssistant } from "../onboarding/firstAssistantStore";
 
 // Backgrounds match the native splash and the edges of the welcome artwork.
 const palettes = {
@@ -68,7 +70,10 @@ export function WelcomeRouteScreen() {
   useEffect(() => {
     if (accountPresented) return;
     if (focused) {
-      if (isSignedIn || paired) navigation.goBack();
+      if (isSignedIn || paired) {
+        requestFirstAssistant();
+        navigation.goBack();
+      }
       return;
     }
     const routes = navigation.getState()?.routes;
@@ -77,6 +82,7 @@ export function WelcomeRouteScreen() {
       routes?.at(-2)?.name === "Welcome" &&
       routes.at(-1)?.name === "SettingsAuth"
     ) {
+      requestFirstAssistant();
       resetRootStack(navigation, (state) => ({
         ...state,
         index: state.index - 2,
@@ -120,10 +126,10 @@ export function WelcomeRouteScreen() {
             {gt`Welcome to ${{ product: "Chapter" }}`}
           </Text>
           <Text
-            className="mt-3 max-w-[246px] text-center"
+            className="mt-3 max-w-[300px] text-center"
             style={{ fontSize: 17, lineHeight: 24, color: colors.muted }}
           >
-            {gt`Sign in once to connect to all your computers.`}
+            {gt`Connect your computer to use the AI subscriptions you have there.`}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -173,12 +179,31 @@ const SIGN_OUT_COVER_MS = 4_000;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 let uncoverSignOut: (() => void) | null = null;
 
+/** Mounted for the app's lifetime, over navigation: what follows Welcome, and what leads back to it. */
+export function WelcomeAfterSignOut() {
+  const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const wasSignedIn = useRef(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clerk signs out outside React; the next account must not see the name this one typed, even when a paired computer stays
+  useEffect(() => {
+    if (isSignedIn === false && wasSignedIn.current) clearFirstAssistant();
+    if (isSignedIn !== undefined) wasSignedIn.current = isSignedIn;
+  }, [isSignedIn]);
+
+  return (
+    <>
+      <FirstAssistantOffer />
+      <SignOutCover />
+    </>
+  );
+}
+
 /**
  * Signing out removes the account's environments in the background. With none left the app has
  * nothing to show, so it fades to Welcome's background and opens Welcome behind it. Welcome's
  * route cannot fade itself: a modal cross-dissolve dims both screens over the black window.
  */
-export function WelcomeAfterSignOut() {
+function SignOutCover() {
   const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
   const empty = useAtomValue(environmentCatalog.catalogValueAtom, (catalog) =>
     catalog.isReady ? catalog.entries.size === 0 : undefined,

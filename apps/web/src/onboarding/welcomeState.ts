@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { FirstAssistantDraft } from "@t3tools/client-runtime/first-assistant";
 import * as Schema from "effect/Schema";
 
 /**
@@ -18,3 +19,8 @@ export const StoredWelcomeImportSelection = Schema.NullOr(WelcomeImportSelection
 
 export const welcomeImportSelectionKey = (environmentId: EnvironmentId) =>
   `chapter:welcome-import-selection:${environmentId}`;
+
+export const StoredFirstAssistantDraft = Schema.NullOr(FirstAssistantDraft);
+
+export const firstAssistantDraftKey = (environmentId: EnvironmentId) =>
+  `chapter:first-assistant:${environmentId}`;

@@ -135,7 +135,10 @@ interface NewAssistant {
 }
 
 /** The model and access a new thread there starts with, before anyone picks others. */
-function readAssistantDefaults({ environmentId, project }: NewAssistant) {
+function readAssistantDefaults({
+  environmentId,
+  project,
+}: Pick<NewAssistant, "environmentId" | "project">) {
   const config = serverConfigForCwd(
     appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId),
     project?.workspaceRoot || null,

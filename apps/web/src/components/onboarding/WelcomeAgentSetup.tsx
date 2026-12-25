@@ -5,6 +5,7 @@ import type { ProviderAuthState, ProviderInstallState } from "@t3tools/contracts
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { welcomeAgentState } from "@t3tools/client-runtime/state/subscription-readiness";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -35,7 +36,7 @@ import {
   type AgentSetupStep,
   type WelcomeSetupStep,
 } from "../../onboarding/welcomeSetup.logic";
-import { isFirstClassAgentDriver, welcomeAgentState } from "../../onboarding/welcomePage.logic";
+import { isFirstClassAgentDriver } from "../../onboarding/welcomePage.logic";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -518,6 +519,7 @@ export function SetupAgentRow({
   environmentId,
   provider,
   settings,
+  idleDetail,
   phase,
   open,
   waiting,
@@ -532,6 +534,8 @@ export function SetupAgentRow({
   readonly environmentId: EnvironmentId;
   readonly provider: ServerProvider;
   readonly settings: ComputerSettings | null | undefined;
+  // What a row says before its setup starts.
+  readonly idleDetail: string;
   readonly phase: WelcomeSetupStep;
   readonly open: boolean;
   // Queued behind the open agent.
@@ -592,7 +596,7 @@ export function SetupAgentRow({
       ) : waiting ? (
         installedLine
       ) : (
-        gt`Not set up`
+        idleDetail
       );
     const trailing =
       state === "ready" ? (

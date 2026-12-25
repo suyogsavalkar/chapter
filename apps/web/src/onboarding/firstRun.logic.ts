@@ -106,6 +106,21 @@ export function isFreshFirstRunWorkspace(input: FirstRunWorkspaceInput): boolean
   );
 }
 
+/**
+ * The workspace as it was before setup made its assistant, so one whose reply was lost still counts
+ * as a first run. The server derives the assistant's own project id from its thread id.
+ */
+export function withoutDraftAssistant(
+  workspace: Pick<FirstRunWorkspaceInput, "projects" | "threads">,
+  draftThreadId: string | null,
+): Pick<FirstRunWorkspaceInput, "projects" | "threads"> {
+  if (draftThreadId === null) return workspace;
+  return {
+    projects: workspace.projects.filter(({ id }) => id !== `assistant:${draftThreadId}`),
+    threads: workspace.threads.filter(({ id }) => id !== draftThreadId),
+  };
+}
+
 export function resolveFirstRunDecision(input: FirstRunDecisionInput): {
   readonly decision: FirstRunDecision;
   readonly persistCompletion: boolean;

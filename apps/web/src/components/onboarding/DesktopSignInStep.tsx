@@ -91,12 +91,14 @@ export function DesktopSignInStep({
   const [skipped, setSkipped] = useLocalStorage(SKIPPED_STORAGE_KEY, false, Schema.Boolean);
   // Skip works even when storage refuses the write; storing it only spares the next launch.
   const [skippedNow, setSkippedNow] = useState(false);
+  // Stays open once setup finishes: dropping the wrapper then would remount `children` mid-exit.
+  const [settingUp, setSettingUp] = useState(false);
+  if (!settingUp && hydrated && !onboardingDone) setSettingUp(true);
   if (
     !enabled ||
     !isElectron ||
     !hasCloudPublicConfig() ||
-    !hydrated ||
-    onboardingDone ||
+    !settingUp ||
     connectDenied ||
     skipped ||
     skippedNow

@@ -32,8 +32,8 @@ Chapter is an open-source control plane for coding agents. It gives the coding a
 ## Quickstart
 
 1. **Install Chapter** on the machine where your agents will run ([Install Chapter](./install.md)).
-2. **Set up at least one agent** via the [Welcome page](./welcome-page.md) or **Settings → Providers** (for example, `claude auth login` or `codex login`).
-3. **Open or clone a project** and start a thread ([Working with threads](./thread-sidebar.md)).
+2. **Follow the three setup steps**: connect an AI subscription, name your first assistant, and start chatting ([Welcome page](./welcome-page.md)). You can add more subscriptions later in **Settings → Providers**.
+3. **Optional — open or clone a project** to work on code ([Working with threads](./thread-sidebar.md)).
 4. **Optional — connect your phone or another computer**: Run `chapter up` on the host or enable **Chapter Connect** in **Settings → Sharing & access** ([Remote access](./remote-access.md)).
 
 ---
@@ -43,7 +43,7 @@ Chapter is an open-source control plane for coding agents. It gives the coding a
 ### Getting started
 
 - [Install Chapter](./install.md) — Desktop app, `chapter` CLI, mobile app, WSL, and provider setup.
-- [Welcome page](./welcome-page.md) — First-run setup and importing existing Claude, Codex, and Pi sessions.
+- [Welcome page](./welcome-page.md) — First-run steps, setting up more agents, and importing existing Claude, Codex, and Pi sessions.
 - [FAQ](./faq.md) — Common questions on pricing, subscriptions, privacy, limits, and troubleshooting.
 - [Threads from older Chapter versions](./thread-migration.md) — V1 → V2 database migration and recovery backups.
 

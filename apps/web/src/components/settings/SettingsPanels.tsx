@@ -2834,11 +2834,17 @@ export function AboutSettingsPanel() {
             {...setting("welcome-page")}
             description={gt`See your agents, import projects, and set up your phone.`}
             control={
-              // The agents hash opens setup itself, past the first-run sign-in step.
+              // The agents hash opens setup itself, past the first-run sign-in; `full` skips the steps.
               <Button
                 size="sm"
                 variant="outline"
-                render={<Link to="/welcome" hash={`agents:${primaryEnvironmentId}`} />}
+                render={
+                  <Link
+                    to="/welcome"
+                    search={{ full: true }}
+                    hash={`agents:${primaryEnvironmentId}`}
+                  />
+                }
               >
                 <T context="verb, opens a page">Open</T>
               </Button>
