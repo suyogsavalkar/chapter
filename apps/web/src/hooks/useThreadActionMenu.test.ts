@@ -49,6 +49,10 @@ vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),
 }));
+vi.mock("../assistantCodingToolsStore", () => ({
+  readShowCodingTools: () => true,
+  setShowCodingTools: vi.fn(),
+}));
 vi.mock("../threadPopoutActions", () => ({ popOutThread: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ navigate: async () => recordEffect("project-settings") }),

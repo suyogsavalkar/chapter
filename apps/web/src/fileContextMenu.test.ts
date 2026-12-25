@@ -85,6 +85,19 @@ describe("useFileContextMenu", () => {
     ]);
   });
 
+  it("leaves out editors but still opens and reveals files where coding tools are hidden", async () => {
+    state.remoteOpen = { state: { mode: "local-exec" }, isResolved: true };
+    state.openInEditor.mockClear();
+    const menu = useFileContextMenu(BASE_TARGET.environmentId, false);
+
+    expect(menu.buildItems(BASE_TARGET).map((item) => item.id)).toEqual([
+      "open",
+      "reveal-in-folder",
+    ]);
+    await menu.activate("editor:cursor", BASE_TARGET);
+    expect(state.openInEditor).not.toHaveBeenCalled();
+  });
+
   it("opens files on the server host when remote open is local-exec", async () => {
     state.remoteOpen = { state: { mode: "local-exec" }, isResolved: true };
     state.openInEditor.mockClear();

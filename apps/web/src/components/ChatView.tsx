@@ -12,6 +12,7 @@ import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
 } from "./chat/runtimeModeConfig";
+import { ShowCodingToolsContext, useShowCodingTools } from "../assistantCodingToolsStore";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -238,7 +239,9 @@ import { PopoverCreateHandle } from "./ui/popover";
 import {
   selectThreadPanelOpen,
   selectThreadRightPanelState,
+  withoutCodingSurfaces,
   withoutConversationSurfaces,
+  type ThreadRightPanelState,
   useRightPanelStore,
 } from "../rightPanelStore";
 import { isPreviewSupportedInRuntime } from "../previewStateStore";
@@ -649,6 +652,8 @@ export default function ChatView(props: ChatViewProps) {
   const handleNewThread = useNewThreadHandler();
   const routeThreadRef = scopeThreadRef(environmentId, threadId);
   const routeThreadKey = scopedThreadKey(routeThreadRef);
+  // A side chat follows the thread it belongs to.
+  const showCodingTools = useShowCodingTools(parentPanel?.hostRef ?? routeThreadRef);
   const currentRouteThreadKeyRef = useRef<string | null>(routeThreadKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed route thread key to a ref that async handlers check before applying results
   useLayoutEffect(() => {
@@ -1022,9 +1027,12 @@ export default function ChatView(props: ChatViewProps) {
   const setMultipleModelSelectionsStable = useStableCallback(setMultipleModelSelections);
   const feedbackUploadsInFlightRef = useRef(new Set<string>());
 
-  const terminalUiState = useTerminalUiStateStore((state) =>
+  const storedTerminalUiState = useTerminalUiStateStore((state) =>
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef),
   );
+  const terminalUiState = showCodingTools
+    ? storedTerminalUiState
+    : { ...storedTerminalUiState, terminalOpen: false };
 
   const fallbackDraftProjectRef = draftThread
     ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
@@ -1317,9 +1325,11 @@ export default function ChatView(props: ChatViewProps) {
   const storedRightPanelState = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
-  const rightPanelState = poppedOut
-    ? withoutConversationSurfaces(storedRightPanelState)
-    : storedRightPanelState;
+  const drawnRightPanelState = (state: ThreadRightPanelState) => {
+    const panel = poppedOut ? withoutConversationSurfaces(state) : state;
+    return showCodingTools ? panel : withoutCodingSurfaces(panel);
+  };
+  const rightPanelState = drawnRightPanelState(storedRightPanelState);
   const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
   const activeRightPanelSurface = rightPanelState.isOpen
     ? (rightPanelState.surfaces.find((surface) => surface.id === rightPanelState.activeSurfaceId) ??
@@ -1354,9 +1364,7 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
   // What the panel draws, which outlives `rightPanelState` while the panel animates closed.
   const renderedRightPanelState =
-    rightPanelPresence.value !== null && poppedOut
-      ? withoutConversationSurfaces(rightPanelPresence.value)
-      : rightPanelPresence.value;
+    rightPanelPresence.value === null ? null : drawnRightPanelState(rightPanelPresence.value);
   const renderedRightPanelSurfaces = renderedRightPanelState?.surfaces ?? [];
   const renderedRightPanelSurface =
     renderedRightPanelSurfaces.find(
@@ -2072,13 +2080,15 @@ export default function ChatView(props: ChatViewProps) {
     environmentById.get(openInEnvironmentId)?.serverConfig?.availableEditors ?? [];
   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
   const remoteOpenState = useRemoteOpenState(openInEnvironmentId);
-  const showOpenInPicker = shouldShowOpenInPicker({
-    activeProjectName: activeProject?.title,
-    activeThreadEnvironmentId: openInEnvironmentId,
-    primaryEnvironmentId: primaryEnvironment?.environmentId ?? null,
-    hostEnvironmentId,
-    remoteOpenMode: remoteOpenState.mode,
-  });
+  const showOpenInPicker =
+    showCodingTools &&
+    shouldShowOpenInPicker({
+      activeProjectName: activeProject?.title,
+      activeThreadEnvironmentId: openInEnvironmentId,
+      primaryEnvironmentId: primaryEnvironment?.environmentId ?? null,
+      hostEnvironmentId,
+      remoteOpenMode: remoteOpenState.mode,
+    });
   useOpenFavoriteEditorShortcut({
     enabled: showOpenInPicker && !backgroundThread,
     environmentId: openInEnvironmentId,
@@ -2186,7 +2196,7 @@ export default function ChatView(props: ChatViewProps) {
       isDraftHeroState,
       persistInActiveThreads: settings.persistComposerContextStrip,
       hasActiveProject: activeProject !== null && !showProviderSubagentBar,
-      isGitRepo,
+      isGitRepo: isGitRepo && showCodingTools,
       showEnvironmentIndicator: showComposerEnvironmentIndicator,
     });
   const terminalShortcutLabelOptions = {
@@ -2367,7 +2377,7 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadRef &&
     activePreviewMiniPlayer &&
     previewMiniPlayerVisible &&
-    (activePreviewMiniPlayer.source.kind === "device" || canOperatePreview)
+    (activePreviewMiniPlayer.source.kind === "device" ? showCodingTools : canOperatePreview)
       ? activePreviewMiniPlayer
       : null;
   const canvasPreview = useThreadPreviewCanvasSource(activeThreadRef, shownPreviewMiniPlayer);
@@ -2497,6 +2507,7 @@ export default function ChatView(props: ChatViewProps) {
     threadRef: isServerThread && !embedded ? activeThreadRef : null,
     enabled: settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded,
     poppedOut,
+    showCodingTools,
     settingsHydrated: clientSettingsHydrated,
     threadDetailLoading,
     runningTurnId: activeRunningTurnId,
@@ -2531,6 +2542,7 @@ export default function ChatView(props: ChatViewProps) {
     closeAllSurfaces: closeAllRightPanelSurfacesStable,
   } = useRightPanelSurfaceClose({
     threadRef: activeThreadRef,
+    surfaces: rightPanelState.surfaces,
     terminalLabelsById: activeTerminalLabelsById,
   });
   const closeRightPanelSurfaceStable = closeRightPanelSurface;
@@ -2918,6 +2930,7 @@ export default function ChatView(props: ChatViewProps) {
     threadPanelPresentation,
     isServerThread,
     embedded,
+    showCodingTools,
     diffAvailable,
     browserAvailable,
     canOperatePreview,
@@ -3266,7 +3279,12 @@ export default function ChatView(props: ChatViewProps) {
           ),
         ]
       : [];
-    if (!localCheckoutBranchMismatch || !showBranchMismatchBanner || !activeBranchMismatchKey) {
+    if (
+      !showCodingTools ||
+      !localCheckoutBranchMismatch ||
+      !showBranchMismatchBanner ||
+      !activeBranchMismatchKey
+    ) {
       return [
         ...feedbackBannerItems,
         ...fallbackItems,
@@ -3391,7 +3409,7 @@ export default function ChatView(props: ChatViewProps) {
       focusComposerStable();
     },
     commands: {
-      ...terminalShortcuts,
+      ...(showCodingTools ? terminalShortcuts : {}),
       ...rightPanelShortcuts,
       ...threadLifecycleShortcuts,
       "rightPanel.close": ({ event }) => {
@@ -3460,7 +3478,7 @@ export default function ChatView(props: ChatViewProps) {
     },
     fallback: (command) => {
       const scriptId = projectScriptIdFromCommand(command);
-      if (!scriptId || !activeProject || !canOperateTerminal) return undefined;
+      if (!scriptId || !activeProject || !canOperateTerminal || !showCodingTools) return undefined;
       const script = activeProjectScripts.find((entry) => entry.id === scriptId);
       return script ? () => void runProjectScriptStable(script) : undefined;
     },
@@ -4140,6 +4158,7 @@ export default function ChatView(props: ChatViewProps) {
   const panelToggleControls = (
     <PanelLayoutControls
       {...panelToggleControlProps}
+      showTerminalControl={showCodingTools}
       showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
     />
   );
@@ -4320,7 +4339,7 @@ export default function ChatView(props: ChatViewProps) {
                     ? { onAskAssistantTextInSideChat: askInSideChatStable }
                     : {})}
                   onReplyToResponse={replyToResponseStable}
-                  {...(activeProject && !runsOutsideHostCheckout
+                  {...(activeProject && !runsOutsideHostCheckout && showCodingTools
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
                     : {})}
                   isWorking={isWorking}
@@ -4356,7 +4375,9 @@ export default function ChatView(props: ChatViewProps) {
                   {...(draftId
                     ? { onWorktreeSetupWorkLocally: onWorktreeSetupWorkLocallyStable }
                     : {})}
-                  {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
+                  {...(showCodingTools && onOpenWorktreeSetupTerminal
+                    ? { onOpenWorktreeSetupTerminal }
+                    : {})}
                   isPreparingWorktree={isPreparingWorktree}
                   footer={timelineFooter}
                   footerStatus={
@@ -4380,7 +4401,9 @@ export default function ChatView(props: ChatViewProps) {
                   routeThreadKey={displayedTimelineKey}
                   displayThreadKey={displayedTimelineKey}
                   announceTurnStatus={!isProviderSubagent}
-                  onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
+                  {...(showCodingTools
+                    ? { onOpenToolDiff: parentPanel?.openToolDiff ?? onOpenToolDiffStable }
+                    : {})}
                   {...(canForkInView ? { onForkFromRun: onForkFromRunStable } : {})}
                   onOpenThread={onOpenRelatedThreadStable}
                   subagentRequests={subagentRequests}
@@ -4624,6 +4647,7 @@ export default function ChatView(props: ChatViewProps) {
                                 keybindings={keybindings}
                                 getShortcutContext={getShortcutContextStable}
                                 terminalOpen={Boolean(terminalUiState.terminalOpen)}
+                                showCodingTools={showCodingTools}
                                 gitCwd={gitCwd}
                                 pullRequestProjectId={
                                   supportsPullRequests ? (activeProject?.id ?? null) : null
@@ -4707,8 +4731,8 @@ export default function ChatView(props: ChatViewProps) {
                                   projectId={activeThread.projectId}
                                   worktreePath={activeThread.worktreePath}
                                   isServerThread={isServerThread}
-                                  showGitControls={workspaceModesOffered}
-                                  showBranchControls={isGitRepo}
+                                  showGitControls={workspaceModesOffered && showCodingTools}
+                                  showBranchControls={isGitRepo && showCodingTools}
                                   {...(routeKind === "draft" && draftId ? { draftId } : {})}
                                   onEnvModeChange={onEnvModeChangeStable}
                                   startFromOrigin={startFromOrigin}
@@ -4823,6 +4847,7 @@ export default function ChatView(props: ChatViewProps) {
                   keybindings={keybindings}
                   availableEditors={availableEditors}
                   showOpenInPicker={showOpenInPicker}
+                  showCodingTools={showCodingTools}
                   openInShortcutEnabled={
                     !(
                       rightPanelOpen &&
@@ -4893,6 +4918,7 @@ export default function ChatView(props: ChatViewProps) {
           <ChatTerminalDrawers
             activeThreadKey={activeThreadKey}
             activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}
+            showCodingTools={showCodingTools}
             composerHeight={composerReservedHeight}
             launchContext={activeTerminalLaunchContext ?? null}
             onTerminalOpenChange={setTerminalOpenStable}
@@ -4983,6 +5009,7 @@ export default function ChatView(props: ChatViewProps) {
           pullRequestAvailable={pullRequestSurfaceAvailable}
           pullRequestsAvailable={linkedItemsSurfaceAvailable}
           deviceAvailable={activeThreadRef !== null}
+          showCodingTools={showCodingTools}
           subagentsAvailable={subagentsSurfaceAvailable}
           subagentsStatus={subagentsTabStatus}
           sideChatAvailable={sideChat.available}
@@ -5035,7 +5062,7 @@ export default function ChatView(props: ChatViewProps) {
       checkpoints={serverProjection?.checkpoints}
       checkpointScopes={serverProjection?.checkpointScopes}
     >
-      {content}
+      <ShowCodingToolsContext value={showCodingTools}>{content}</ShowCodingToolsContext>
     </FileMetadataThreadProvider>
   );
 }

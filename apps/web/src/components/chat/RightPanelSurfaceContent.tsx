@@ -11,12 +11,13 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts/threadPullRequest";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, use, useState } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
+import { ShowCodingToolsContext } from "../../assistantCodingToolsStore";
 import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
 import { lazyPanel } from "../../lib/lazyPanel";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
@@ -251,6 +252,7 @@ function FilePanel(
 function SelectedSurface(props: RightPanelSurfaceContentProps) {
   const { surface, threadRef, visible, onCloseSurface } = props;
   const gt = useGT();
+  const showCodingTools = use(ShowCodingToolsContext);
   if (surface === null) return null;
   switch (surface.kind) {
     case "preview":
@@ -378,17 +380,22 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
             }}
             url={surface.url}
             threadRef={threadRef}
-            onSelectPullRequest={(reference) => {
-              useRightPanelStore.getState().openPullRequest(threadRef, {
-                ...(surface.environmentId === undefined
-                  ? {}
-                  : { environmentId: surface.environmentId }),
-                projectId: reference.projectId,
-                repository: reference.repository,
-                number: reference.number,
-                ...(reference.host ? { host: reference.host } : {}),
-              });
-            }}
+            // Without it, the issue's pull requests open in the browser.
+            onSelectPullRequest={
+              showCodingTools
+                ? (reference) => {
+                    useRightPanelStore.getState().openPullRequest(threadRef, {
+                      ...(surface.environmentId === undefined
+                        ? {}
+                        : { environmentId: surface.environmentId }),
+                      projectId: reference.projectId,
+                      repository: reference.repository,
+                      number: reference.number,
+                      ...(reference.host ? { host: reference.host } : {}),
+                    });
+                  }
+                : undefined
+            }
             onSelectIssue={({ host, ...reference }) => {
               useRightPanelStore.getState().openIssue(threadRef, {
                 ...(surface.environmentId === undefined

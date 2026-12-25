@@ -34,6 +34,7 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
+import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
@@ -42,6 +43,7 @@ import {
   readThreadShell,
   useProjects,
   useQuietThreadShells,
+  useQuietThreadShellSelector,
   useServerConfigEnvironmentIds,
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
@@ -1139,6 +1141,69 @@ function overflowingParts(card: HTMLElement) {
       : [];
   });
 }
+
+it("opens an assistant's linked issue and leaves out its pull request and terminal badges", async () => {
+  using stack = new DisposableStack();
+  const web = project("web");
+  const link = { source: "manual" as const, linkedAt: "2026-01-01T00:00:00.000Z" };
+  const assistant = makeThreadFixture({
+    environmentId: web.environmentId,
+    id: ThreadId.make("thread-assistant"),
+    projectId: web.id,
+    title: "Studio assistant",
+    threadRole: "assistant",
+    pullRequests: [
+      {
+        ...link,
+        host: "github.com",
+        repository: "example/web",
+        number: 42,
+        url: "https://github.com/example/web/pull/42",
+        snapshot: null,
+        stack: null,
+      },
+    ],
+    issues: [
+      {
+        ...link,
+        tracker: IssueTrackerKind.make("linear"),
+        host: "linear.app",
+        scope: "example",
+        key: "WEB-7",
+        projectId: web.id,
+        url: "https://linear.app/example/issue/WEB-7",
+        displayKey: "WEB-7",
+        title: "Login redirect loops",
+      },
+    ],
+  });
+  const threadRef = scopeThreadRef(assistant.environmentId, assistant.id);
+  vi.mocked(useProjects).mockReturnValue([web]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([assistant]);
+  vi.mocked(useQuietThreadShellSelector).mockImplementation((_ref, select) => select(assistant));
+  stack.defer(() => vi.mocked(useQuietThreadShellSelector).mockRestore());
+  vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([web.environmentId]));
+  stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockRestore());
+  vi.mocked(useThreadRunningTerminalIds).mockReturnValue(["term-1"]);
+  stack.defer(() => vi.mocked(useThreadRunningTerminalIds).mockRestore());
+  vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+  stack.defer(() => vi.mocked(useThreadRouteTarget).mockRestore());
+  stack.defer(() => useRightPanelStore.setState({ byThreadKey: {} }));
+
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  const issue = screen.getByRole("button", { name: /^Issue WEB-7/ });
+  await expect.element(issue).toBeInTheDocument();
+  await expect.element(screen.getByRole("link", { name: /PR #42/ })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: /terminal/i })).not.toBeInTheDocument();
+  await userEvent.click(issue);
+  expect(
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+  ).toEqual([expect.objectContaining({ kind: "issue", key: "WEB-7" })]);
+});
 
 describe("sidebar thread card layout", () => {
   const states = ["plain", "long", "linked", "working", "pinned"] as const;

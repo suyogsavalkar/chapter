@@ -42,6 +42,8 @@ export function useProactivePanels(input: {
   readonly enabled: boolean;
   /** The thread is in its own window, which shows no side chat or subagent tabs. */
   readonly poppedOut: boolean;
+  /** Off, no diff or change request opens, though each still counts as seen. */
+  readonly showCodingTools: boolean;
   readonly settingsHydrated: boolean;
   readonly threadDetailLoading: boolean;
   readonly runningTurnId: RunId | null;
@@ -65,6 +67,7 @@ export function useProactivePanels(input: {
     threadRef,
     enabled: proactivePanelsEnabledSetting,
     poppedOut,
+    showCodingTools,
     settingsHydrated: clientSettingsHydrated,
     threadDetailLoading,
     runningTurnId: activeRunningTurnId,
@@ -114,11 +117,13 @@ export function useProactivePanels(input: {
     if (linkedThreadPullRequest !== null || !threadDetailLoading) {
       observedThreadPullRequests.set(threadKey, linkedThreadPullRequest);
     }
-    const followSelectedPullRequest = shouldRetargetThreadPullRequestPanel(
-      previousPullRequest,
-      linkedThreadPullRequest,
-      openSurface,
-    );
+    const followSelectedPullRequest =
+      showCodingTools &&
+      shouldRetargetThreadPullRequestPanel(
+        previousPullRequest,
+        linkedThreadPullRequest,
+        openSurface,
+      );
     // Following the selected linked PR does not open an unrelated panel, so it
     // remains available with proactive panels off. It still respects a later choice.
     if (followSelectedPullRequest && linkedThreadPullRequest !== null) {
@@ -133,10 +138,12 @@ export function useProactivePanels(input: {
 
     const proactivePanelsEnabled = proactivePanelsEnabledSetting;
     const hasSupportedPullRequest =
+      showCodingTools &&
       proactivePullRequestsKey !== null &&
       (!pullRequestsCapabilityKnown || supportsPullRequests || pullRequestsSurfaceAvailable);
     const eligibleLink =
       proactivePanelsEnabled &&
+      showCodingTools &&
       shouldOpenProactivePullRequest(previousTargetKey, proactivePullRequestsKey);
     const shouldDeferLink = eligibleLink && (!pullRequestsCapabilityKnown || hasActiveSubagents);
     const eligibleSubagents =
@@ -150,6 +157,7 @@ export function useProactivePanels(input: {
         (eligibleSubagents &&
           proactiveSubagentsKey !== null &&
           !hasActiveSubagents &&
+          showCodingTools &&
           proactivePullRequestsKey !== null &&
           !pullRequestsCapabilityKnown));
     proactivePanelObservationRef.current = {
@@ -240,6 +248,7 @@ export function useProactivePanels(input: {
       !hasSupportedPullRequest;
     const eligibleCompletion =
       proactivePanelsEnabled &&
+      showCodingTools &&
       newlyCompletedTurnId !== null &&
       !hasActiveSubagents &&
       !hasSupportedPullRequest;
@@ -299,6 +308,7 @@ export function useProactivePanels(input: {
     proactiveSubagentsKey,
     pullRequestsCapabilityKnown,
     pullRequestsSurfaceAvailable,
+    showCodingTools,
     supportsPullRequests,
     threadDetailLoading,
     threadKey,

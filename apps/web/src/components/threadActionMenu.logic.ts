@@ -27,6 +27,8 @@ export type ThreadActionMenuId =
   | "regenerate-title"
   | "convert-to-assistant"
   | "convert-to-regular-thread"
+  | "show-coding-tools"
+  | "hide-coding-tools"
   | "mark-unread"
   | "organize"
   | "hand-off"
@@ -127,6 +129,8 @@ export interface ThreadActionMenuState {
   readonly isRegeneratingTitle: boolean;
   readonly isAssistant?: boolean;
   readonly canChangeRole?: boolean;
+  /** Given where the menu offers an assistant's coding tools toggle. */
+  readonly showCodingTools?: boolean;
   /** Archive rejects attached providers, so disable it while running. */
   readonly isRunning: boolean;
   /** The server marks unread against the latest run's completion, so in-flight runs cannot be. */
@@ -164,7 +168,7 @@ export type SidebarThreadMenuState = Omit<
 };
 
 /**
- * Local navigation, read markers, and copying remain available to read-only clients. Organize and
+ * Local navigation, view settings, read markers, and copying remain available to read-only clients. Organize and
  * Hand off are only submenus; their children decide.
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
@@ -176,6 +180,8 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
+    "show-coding-tools",
+    "hide-coding-tools",
     "share-guest",
     "copy",
     "copy-path",
@@ -231,6 +237,18 @@ function withoutRegularThreadActions(
   isAssistant: boolean | undefined,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   return isAssistant ? items.filter((item) => !isRegularThreadAction(item.id)) : items;
+}
+
+function codingToolsMenuItems(
+  state: Pick<ThreadActionMenuState, "isAssistant" | "showCodingTools">,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  if (!state.isAssistant || state.showCodingTools === undefined) return [];
+  return [
+    state.showCodingTools
+      ? { id: "hide-coding-tools", label: resolve(msg("Hide coding tools")), icon: "code" }
+      : { id: "show-coding-tools", label: resolve(msg("Show coding tools")), icon: "code" },
+  ];
 }
 
 function roleMenuItems(
@@ -675,6 +693,7 @@ export function buildThreadActionMenuItems(
         ]
       : []),
     ...roleMenuItems(state, resolve),
+    ...codingToolsMenuItems(state, resolve),
     ...(state.hasCompletedRun && !state.isRunning
       ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")), icon: "mail-open" }]
       : []),

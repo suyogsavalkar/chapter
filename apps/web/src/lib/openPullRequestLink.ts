@@ -20,6 +20,7 @@ import { useOpenLink } from "../browser/useOpenLink";
 import { useClientSettings } from "../hooks/useSettings";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 
+import { readShowCodingTools } from "../assistantCodingToolsStore";
 import { PULL_REQUESTS_PANEL_REF, rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
 import {
   selectThreadBranchBaseRef,
@@ -115,6 +116,13 @@ export function useOpenChangeRequestLink(
     const clickedThreadRef = targetThreadRef ?? threadRef;
     const resolvedThreadRef = clickedThreadRef ? rightPanelHostRef(clickedThreadRef) : undefined;
     const resolvedPanelRef = panelRef ?? resolvedThreadRef;
+    if (
+      resolvedThreadRef !== undefined &&
+      resolvedPanelRef === resolvedThreadRef &&
+      !readShowCodingTools(resolvedThreadRef)
+    ) {
+      return false;
+    }
     const openPullRequest = () => {
       const target = pullRequestLinkPanelTarget({
         url: targetUrl,

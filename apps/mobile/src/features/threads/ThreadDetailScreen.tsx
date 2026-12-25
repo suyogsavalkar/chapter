@@ -16,6 +16,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
+import { useShowCodingTools } from "../../state/assistant-coding-tools";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
@@ -589,8 +590,11 @@ function ThreadDetailBody(
   const openInspector = useOpenThreadInspector();
   const { session: voiceInputSession, pendingSendOwnerKey } = useGlobalVoiceInput();
   const reportedModelSelection = useThreadReportedModelSelection(props.selectedThreadDetailRef);
+  const showCodingTools = useShowCodingTools(props.draftMode ? null : props.selectedThread);
   const deviceSupportEnabled =
-    !props.draftMode && props.serverConfig?.settings.enableDeviceSupport === true;
+    !props.draftMode &&
+    showCodingTools &&
+    props.serverConfig?.settings.enableDeviceSupport === true;
   const devicePreviewCount = useThreadDevicePreviewCount({
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
@@ -1819,6 +1823,7 @@ function ThreadDetailBody(
 
   const feedProps = {
     toolCallVisibility,
+    showCodingTools,
     windowsHost: props.serverConfig?.environment.platform.os === "windows",
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
@@ -2275,11 +2280,15 @@ function ThreadDetailBody(
                           providerSubagentCatalogModel?.name ??
                           formatModelSlugName(props.selectedThread.modelSelection.model)
                         }
-                        effortLabel={formatModelSelectionEffort(
-                          props.selectedThread.modelSelection,
-                          providerSubagentProvider?.models,
-                          reportedModelSelection,
-                        )}
+                        effortLabel={
+                          showCodingTools
+                            ? formatModelSelectionEffort(
+                                props.selectedThread.modelSelection,
+                                providerSubagentProvider?.models,
+                                reportedModelSelection,
+                              )
+                            : null
+                        }
                         status={props.providerSubagentStatus ?? null}
                         inspect={
                           providerSubagentProvider?.driver === "antigravity"
@@ -2305,6 +2314,7 @@ function ThreadDetailBody(
                       <ThreadComposer
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
+                        showCodingTools={showCodingTools}
                         reportedModelSelection={reportedModelSelection}
                         editorRef={composerEditorRef}
                         promptSuggestion={

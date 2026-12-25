@@ -346,6 +346,7 @@ function Panel({
           keybindings={[]}
           availableEditors={[]}
           showOpenInPicker={false}
+          showCodingTools
           openInShortcutEnabled={false}
           gitCwd={state.folder}
           workspaceMutationId={null}

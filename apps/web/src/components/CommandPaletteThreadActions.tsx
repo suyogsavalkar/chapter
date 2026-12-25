@@ -6,6 +6,7 @@ import {
   CheckIcon,
   CircleCheckIcon,
   ClockIcon,
+  CodeIcon,
   CopyIcon,
   FolderIcon,
   FolderPlusIcon,
@@ -43,6 +44,7 @@ const ICONS: Record<string, LucideIcon> = {
   briefcase: BriefcaseBusinessIcon,
   "circle-check": CircleCheckIcon,
   clock: ClockIcon,
+  code: CodeIcon,
   copy: CopyIcon,
   folder: FolderIcon,
   "folder-plus": FolderPlusIcon,
@@ -68,7 +70,11 @@ const SKIPPED: ReadonlySet<ThreadActionMenuId> = new Set([
   "copy-thread",
 ]);
 
+const CODING_TOOLS_TERMS = ["developer", "git", "diff", "terminal", "pull request"];
+
 const SEARCH_TERMS: Partial<Record<ThreadActionMenuId, ReadonlyArray<string>>> = {
+  "show-coding-tools": CODING_TOOLS_TERMS,
+  "hide-coding-tools": CODING_TOOLS_TERMS,
   popout: ["popout", "pop out", "detach", "window", "new window", "main window"],
 };
 

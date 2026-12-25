@@ -188,6 +188,20 @@ describe("mobile connection storage", () => {
     }).pipe(Effect.provide(PreferencesLayer)),
   );
 
+  it.effect("keeps an assistant's coding tools choice across a restart", () =>
+    Effect.gen(function* () {
+      yield* savePreferencesPatch({ assistantCodingTools: { "env:assistant": true } });
+      const restarted = loadPreferences.pipe(Effect.provide(PreferencesLayer, { local: true }));
+      expect(yield* restarted).toEqual({ assistantCodingTools: { "env:assistant": true } });
+
+      mocks.setPreferencesJson(
+        JSON.stringify({ assistantCodingTools: { "env:assistant": true, "env:other": "yes" } }),
+        Number.MAX_SAFE_INTEGER,
+      );
+      expect(yield* restarted).toEqual({ assistantCodingTools: { "env:assistant": true } });
+    }).pipe(Effect.provide(PreferencesLayer)),
+  );
+
   it.effect("falls back to secure storage when SQLite cannot save preferences", () =>
     Effect.gen(function* () {
       mocks.setDatabaseFailures(true, true);

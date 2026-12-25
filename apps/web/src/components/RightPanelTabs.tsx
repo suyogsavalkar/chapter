@@ -190,6 +190,8 @@ export interface RightPanelTabsProps {
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
   deviceAvailable: boolean;
+  /** False leaves out the terminal, diff, change request and device tabs. */
+  showCodingTools?: boolean;
   subagentsAvailable?: boolean;
   subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
   sideChatAvailable?: boolean;
@@ -385,6 +387,7 @@ function RightPanelEmptyState(props: {
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
   deviceAvailable: boolean;
+  showCodingTools: boolean;
   subagentsAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
@@ -393,7 +396,7 @@ function RightPanelEmptyState(props: {
   const messages = useMessages();
   const [highlight, setHighlight] = useState(-1);
 
-  const actions = [
+  const allActions = [
     {
       label: msg("Browser"),
       icon: Globe2,
@@ -404,6 +407,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Terminal"),
+      coding: true,
       icon: TerminalSquare,
       shortcut: "T",
       available: props.terminalAvailable,
@@ -420,6 +424,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Diff"),
+      coding: true,
       icon: FileDiff,
       shortcut: "D",
       available: props.diffAvailable,
@@ -428,6 +433,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Pull request"),
+      coding: true,
       icon: PullRequestGlyph.pullRequest,
       shortcut: "P",
       available: props.pullRequestAvailable,
@@ -437,6 +443,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Linked items"),
+      coding: true,
       icon: PullRequestGlyph.link,
       shortcut: "L",
       available: props.pullRequestsAvailable,
@@ -446,6 +453,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Device"),
+      coding: true,
       description: msg("Watch an iOS Simulator or Android Emulator."),
       icon: Smartphone,
       shortcut: "M",
@@ -481,6 +489,9 @@ function RightPanelEmptyState(props: {
         ]
       : []),
   ] as const;
+  const actions = props.showCodingTools
+    ? allActions
+    : allActions.filter((action) => !("coding" in action));
 
   type SurfaceAction = (typeof actions)[number];
 
@@ -1367,7 +1378,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     });
   };
 
-  const addSurfaceActions = [
+  const allAddSurfaceActions = [
     {
       label: msg("Browser"),
       icon: Globe2,
@@ -1378,6 +1389,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Terminal"),
+      coding: true,
       icon: TerminalSquare,
       shortcut: "T",
       available: props.terminalAvailable,
@@ -1394,6 +1406,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Diff"),
+      coding: true,
       icon: FileDiff,
       shortcut: "D",
       available: props.diffAvailable,
@@ -1402,6 +1415,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Pull request"),
+      coding: true,
       icon: PullRequestGlyph.pullRequest,
       shortcut: "P",
       available: props.pullRequestAvailable,
@@ -1411,6 +1425,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Linked items"),
+      coding: true,
       icon: PullRequestGlyph.link,
       shortcut: "L",
       available: props.pullRequestsAvailable,
@@ -1420,6 +1435,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Device"),
+      coding: true,
       icon: Smartphone,
       shortcut: "M",
       available: props.deviceAvailable,
@@ -1452,6 +1468,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         ]
       : []),
   ] as const;
+  const addSurfaceActions =
+    props.showCodingTools === false
+      ? allAddSurfaceActions.filter((action) => !("coding" in action))
+      : allAddSurfaceActions;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
   if ((props.open === false || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
@@ -2005,6 +2025,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             pullRequestAvailable={props.pullRequestAvailable}
             pullRequestsAvailable={props.pullRequestsAvailable}
             deviceAvailable={props.deviceAvailable}
+            showCodingTools={props.showCodingTools !== false}
             subagentsAvailable={props.subagentsAvailable === true}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}

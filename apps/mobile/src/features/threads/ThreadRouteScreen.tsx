@@ -112,6 +112,7 @@ import { GitOverviewSheet } from "./git/GitOverviewSheet";
 import { ThreadAgentsSheet, useThreadHasSubagents } from "./ThreadAgentsSheet";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useShowCodingTools } from "../../state/assistant-coding-tools";
 import { useSelectedThreadGitActions } from "../../state/use-selected-thread-git-actions";
 import { useSelectedThreadGitState } from "../../state/use-selected-thread-git-state";
 import { useSelectedThreadRequests } from "../../state/use-selected-thread-requests";
@@ -912,7 +913,11 @@ function ThreadRouteContent(
   // The chosen mode survives thread switches; "route" only applies while the route
   // supplies an inspector, which is also the default whenever it does.
   const [chosenInspectorMode, setChosenInspectorMode] = useState<ThreadInspectorMode | null>(null);
-  const previewTarget = props.inspectorPresentation ? undefined : params.inspector;
+  const showCodingTools = useShowCodingTools(selectedThread);
+  const previewTarget =
+    props.inspectorPresentation || (params.inspector?.type === "device" && !showCodingTools)
+      ? undefined
+      : params.inspector;
   const inspectorMode = (() => {
     if (previewTarget) return "preview";
     const mode =
@@ -923,6 +928,7 @@ function ThreadRouteContent(
         : chosenInspectorMode === null || chosenInspectorMode === "route"
           ? "route"
           : chosenInspectorMode;
+    if (mode === "git" && !showCodingTools) return null;
     return mode === "files" && selectedThreadCwd === null ? null : mode;
   })();
   const revealPreview = useEffectEvent(() => showInspector());
@@ -1115,7 +1121,7 @@ function ThreadRouteContent(
                 ]
               : []),
             { key: "files", render: renderFilesInspector, prewarm: true },
-            { key: "git", render: renderGitInspector, prewarm: true },
+            ...(showCodingTools ? [{ key: "git", render: renderGitInspector, prewarm: true }] : []),
             { key: "agents", render: renderAgentsInspector },
             ...(props.renderInspector ? [{ key: "route", render: props.renderInspector }] : []),
           ],
@@ -1639,11 +1645,13 @@ function ThreadRouteContent(
           content={inspectorContent}
         />
       ) : null}
-      <GitActionProgressOverlay
-        progress={gitActionProgress}
-        onDismiss={() => dismissGitActionResult(gitActionThreadRef)}
-        onOpenPullRequest={openPullRequest}
-      />
+      {showCodingTools ? (
+        <GitActionProgressOverlay
+          progress={gitActionProgress}
+          onDismiss={() => dismissGitActionResult(gitActionThreadRef)}
+          onOpenPullRequest={openPullRequest}
+        />
+      ) : null}
       <ThreadScreenBinding
         header={
           props.inspectorPresentation ? null : (
@@ -1660,6 +1668,7 @@ function ThreadRouteContent(
               hasThreadCwd={selectedThreadCwd !== null}
               cwd={requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd}
               inspectorMode={inspectorMode}
+              showCodingTools={showCodingTools}
               onOpenFilesInspector={handleOpenFilesInspector}
               onReturnToThread={props.onReturnToThread}
             />
