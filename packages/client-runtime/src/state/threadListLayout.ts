@@ -849,14 +849,14 @@ export interface ThreadListThreadRow {
   readonly canMoveDown: boolean;
 }
 
-export interface ThreadListAssistantsListItem {
+interface ThreadListAssistantsListItem {
   readonly type: "list-assistants";
   readonly key: "list-assistants";
   readonly state: AssistantListState;
 }
 
 /** Names the ordinary threads, which would otherwise read as more assistants. */
-export interface ThreadListThreadsLabelListItem {
+interface ThreadListThreadsLabelListItem {
   readonly type: "list-threads-label";
   readonly key: "list-threads-label";
 }

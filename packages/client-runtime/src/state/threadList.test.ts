@@ -59,6 +59,14 @@ describe("partitionThreadList", () => {
       const partition = partitionThreadList({
         threads: [
           chat("chat"),
+          // Work an assistant hands off lists under it, not among the threads.
+          chat("delegated", {
+            lineage: {
+              parentThreadId: ThreadId.make("first"),
+              relationshipToParent: "subagent",
+              rootThreadId: ThreadId.make("first"),
+            },
+          }),
           assistant("second", { activeOrderKey: "n" }),
           assistant("settled-before", {
             settledOverride: "settled",

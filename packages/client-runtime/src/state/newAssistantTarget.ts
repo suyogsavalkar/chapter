@@ -3,7 +3,7 @@ import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { EnvironmentProject } from "./models.ts";
 
 /** What the list's New assistant action can do right now. */
-export type NewAssistantTarget<P> =
+type NewAssistantTarget<P> =
   | { readonly kind: "project"; readonly project: P }
   /** There is no project to work in yet, so the action starts by adding one. */
   | { readonly kind: "needs-project" }
