@@ -347,6 +347,38 @@ describe("rightPanelStore", () => {
     expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
   });
 
+  it("closes a terminal that ended while the app updated from storage v17", async () => {
+    const store = useRightPanelStore.getState();
+    store.openTerminal(refA, "term-1");
+    store.openTerminal(refA, "term-2");
+    store.reconcileTerminalSurfaces(refA, ["term-1", "term-2"], "manager-1");
+    const { terminalObservationsByThreadKey } = useRightPanelStore.getState();
+
+    const { storage, name } = useRightPanelStore.persist.getOptions();
+    const persisted = (await storage!.getItem(name!))!;
+    const saved = persisted.state as Record<string, unknown>;
+    await storage!.setItem(name!, {
+      version: 17,
+      state: {
+        ...saved,
+        terminalObservationsByThreadKey: {
+          ...terminalObservationsByThreadKey,
+          "env-1:bad-ids": { ids: [1], snapshotId: "manager-1" },
+          "env-1:bad-snapshot": { ids: ["term-1"] },
+        },
+      } as typeof persisted.state,
+    });
+    await reloadRightPanelStore();
+    expect(useRightPanelStore.getState().terminalObservationsByThreadKey).toEqual(
+      terminalObservationsByThreadKey,
+    );
+
+    store.reconcileTerminalSurfaces(refA, ["term-2"], "manager-1");
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
+    ).toMatchObject([{ id: "terminal:term-2" }]);
+  });
+
   it("does not treat resource reconciliation as a manual choice", () => {
     const store = useRightPanelStore.getState();
     store.openFile(refA, "src/app.ts");

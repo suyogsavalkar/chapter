@@ -775,6 +775,11 @@ export function useSubagentChildShellsComplete(ref: ScopedThreadRef | null): boo
   );
 }
 
+/** Reads the finished children the shell stream leaves out, for as long as the caller is mounted. */
+export function useMountedSubagentFamily(ref: ScopedThreadRef): void {
+  useAtomMount(threadFamilies.mountAtom(ref.environmentId, ref.threadId, "subagents"));
+}
+
 const threadHasSubagentsAtomFamily = Atom.family((key: string) => {
   const ref = parseThreadKey(key);
   return Atom.make((get) =>

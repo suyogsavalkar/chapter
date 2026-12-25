@@ -1,3 +1,5 @@
+import { assistantRowSummary } from "@t3tools/client-runtime/state/assistant-row";
+import { AssistantRowLines } from "./AssistantRowLines";
 import { appScheme } from "../../lib/appScheme";
 import {
   threadGroupRowLayout,
@@ -1638,6 +1640,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected === true;
   const grouped = props.outline !== undefined;
+  const assistantCard = assistant && variant === "card" && !grouped;
   const rowAppearance = getThreadListRowAppearance(theme, sidebarPane, selected);
 
   const swipeContainerStyle =
@@ -2446,7 +2449,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     title: thread.title,
     titleClassName: cn(
       "text-base",
-      !recede && "font-t3-medium",
+      assistantCard ? "font-t3-bold" : !recede && "font-t3-medium",
       titleColor,
       isRegeneratingTitle && "opacity-55",
     ),
@@ -2494,6 +2497,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   };
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
+  const errorClassName = selected
+    ? selectedThreadRowColors.mutedForegroundClassName
+    : status === "limited"
+      ? "text-warning-foreground"
+      : "text-danger-foreground";
   const hasTopTrailing = Boolean(assistant || props.hasQueuedMessages || pinnedRow || hostPressure);
   const assistantBadge = assistant ? (
     <Text className={cn("shrink-0 text-xs", rowItemContent.tone.text)} numberOfLines={1}>
@@ -2527,6 +2535,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const replacesProjectIcon =
     selectionMode &&
     !grouped &&
+    !assistantCard &&
     Boolean(props.project) &&
     VISIBLE_ROW_LINES.some((line) => rowLayout[line].some((token) => token.id === "projectIcon"));
   const checkboxSize =
@@ -2568,7 +2577,85 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     </View>
   ) : null;
 
-  const cardContent = (
+  const stateIcons = (
+    <>
+      {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
+      {pinnedRow ? (
+        <SymbolView
+          name="pin"
+          size={11}
+          tintColorClassName={
+            selected
+              ? selectedThreadRowColors.mutedIconTintClassName
+              : rowAppearance.mutedIconTintClassName
+          }
+          type="monochrome"
+        />
+      ) : null}
+      {hostPressure ? (
+        <ThreadHostPressureIcon
+          note={hostPressure}
+          tintColorClassName={
+            selected ? selectedThreadRowColors.iconTintClassName : "accent-warning-foreground"
+          }
+        />
+      ) : null}
+    </>
+  );
+  const searchExcerpt = props.searchMatch ? (
+    <ThreadSearchMatchExcerpt
+      sidebar={sidebarPane}
+      match={props.searchMatch}
+      query={props.searchQuery ?? ""}
+      selected={selected}
+    />
+  ) : null;
+  const assistantItemNode = (id: "issues" | "subagents") =>
+    threadRowItemNode({ id, form: null, key: id }, rowItemContent, m);
+  // A finished turn shows as the unread dot, which leaves the line its own words.
+  const assistantStatusNode = isUnread && !pendingSync && !showsWoke ? undefined : statusNode;
+
+  const cardContent = assistantCard ? (
+    <AssistantRowLines
+      threadRef={{ environmentId: thread.environmentId, threadId: thread.id }}
+      title={threadRowItemNode({ id: "title", form: "truncate", key: "title" }, rowItemContent, m)}
+      topTrailing={
+        <>
+          {stateIcons}
+          {rowLayout.hidden.some((token) => token.id === "time") ? null : (
+            <Text className={cn("text-xs tabular-nums", rowItemContent.tone.time)}>
+              {props.timeLabel}
+            </Text>
+          )}
+        </>
+      }
+      summary={
+        showsError ? (
+          <Text className={cn("flex-1 text-xs", errorClassName)} numberOfLines={1}>
+            {thread.runtime?.lastError}
+          </Text>
+        ) : (
+          (assistantStatusNode ?? (
+            <Text className={cn("flex-1 text-xs", rowItemContent.tone.text)} numberOfLines={1}>
+              {assistantRowSummary(thread, isUnread && !syncing, m)}
+            </Text>
+          ))
+        )
+      }
+      summaryTrailing={
+        <>
+          {rowLayout.hidden.some((token) => token.id === "issues")
+            ? null
+            : assistantItemNode("issues")}
+          {/* Thread rows hide this count until asked. An assistant's row is where its tasks show. */}
+          {assistantItemNode("subagents")}
+        </>
+      }
+      unread={isUnread && !syncing && !selected}
+      belowTitle={searchExcerpt}
+      metrics={metrics}
+    />
+  ) : (
     <ThreadRowLines
       content={rowItemContent}
       layout={
@@ -2579,11 +2666,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         showsError
           ? {
               text: thread.runtime?.lastError ?? "",
-              className: selected
-                ? selectedThreadRowColors.mutedForegroundClassName
-                : status === "limited"
-                  ? "text-warning-foreground"
-                  : "text-danger-foreground",
+              className: errorClassName,
             }
           : null
       }
@@ -2591,41 +2674,12 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         hasTopTrailing ? (
           <>
             {assistantBadge}
-            {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
-            {pinnedRow ? (
-              <SymbolView
-                name="pin"
-                size={11}
-                tintColorClassName={
-                  selected
-                    ? selectedThreadRowColors.mutedIconTintClassName
-                    : rowAppearance.mutedIconTintClassName
-                }
-                type="monochrome"
-              />
-            ) : null}
-            {hostPressure ? (
-              <ThreadHostPressureIcon
-                note={hostPressure}
-                tintColorClassName={
-                  selected ? selectedThreadRowColors.iconTintClassName : "accent-warning-foreground"
-                }
-              />
-            ) : null}
+            {stateIcons}
           </>
         ) : undefined
       }
       status={statusNode}
-      belowTitle={
-        props.searchMatch ? (
-          <ThreadSearchMatchExcerpt
-            sidebar={sidebarPane}
-            match={props.searchMatch}
-            query={props.searchQuery ?? ""}
-            selected={selected}
-          />
-        ) : null
-      }
+      belowTitle={searchExcerpt}
     />
   );
 

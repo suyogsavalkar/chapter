@@ -23,6 +23,7 @@ import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
+import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -41,6 +42,8 @@ import { I18nProvider } from "../i18n/I18nProvider";
 import {
   readEnvironmentServerConfigLoaded,
   readThreadShell,
+  useDescendantSubagentShells,
+  useMountedSubagentFamily,
   useProjects,
   useQuietThreadShells,
   useQuietThreadShellSelector,
@@ -1209,6 +1212,61 @@ it("opens an assistant's linked issue and leaves out its pull request and termin
   expect(
     selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
   ).toEqual([expect.objectContaining({ kind: "issue", key: "WEB-7" })]);
+});
+
+it("opens an assistant's task in its right panel, even when subagents open in the main view", async () => {
+  using stack = new DisposableStack();
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sideThreadOpenTarget: "main" });
+  const web = project("web");
+  const assistant = makeThreadFixture({
+    environmentId: web.environmentId,
+    id: ThreadId.make("thread-assistant"),
+    projectId: web.id,
+    title: "Studio assistant",
+    threadRole: "assistant",
+  });
+  const threadRef = scopeThreadRef(assistant.environmentId, assistant.id);
+  const taskId = ThreadId.make("thread-task");
+  const task = {
+    id: taskId,
+    title: "Subagent: Draft the script",
+    lineage: { parentThreadId: assistant.id, relationshipToParent: "subagent" },
+    status: "running",
+    pendingRuntimeRequest: null,
+    createdAt: DateTime.makeUnsafe(0),
+    archivedAt: null,
+  } as ReturnType<typeof useDescendantSubagentShells>[number];
+  vi.mocked(useProjects).mockReturnValue([web]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([assistant]);
+  vi.mocked(useDescendantSubagentShells).mockReturnValue([task]);
+  stack.defer(() => vi.mocked(useDescendantSubagentShells).mockRestore());
+  vi.mocked(useMountedSubagentFamily).mockReturnValue(undefined);
+  stack.defer(() => vi.mocked(useMountedSubagentFamily).mockRestore());
+  vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+  stack.defer(() => vi.mocked(useThreadRouteTarget).mockRestore());
+  stack.defer(() => useRightPanelStore.setState({ byThreadKey: {} }));
+
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  const toggle = screen.getByRole("button", { name: "1 active task" });
+  await userEvent.click(toggle);
+  await userEvent.click(screen.getByRole("button", { name: /Draft the script/ }));
+  expect(
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef),
+  ).toMatchObject({
+    isOpen: true,
+    activeSurfaceId: `thread:${taskId}`,
+    surfaces: [{ kind: "thread", threadId: taskId }],
+  });
+  await userEvent.click(toggle);
+  await expect
+    .element(screen.getByRole("button", { name: /Draft the script/ }))
+    .not.toBeInTheDocument();
 });
 
 describe("sidebar thread card layout", () => {
