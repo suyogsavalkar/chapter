@@ -1,4 +1,4 @@
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type {
   CreateFirstAssistantInput,
@@ -12,9 +12,9 @@ import {
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useMessages } from "gt-react";
 
-import { readCanCreateAssistant, readNewAssistantDefaults } from "../lib/newAssistant";
+import { readNewAssistantDefaults } from "../lib/newAssistant";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readProjects, readThreadShell } from "../state/entities";
+import { readThreadShell } from "../state/entities";
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
@@ -27,9 +27,8 @@ const failed = (
 ): CreateFirstAssistantResult => ({ kind: "failed", reason, detail });
 
 /**
- * The only place first-run setup creates an assistant. The server still needs a project for one,
- * so this borrows the computer's first usable project; a call that needs none replaces the lookup.
- * Passing the same `threadId` again never creates a second assistant.
+ * The only place first-run setup creates an assistant. It asks for no project, so the server gives
+ * the assistant a folder of its own. Passing the same `threadId` again never creates a second one.
  */
 export function useCreateFirstAssistant() {
   const messages = useMessages();
@@ -54,22 +53,13 @@ export function useCreateFirstAssistant() {
       return failed("notAllowed");
     }
     const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
-    if (config?.environment.capabilities.assistantThreads !== true) return failed("unsupported");
-
-    const projects = readProjects()
-      .filter((project) => project.environmentId === environmentId)
-      .map((project) => scopeProjectRef(environmentId, project.id))
-      .filter(readCanCreateAssistant);
-    if (projects.length === 0) return failed("noProject");
-    const [target] = projects.flatMap((projectRef) => {
-      const defaults = readNewAssistantDefaults(projectRef);
-      return defaults === null ? [] : [{ projectId: projectRef.projectId, ...defaults }];
-    });
-    if (target === undefined) return failed("noSubscription");
+    if (config?.environment.capabilities.assistantWorkspaces !== true) return failed("unsupported");
+    const defaults = readNewAssistantDefaults({ environmentId });
+    if (defaults === null) return failed("noSubscription");
 
     const result = await createAssistant({
       environmentId,
-      input: { threadId, title: name.trim(), creationSource: "web", ...target },
+      input: { threadId, title: name.trim(), creationSource: "web", ...defaults },
     });
     if (result._tag === "Success" || exists()) return { kind: "created", threadRef };
     return failed(

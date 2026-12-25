@@ -24,8 +24,11 @@ export interface CreateFirstAssistantInput {
 }
 
 export type FirstAssistantFailure =
-  /** The computer has nowhere for an assistant to work yet. */
-  "noProject" | "noSubscription" | "notAllowed" | "unsupported" | "disconnected" | "failed";
+  | "noSubscription"
+  | "notAllowed"
+  | "unsupported"
+  | "disconnected"
+  | "failed";
 
 export type CreateFirstAssistantResult =
   | { readonly kind: "created"; readonly threadRef: ScopedThreadRef }
@@ -37,9 +40,6 @@ export type CreateFirstAssistantResult =
     };
 
 const FAILURE_COPY: Record<FirstAssistantFailure, Marked> = {
-  noProject: msg(
-    "Chapter can't create an assistant on this computer yet. Nothing was created, and the name is saved here. You can skip this for now and start chatting without one.",
-  ),
   noSubscription: msg(
     "No AI subscription is ready on this computer. Connect one first, then try again. The name is saved here.",
   ),

@@ -5,67 +5,30 @@ import type {
   CreateFirstAssistantResult,
   FirstAssistantFailure,
 } from "@t3tools/client-runtime/first-assistant";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { getMessages } from "gt-react-native";
 
-import {
-  buildModelOptions,
-  resolveDefaultableModelSelection,
-  resolveNewTaskModelSelection,
-  serverConfigForCwd,
-} from "../../lib/modelOptions";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
-import { environmentProjects } from "../../state/projects";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
+import { readAssistantDefaults } from "../threads/assistantThreads";
 
 const failed = (
   reason: FirstAssistantFailure,
   detail: string | null = null,
 ): CreateFirstAssistantResult => ({ kind: "failed", reason, detail });
 
-// The rule `assistantThreads.ts` keeps private; both go once creating needs no project.
-function projectDefaults(environmentConfig: ServerConfig, project: EnvironmentProject) {
-  const config = serverConfigForCwd(environmentConfig, project.workspaceRoot || null);
-  const { settings } = resolveProjectSettings(config.settings, project.id, project);
-  const projectDefault = resolveDefaultableModelSelection(
-    config,
-    settings.defaultModelSelection,
-    project.id,
-  );
-  const { selection } = resolveNewThreadModelSelection({
-    defaultSelection: resolveNewTaskModelSelection({
-      draftSelection: null,
-      projectDefaultSelection: projectDefault,
-      stickySelection: null,
-      modelOptions: buildModelOptions(config, projectDefault, undefined, project.id),
-    }),
-    fallbackSelection: config.settings.fallbackModelSelection,
-    providers: config.providers,
-    settings: config.settings,
-    projectId: project.id,
-    now: Date.now(),
-  });
-  return selection && { modelSelection: selection, runtimeMode: settings.defaultRuntimeMode };
-}
-
 /**
- * The only place first-run setup creates an assistant. The server still needs a project for one,
- * so this borrows the computer's first usable project; a call that needs none replaces the lookup.
- * Passing the same `threadId` again never creates a second assistant.
+ * The only place first-run setup creates an assistant. It asks for no project, so the server gives
+ * the assistant a folder of its own. Passing the same `threadId` again never creates a second one.
  */
 export async function createFirstAssistant({
   environmentId,
@@ -84,22 +47,9 @@ export async function createFirstAssistant({
     return failed("notAllowed");
   }
   const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
-  if (config?.environment.capabilities.assistantThreads !== true) return failed("unsupported");
-
-  const projects = appAtomRegistry
-    .get(environmentProjects.projectsAtom)
-    .filter(
-      (project) =>
-        project.environmentId === environmentId &&
-        project.archivedAt == null &&
-        !isScratchProject(project, config.scratchWorkspaceRoot),
-    );
-  if (projects.length === 0) return failed("noProject");
-  const [target] = projects.flatMap((project) => {
-    const defaults = projectDefaults(config, project);
-    return defaults ? [{ projectId: project.id, ...defaults }] : [];
-  });
-  if (target === undefined) return failed("noSubscription");
+  if (config?.environment.capabilities.assistantWorkspaces !== true) return failed("unsupported");
+  const defaults = readAssistantDefaults({ environmentId, project: null });
+  if (!defaults) return failed("noSubscription");
 
   const result = await runAtomCommand(
     appAtomRegistry,
@@ -110,7 +60,7 @@ export async function createFirstAssistant({
         threadId,
         title: name.trim(),
         creationSource: "mobile",
-        ...target,
+        ...defaults,
         interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       },
     },
