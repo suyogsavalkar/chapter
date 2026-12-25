@@ -1,4 +1,6 @@
 import { assistantRowSummary } from "@t3tools/client-runtime/state/assistant-row";
+import { resolveAssistantCover } from "@t3tools/client-runtime/assistant-cover";
+import { AssistantCoverAvatar } from "../assistants/AssistantCoverAvatar";
 import { AssistantRowLines } from "./AssistantRowLines";
 import { appScheme } from "../../lib/appScheme";
 import {
@@ -2504,9 +2506,12 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       : "text-danger-foreground";
   const hasTopTrailing = Boolean(assistant || props.hasQueuedMessages || pinnedRow || hostPressure);
   const assistantBadge = assistant ? (
-    <Text className={cn("shrink-0 text-xs", rowItemContent.tone.text)} numberOfLines={1}>
-      {gt({ context: "badge, a persistent assistant" })`Assistant`}
-    </Text>
+    <View className="shrink-0 flex-row items-center gap-1">
+      <AssistantCoverAvatar cover={resolveAssistantCover(thread)} name={thread.title} size={16} />
+      <Text className={cn("shrink-0 text-xs", rowItemContent.tone.text)} numberOfLines={1}>
+        {gt({ context: "badge, a persistent assistant" })`Assistant`}
+      </Text>
+    </View>
   ) : null;
   const statusNode = pendingSync ? (
     <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>

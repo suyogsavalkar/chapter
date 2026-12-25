@@ -57,7 +57,10 @@ interface AssistantDetailsInspectorProps {
   /** Absent while the assistant has no folder to browse. */
   readonly onOpenFiles?: (() => void) | undefined;
   readonly renderAvatar?: ((props: AssistantAvatarProps) => ReactNode) | undefined;
-  /** Drawn in place of the details while the user edits the cover. Without it, Edit cover is off. */
+  /**
+   * Override drawn in place of the details while editing the cover. Defaults to the built-in Skip
+   * cover editor when the user can operate and the server advertises `assistantCovers`.
+   */
   readonly renderCoverEditor?: ((props: AssistantCoverEditorProps) => ReactNode) | undefined;
 }
 
@@ -73,24 +76,22 @@ function DefaultAssistantCoverEditor(props: AssistantCoverEditorProps) {
   if (!thread || !isAssistantThread(thread)) return null;
 
   const handleSave = async (cover: AssistantCover) => {
+    if (saving) return;
     setSaving(true);
-    try {
-      const result = await updateMetadata({
-        environmentId: threadRef.environmentId,
-        input: { threadId: threadRef.threadId, assistantCover: cover },
-      });
-      if (result._tag === "Success") {
-        onDone();
-        return;
-      }
-      if (isAtomCommandInterrupted(result)) return;
-      Dialog.alert(
-        m(msg("Could not save cover")),
-        thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
-      );
-    } finally {
-      setSaving(false);
+    const result = await updateMetadata({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId, assistantCover: cover },
+    });
+    setSaving(false);
+    if (result._tag === "Success") {
+      onDone();
+      return;
     }
+    if (isAtomCommandInterrupted(result)) return;
+    Dialog.alert(
+      m(msg("Could not save cover")),
+      thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
+    );
   };
 
   return (
@@ -119,9 +120,18 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
     (canOperate && canEditAssistantCover(capabilities)
       ? (editorProps: AssistantCoverEditorProps) => <DefaultAssistantCoverEditor {...editorProps} />
       : undefined);
-  const [editingCover, setEditingCover] = useState(false);
-  const closeEditor = () => setEditingCover(false);
-  const editor = editingCover ? effectiveCoverEditor : undefined;
+  const canShowEditor =
+    effectiveCoverEditor !== undefined && thread !== null && isAssistantThread(thread);
+  const [editorState, setEditorState] = useState({ open: false, session: 0 });
+  if (editorState.open && !canShowEditor) {
+    setEditorState({ open: false, session: editorState.session });
+  }
+  const activeSession = editorState.session;
+  const openEditor = () => setEditorState((prev) => ({ open: true, session: prev.session + 1 }));
+  const closeEditorForSession = (session: number) =>
+    setEditorState((prev) => (prev.session === session ? { ...prev, open: false } : prev));
+  const editor = editorState.open && canShowEditor ? effectiveCoverEditor : undefined;
+  const closeCurrent = () => closeEditorForSession(activeSession);
 
   return (
     <SheetPane surface="screen">
@@ -129,7 +139,7 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
         title={
           editor ? gt`Edit cover` : gt({ context: "badge, a persistent assistant" })`Assistant`
         }
-        onBack={editor ? closeEditor : undefined}
+        onBack={editor ? closeCurrent : undefined}
       />
       <ScreenContent insetHorizontal>
         <NativeScrollView
@@ -144,12 +154,12 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
           }}
         >
           {editor ? (
-            editor({ threadRef, onDone: closeEditor })
+            <View key={activeSession}>{editor({ threadRef, onDone: closeCurrent })}</View>
           ) : thread ? (
             <AssistantDetails
               {...props}
               thread={thread}
-              onEditCover={effectiveCoverEditor ? () => setEditingCover(true) : undefined}
+              onEditCover={canShowEditor ? openEditor : undefined}
             />
           ) : null}
         </NativeScrollView>

@@ -22,6 +22,8 @@ export type AssistantAvatarProps =
       readonly children?: ReactNode;
     };
 
+const INLINE_AVATAR_SIZE = 24;
+
 function AssistantCoverTile(props: {
   readonly threadRef: ScopedThreadRef;
   readonly size: "row" | "panel";
@@ -35,8 +37,9 @@ function AssistantCoverTile(props: {
       importantForAccessibility="no-hide-descendants"
       className={cn(
         "shrink-0 items-center justify-center overflow-hidden border-continuous bg-subtle-strong",
-        props.size === "row" ? "size-10 rounded-xl" : "size-30 rounded-2xl",
+        props.size === "row" ? "rounded-xl" : "rounded-2xl",
       )}
+      style={{ width: pixelSize, height: pixelSize }}
     >
       {thread ? (
         <AssistantCoverAvatar
@@ -59,7 +62,8 @@ export function AssistantAvatar(props: AssistantAvatarProps) {
   return (
     <View
       accessible={false}
-      className="size-6 shrink-0 items-center justify-center overflow-hidden rounded-md bg-subtle"
+      className="shrink-0 items-center justify-center overflow-hidden rounded-md bg-subtle"
+      style={{ width: INLINE_AVATAR_SIZE, height: INLINE_AVATAR_SIZE }}
     >
       {props.children ?? <SkipMark size={16} colorClassName="accent-icon-muted" />}
     </View>

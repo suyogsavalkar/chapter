@@ -48,7 +48,10 @@ export interface AssistantCoverEditorProps {
 interface AssistantDetailsPanelProps {
   readonly threadRef: ScopedThreadRef;
   readonly renderAvatar?: ((props: AssistantAvatarProps) => ReactNode) | undefined;
-  /** Drawn in place of the details while the user edits the cover. Without it, Edit cover is off. */
+  /**
+   * Override drawn in place of the details while editing the cover. Defaults to the built-in Skip
+   * cover editor when the user can operate and the server advertises `assistantCovers`.
+   */
   readonly renderCoverEditor?: ((props: AssistantCoverEditorProps) => ReactNode) | undefined;
 }
 
@@ -64,28 +67,26 @@ function DefaultAssistantCoverEditor(props: AssistantCoverEditorProps) {
   if (shell === null || !isAssistantThread(shell)) return null;
 
   const handleSave = async (cover: AssistantCover) => {
+    if (saving) return;
     setSaving(true);
-    try {
-      const result = await updateThreadMetadata({
-        environmentId: threadRef.environmentId,
-        input: { threadId: threadRef.threadId, assistantCover: cover },
-      });
-      if (result._tag === "Success") {
-        onDone();
-        return;
-      }
-      if (isAtomCommandInterrupted(result)) return;
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: m(msg("Could not save cover")),
-          description:
-            thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
-        }),
-      );
-    } finally {
-      setSaving(false);
+    const result = await updateThreadMetadata({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId, assistantCover: cover },
+    });
+    setSaving(false);
+    if (result._tag === "Success") {
+      onDone();
+      return;
     }
+    if (isAtomCommandInterrupted(result)) return;
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: m(msg("Could not save cover")),
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
+      }),
+    );
   };
 
   return (
@@ -105,6 +106,7 @@ function DefaultAssistantCoverEditor(props: AssistantCoverEditorProps) {
 /** The Assistant tab of the right panel. Callers key it by thread, which resets the open editor. */
 export function AssistantDetailsPanel(props: AssistantDetailsPanelProps) {
   const { threadRef, renderCoverEditor } = props;
+  const shell = useQuietThreadShell(threadRef);
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
   const capabilities = useAtomValue(
     serverEnvironment.configValueAtom(threadRef.environmentId),
@@ -115,20 +117,29 @@ export function AssistantDetailsPanel(props: AssistantDetailsPanelProps) {
     (canOperate && canEditAssistantCover(capabilities)
       ? (editorProps: AssistantCoverEditorProps) => <DefaultAssistantCoverEditor {...editorProps} />
       : undefined);
-  const [editingCover, setEditingCover] = useState(false);
-  const closeEditor = () => setEditingCover(false);
+  const canShowEditor =
+    effectiveCoverEditor !== undefined && shell !== null && isAssistantThread(shell);
+  const [editorState, setEditorState] = useState({ open: false, session: 0 });
+  if (editorState.open && !canShowEditor) {
+    setEditorState({ open: false, session: editorState.session });
+  }
+  const activeSession = editorState.session;
+  const openEditor = () => setEditorState((prev) => ({ open: true, session: prev.session + 1 }));
+  const closeEditorForSession = (session: number) =>
+    setEditorState((prev) => (prev.session === session ? { ...prev, open: false } : prev));
 
-  if (editingCover && effectiveCoverEditor) {
+  if (editorState.open && canShowEditor && effectiveCoverEditor) {
+    const closeCurrent = () => closeEditorForSession(activeSession);
     return (
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div key={activeSession} className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center p-2">
-          <Button variant="ghost-muted" size="xs" onClick={closeEditor}>
+          <Button variant="ghost-muted" size="xs" onClick={closeCurrent}>
             <ArrowLeftIcon />
             <T>Assistant details</T>
           </Button>
         </div>
         <ScrollArea className="min-h-0 flex-1">
-          {effectiveCoverEditor({ threadRef, onDone: closeEditor })}
+          {effectiveCoverEditor({ threadRef, onDone: closeCurrent })}
         </ScrollArea>
       </div>
     );
@@ -137,7 +148,7 @@ export function AssistantDetailsPanel(props: AssistantDetailsPanelProps) {
     <AssistantDetails
       threadRef={threadRef}
       renderAvatar={props.renderAvatar}
-      onEditCover={effectiveCoverEditor ? () => setEditingCover(true) : undefined}
+      onEditCover={canShowEditor ? openEditor : undefined}
     />
   );
 }

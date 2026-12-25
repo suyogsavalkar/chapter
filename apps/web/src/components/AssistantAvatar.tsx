@@ -21,6 +21,8 @@ export type AssistantAvatarProps =
       readonly children?: ReactNode;
     };
 
+const INLINE_AVATAR_SIZE = 24;
+
 function AssistantCoverTile(props: {
   readonly threadRef: ScopedThreadRef;
   readonly size: "row" | "panel";
@@ -33,8 +35,9 @@ function AssistantCoverTile(props: {
       data-assistant-avatar={props.threadRef.threadId}
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden bg-muted text-icon-muted",
-        props.size === "row" ? "size-9 rounded-xl" : "size-30 rounded-2xl",
+        props.size === "row" ? "rounded-xl" : "rounded-2xl",
       )}
+      style={{ width: pixelSize, height: pixelSize }}
     >
       {shell ? (
         <AssistantCoverAvatar
@@ -59,7 +62,8 @@ export function AssistantAvatar(props: AssistantAvatarProps) {
     <span
       aria-hidden
       data-assistant-avatar
-      className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground"
+      className="flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground"
+      style={{ width: INLINE_AVATAR_SIZE, height: INLINE_AVATAR_SIZE }}
     >
       {props.children ?? <SkipMark className="size-4" />}
     </span>

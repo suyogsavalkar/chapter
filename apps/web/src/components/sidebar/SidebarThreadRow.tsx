@@ -1578,7 +1578,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     )
   ) : null;
 
-  const assistantIcon = isAssistant ? <AssistantThreadIcon /> : null;
+  const assistantIcon = isAssistant ? (
+    <AssistantThreadIcon title={thread.title} assistantCover={thread.assistantCover} />
+  ) : null;
 
   const hostPressureIcon = (
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
@@ -2644,7 +2646,9 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                 <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
               ) : null}
             </span>
-            {isAssistantThread(thread) ? <AssistantThreadIcon /> : null}
+            {isAssistantThread(thread) ? (
+              <AssistantThreadIcon title={thread.title} assistantCover={thread.assistantCover} />
+            ) : null}
             <span id={`${props.resultId}-pr`} className="contents">
               <ThreadSearchPullRequestNumber
                 thread={thread}
