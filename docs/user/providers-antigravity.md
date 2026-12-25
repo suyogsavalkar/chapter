@@ -1,6 +1,6 @@
 # Antigravity
 
-Chapter runs Google's official Antigravity ACP agent on your selected environment, with a T3-managed CLI installation and sign-in separate from your terminal or IDE.
+Chapter runs Google's official Antigravity ACP agent on your selected environment, with a Chapter-managed CLI installation and sign-in separate from your terminal or IDE.
 
 ## Set up Antigravity
 

@@ -11,13 +11,10 @@ Settings that `t3.json` can declare resolve in this order (first non-inherited v
 3. **`t3.json`** in the repository
 4. **Built-in default**
 
-## Schema reference
-
-Add `"$schema": "https://example.com/schema/t3.json"` for editor autocomplete and validation:
+## Example configuration
 
 ```json
 {
-  "$schema": "https://example.com/schema/t3.json",
   "iconPath": "assets/logo.svg",
   "defaultThreadEnvMode": "worktree",
   "worktreeSubmodules": "top-level",
