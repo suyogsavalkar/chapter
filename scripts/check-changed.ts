@@ -36,6 +36,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Argument from "effect/cli/Argument";
@@ -46,6 +47,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
 import { vitePlusCommand } from "./check-changed-command.ts";
+import { takeCheckTurn } from "./lib/check-lock.ts";
 
 const GiB = 1024 ** 3;
 
@@ -107,6 +109,8 @@ export interface Step<R> {
   readonly weight?: number;
   // Vitest runs started together race to rebuild node_modules/.vitest-cache (ENOTEMPTY).
   readonly serial?: boolean;
+  // Runs before the step's clock starts; what it acquires is held until the step ends.
+  readonly turn?: Effect.Effect<void, never, R | Scope.Scope>;
 }
 
 // Interrupting a step at its timeout closes the scopes of the processes it
@@ -151,7 +155,7 @@ export const runSteps = Effect.fn("checkChanged.runSteps")(function* <R>(
       const slots = Math.min(step.weight ?? 1, options.concurrency);
       const limited = Effect.acquireUseRelease(
         admission.withPermit(budget.take(slots)),
-        () => timed,
+        () => (step.turn ? Effect.scoped(Effect.andThen(step.turn, timed)) : timed),
         () => budget.release(slots),
       );
       return step.serial ? serial.withPermit(limited) : limited;
@@ -664,6 +668,10 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
         ];
   const compilerFiles = compilerApps.reduce((count, app) => count + app.names.length, 0);
 
+  const checkTurn = takeCheckTurn.pipe(
+    Effect.provideService(FileSystem.FileSystem, fs),
+    Effect.provideService(Path.Path, path),
+  );
   const steps: Array<Step<never>> = [
     ...(runPatchCheck ? [{ name: "unused patches", run: checkPatches }] : []),
     ...(preResults.length === 0 && present.length > 0
@@ -683,6 +691,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
               ...checkPaths,
             ]),
             weight: concurrency,
+            ...(checkPaths.length === 0 ? { turn: checkTurn } : {}),
           },
         ]
       : []),
