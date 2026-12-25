@@ -1,9 +1,13 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { useProject } from "../../state/entities";
-import { useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
+import {
+  assistantHeaderSubtitle,
+  assistantModelLabel,
+} from "@t3tools/client-runtime/assistant-identity";
 import { canChangeThreadRole } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -17,6 +21,7 @@ import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 
+import { AssistantAvatar } from "../../components/AssistantAvatar";
 import * as Dialog from "../../components/ui/Dialog";
 import { serverEnvironment } from "../../state/server";
 import { shellEnvironment } from "../../state/shell";
@@ -62,6 +67,10 @@ export function ThreadHeader(props: {
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly showCodingTools: boolean;
   readonly onOpenFilesInspector: () => void;
+  /** The assistant's 24pt cover, on Android. Defaults to Skip's mark. */
+  readonly avatar?: ReactNode;
+  /** Adds the assistant's details to its title menu. */
+  readonly onOpenAssistantDetails?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -161,8 +170,16 @@ export function ThreadHeader(props: {
       );
     }
   }
-  if (props.thread && isAssistantThread(props.thread)) {
-    const assistant = props.thread;
+  const assistant = props.thread && isAssistantThread(props.thread) ? props.thread : null;
+  if (assistant && props.onOpenAssistantDetails) {
+    titleMenu.unshift({
+      id: "assistant-details",
+      title: gt`Assistant details`,
+      icon: "person.crop.circle",
+      onPress: props.onOpenAssistantDetails,
+    });
+  }
+  if (assistant) {
     titleMenu.push({
       id: "coding-tools",
       title: props.showCodingTools ? gt`Hide coding tools` : gt`Show coding tools`,
@@ -218,11 +235,29 @@ export function ThreadHeader(props: {
       : (gitMenu ?? props.activityMenu);
   const menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu != null);
 
+  const subtitle =
+    assistant && !props.showCodingTools
+      ? assistantHeaderSubtitle({
+          subtitle: props.subtitle,
+          roleLabel: m(msg({ context: "badge, a persistent assistant" })`Assistant`),
+          modelLabel: assistantModelLabel(
+            serverConfig?.providers.find(
+              ({ instanceId }) => instanceId === assistant.modelSelection.instanceId,
+            ),
+            assistant.modelSelection.model,
+          ),
+        })
+      : props.subtitle;
+
   const bar = (
     <AppBar
       title={props.title}
-      titleMenu={{ items: titleMenu, paneWidth: panes.contentPaneWidth }}
-      subtitle={props.subtitle}
+      titleMenu={{
+        items: titleMenu,
+        paneWidth: panes.contentPaneWidth,
+        ...(assistant ? { avatar: <AssistantAvatar>{props.avatar}</AssistantAvatar> } : {}),
+      }}
+      subtitle={subtitle}
       subtitleAccent={props.subtitleAccent}
       onBackToList={goBack}
       backInSplitView={

@@ -106,6 +106,10 @@ export function overflowNavigationTabs(saved?: readonly unknown[], hidden?: read
   return enabledNavigationTabs(saved, hidden).slice(4);
 }
 
+/**
+ * The highlighted tab. A section without a place in the tab bar opens from the thread list's More
+ * menu, so the thread list stays lit for it.
+ */
 export function selectedNavigationTab(
   saved: readonly unknown[] | undefined,
   selected: NavigationTab,
@@ -113,9 +117,10 @@ export function selectedNavigationTab(
   hidden?: readonly unknown[],
   capacity = 4,
 ): NavigationTab | "settings" {
-  return settingsOpen || !visibleNavigationTabs(saved, hidden, capacity).includes(selected)
-    ? "settings"
-    : selected;
+  if (settingsOpen) return "settings";
+  const visible = visibleNavigationTabs(saved, hidden, capacity);
+  if (visible.includes(selected)) return selected;
+  return visible.includes("threads") ? "threads" : "settings";
 }
 
 /**

@@ -312,7 +312,7 @@ function deriveEmptyState(
       title: resolve(msg("Connect your computer")),
       detail: resolve(
         msg(
-          "Chapter works on your computer, with the AI subscriptions you use there. Add it as an environment to start chatting.",
+          "Chapter works on your computer, with the AI subscriptions you use there. Connect it to start chatting.",
         ),
       ),
       loading: false,
