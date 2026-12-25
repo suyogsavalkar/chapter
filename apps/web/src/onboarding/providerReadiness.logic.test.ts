@@ -70,7 +70,8 @@ describe("subscriptionReadiness", () => {
     const devReplay = { ...readyCodex, instanceId: ProviderInstanceId.make("devReplay") };
     expect(subscriptionReadiness(null, null)).toBe("checking");
     expect(subscriptionReadiness([signedOut, pending], null)).toBe("checking");
-    expect(subscriptionReadiness([signedOut, devReplay], null)).toBe("needed");
+    expect(subscriptionReadiness([signedOut, devReplay], null)).toBe("signIn");
+    expect(subscriptionReadiness([devReplay], null)).toBe("needed");
     expect(subscriptionReadiness([signedOut, readyCodex], null)).toBe("ready");
   });
 });

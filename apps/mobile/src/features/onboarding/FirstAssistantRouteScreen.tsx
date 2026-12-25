@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation } from "@react-navigation/native";
+import { useIsFocused, useNavigation, usePreventRemove } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type CreateFirstAssistantResult,
@@ -11,7 +11,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -48,6 +48,14 @@ export function FirstAssistantRouteScreen() {
   const gt = useGT();
   const navigation = useNavigation();
   const pending = useAtomValue(firstAssistantAtom);
+  const focused = useIsFocused();
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a sign-out from the pages above clears the request outside React, which leaves nothing to show here
+  useEffect(() => {
+    // Read live too: opening the chat clears the request, and must not close that chat.
+    if (focused && pending === null && navigation.isFocused()) navigation.goBack();
+  }, [focused, navigation, pending]);
+
   return (
     <View collapsable={false} className="flex-1 bg-screen">
       <AppBar title={gt`Get started`} onBack={() => navigation.goBack()} />
@@ -101,9 +109,18 @@ function FirstAssistantSteps({ pending }: { readonly pending: PendingFirstAssist
     updateFirstAssistant({ openStep, environmentId });
     void storeFirstAssistant();
   };
+  const skipping = useRef(false);
+  // Covers the header button, Android's Back and the iOS swipe. Links, a sign-out and opening the
+  // chat are other actions, and pass.
+  usePreventRemove(current === "name" || busy === "create", ({ data: { action } }) => {
+    const isBack = action.type === "GO_BACK" || action.type === "POP";
+    if (skipping.current || !isBack) navigation.dispatch(action);
+    else if (busy === null) goTo("connect");
+  });
   const skip = () => {
-    clearFirstAssistant();
+    skipping.current = true;
     navigation.goBack();
+    clearFirstAssistant();
   };
   const open = async () => {
     if (threadRef === null) return;
@@ -146,7 +163,9 @@ function FirstAssistantSteps({ pending }: { readonly pending: PendingFirstAssist
       ? gt`${{ computer }} is connected and has an AI subscription ready.`
       : subscription === "checking"
         ? gt`Checking the AI subscriptions on ${{ computer }}…`
-        : gt`${{ computer }} is connected, but no AI subscription is ready there. Set one up on the computer, or in Providers here.`;
+        : subscription === "signIn"
+          ? gt`${{ computer }} is connected, but its AI subscription needs a sign-in. Sign in on the computer, or in Providers here.`
+          : gt`${{ computer }} is connected, but no AI subscription is ready there. Set one up on the computer, or in Providers here.`;
 
   return (
     <ScreenScrollView
@@ -195,7 +214,7 @@ function FirstAssistantSteps({ pending }: { readonly pending: PendingFirstAssist
             disabled={subscription !== "ready"}
             onPress={() => goTo("name")}
           />
-          {subscription === "needed" ? (
+          {subscription === "needed" || subscription === "signIn" ? (
             <Button
               label={gt`Open Providers`}
               fullWidth
@@ -219,7 +238,9 @@ function FirstAssistantSteps({ pending }: { readonly pending: PendingFirstAssist
                   footer:
                     subscription === "checking"
                       ? subscriptionText
-                      : gt`No AI subscription is ready right now. Go back to connect one.`,
+                      : subscription === "signIn"
+                        ? gt`Your AI subscription needs a sign-in. Go back to sign in.`
+                        : gt`No AI subscription is ready right now. Go back to connect one.`,
                 }
               : {})}
           >

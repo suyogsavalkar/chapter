@@ -4,8 +4,10 @@ import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useRef } from "react";
 
 import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
+import { environmentProjects } from "../../state/projects";
+import { environmentShell } from "../../state/shell";
 import { environmentThreadShells } from "../../state/threads";
-import { workspaceStateAtom } from "../../state/workspace";
+import { workspaceConnections, workspaceStateAtom } from "../../state/workspace";
 import { accountSheetPresentedAtom } from "../layout/account-presentation";
 import { clearFirstAssistant, firstAssistantAtom, loadFirstAssistant } from "./firstAssistantStore";
 
@@ -15,10 +17,15 @@ const OFFER_DELAY_MS = 900;
 const offerAtom = Atom.make((get) =>
   get(firstAssistantAtom) === null
     ? "none"
-    : firstAssistantOffer(
-        get(workspaceStateAtom),
-        get(environmentThreadShells.threadShellsAtom).length,
-      ),
+    : firstAssistantOffer({
+        workspace: get(workspaceStateAtom),
+        allListed: get(workspaceConnections.environmentsAtom).every(
+          ({ isEnabled, environmentId }) =>
+            !isEnabled || get(environmentShell.hasSnapshotAtom(environmentId)),
+        ),
+        threadCount: get(environmentThreadShells.threadShellsAtom).length,
+        projectCount: get(environmentProjects.projectsAtom).length,
+      }),
 ).pipe(Atom.withLabel("mobile:first-assistant-offer"));
 
 /** Opens the last setup steps from Home once Welcome has connected a computer with no threads. */

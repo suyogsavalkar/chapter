@@ -29,22 +29,28 @@ export const firstAssistantAtom = Atom.make<PendingFirstAssistant | null>(null).
 );
 
 // In order, so an older write never lands after a newer one or after a clear.
-let writes = Promise.resolve();
-function write(work: () => Promise<void>): Promise<void> {
-  writes = writes
+let queue = Promise.resolve();
+function inOrder(work: () => Promise<void>): Promise<void> {
+  queue = queue
     .then(whenProtectedDataAvailable)
     .then(work)
     .catch((error: unknown) => {
-      console.warn("[onboarding] could not store the first assistant", error);
+      console.warn("[onboarding] could not read or store the first assistant", error);
     });
-  return writes;
+  return queue;
 }
 
-export async function loadFirstAssistant(): Promise<void> {
-  await whenProtectedDataAvailable();
-  const raw = await SecureStore.getItemAsync(storageKey).catch(() => null);
-  if (raw === null || appAtomRegistry.get(firstAssistantAtom) !== null) return;
-  appAtomRegistry.set(firstAssistantAtom, Option.getOrNull(decode(raw)));
+let clears = 0;
+
+export function loadFirstAssistant(): Promise<void> {
+  const clearsBefore = clears;
+  return inOrder(async () => {
+    const raw = await SecureStore.getItemAsync(storageKey);
+    // A sign-out during the read already cleared what it returned.
+    if (raw === null || clears !== clearsBefore) return;
+    if (appAtomRegistry.get(firstAssistantAtom) !== null) return;
+    appAtomRegistry.set(firstAssistantAtom, Option.getOrNull(decode(raw)));
+  });
 }
 
 /** Changes what is shown now; `storeFirstAssistant` keeps it across a restart. */
@@ -57,7 +63,7 @@ export function updateFirstAssistant(change: Partial<Omit<PendingFirstAssistant,
 export function storeFirstAssistant(): Promise<void> {
   const current = appAtomRegistry.get(firstAssistantAtom);
   if (current === null) return Promise.resolve();
-  return write(() => SecureStore.setItemAsync(storageKey, encode(current)));
+  return inOrder(() => SecureStore.setItemAsync(storageKey, encode(current)));
 }
 
 export function requestFirstAssistant(): void {
@@ -72,6 +78,7 @@ export function requestFirstAssistant(): void {
 }
 
 export function clearFirstAssistant(): void {
+  clears += 1;
   appAtomRegistry.set(firstAssistantAtom, null);
-  void write(() => SecureStore.deleteItemAsync(storageKey));
+  void inOrder(() => SecureStore.deleteItemAsync(storageKey));
 }

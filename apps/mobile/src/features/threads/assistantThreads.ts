@@ -135,7 +135,7 @@ interface NewAssistant {
 }
 
 /** The model and access a new thread there starts with, before anyone picks others. */
-export function readAssistantDefaults({
+function readAssistantDefaults({
   environmentId,
   project,
 }: Pick<NewAssistant, "environmentId" | "project">) {

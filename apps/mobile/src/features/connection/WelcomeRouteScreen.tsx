@@ -181,6 +181,15 @@ let uncoverSignOut: (() => void) | null = null;
 
 /** Mounted for the app's lifetime, over navigation: what follows Welcome, and what leads back to it. */
 export function WelcomeAfterSignOut() {
+  const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const wasSignedIn = useRef(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clerk signs out outside React; the next account must not see the name this one typed, even when a paired computer stays
+  useEffect(() => {
+    if (isSignedIn === false && wasSignedIn.current) clearFirstAssistant();
+    if (isSignedIn !== undefined) wasSignedIn.current = isSignedIn;
+  }, [isSignedIn]);
+
   return (
     <>
       <FirstAssistantOffer />
@@ -211,8 +220,6 @@ function SignOutCover() {
     if (isSignedIn) wasSignedIn.current = true;
     if (isSignedIn !== false || !empty || !wasSignedIn.current) return;
     wasSignedIn.current = false;
-    // The next account must not see the name this one typed.
-    clearFirstAssistant();
     setCover("fading");
   }, [empty, isSignedIn]);
 

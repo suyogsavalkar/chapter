@@ -106,12 +106,19 @@ export function isFreshFirstRunWorkspace(input: FirstRunWorkspaceInput): boolean
   );
 }
 
-/** Setup itself leaves at most one of each, so more than that belongs to an existing user. */
-export function isUsedWorkspace(input: {
-  readonly projectCount: number;
-  readonly threadCount: number;
-}): boolean {
-  return input.projectCount > 1 || input.threadCount > 1;
+/**
+ * The workspace as it was before setup made its assistant, so one whose reply was lost still counts
+ * as a first run. The server derives the assistant's own project id from its thread id.
+ */
+export function withoutDraftAssistant(
+  workspace: Pick<FirstRunWorkspaceInput, "projects" | "threads">,
+  draftThreadId: string | null,
+): Pick<FirstRunWorkspaceInput, "projects" | "threads"> {
+  if (draftThreadId === null) return workspace;
+  return {
+    projects: workspace.projects.filter(({ id }) => id !== `assistant:${draftThreadId}`),
+    threads: workspace.threads.filter(({ id }) => id !== draftThreadId),
+  };
 }
 
 export function resolveFirstRunDecision(input: FirstRunDecisionInput): {
@@ -126,7 +133,7 @@ export function resolveFirstRunDecision(input: FirstRunDecisionInput): {
     return { decision: "pending", persistCompletion: false };
   }
 
-  if (isUsedWorkspace(input)) {
+  if (input.projectCount > 1 || input.threadCount > 1) {
     return {
       decision: "app",
       persistCompletion:

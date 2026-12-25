@@ -19,9 +19,8 @@ import { FirstRunSetup } from "../components/onboarding/FirstRunSetup";
 import { WelcomePage } from "../components/onboarding/WelcomePage";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useScratchProject } from "../hooks/useScratchProject";
-import { useClientSettings, useClientSettingsHydrationStatus } from "../hooks/useSettings";
-import { isUsedWorkspace } from "../onboarding/firstRun.logic";
-import { readProjects, readThreadShells } from "../state/entities";
+import { useClientSettingsHydrationStatus } from "../hooks/useSettings";
+import { useFirstRunSteps } from "../onboarding/useFirstRunSteps";
 import {
   useEnvironmentCatalogReady,
   useEnvironmentIdentities,
@@ -39,9 +38,13 @@ export const Route = createFileRoute("/welcome")({
       throw redirect({ to: "/pair", replace: true });
     }
   },
-  // `setup` names an agent to start setting up, as a chat banner's Set up button asks.
-  validateSearch: (raw: Record<string, unknown>): { setup?: ProviderInstanceId | undefined } => ({
+  // `setup` names an agent to start setting up, as a chat banner's Set up button asks. `full` asks
+  // for the whole Welcome page, as Settings does, even before setup is marked done.
+  validateSearch: (
+    raw: Record<string, unknown>,
+  ): { setup?: ProviderInstanceId | undefined; full?: true | undefined } => ({
     setup: Option.getOrUndefined(decodeProviderInstanceId(raw.setup)),
+    full: raw.full === true ? true : undefined,
   }),
   component: WelcomeRouteView,
 });
@@ -52,7 +55,7 @@ function WelcomeRouteView() {
   // False after a browser sign-in returns here: the entry before it is the sign-in site.
   const canGoBack = useCanGoBack();
   const hash = useLocation({ select: (location) => location.hash });
-  const { setup: setupInstanceId } = Route.useSearch();
+  const { setup: setupInstanceId, full } = Route.useSearch();
   const reviewProjects = hash.startsWith("projects:");
   const resumeAgents = hash.startsWith("agents:");
   // Sign-in and project import shortcuts carry the computer they were opened for.
@@ -80,24 +83,15 @@ function WelcomeRouteView() {
   const [dismissed, setDismissed] = useState(false);
   const openNewThread = useNewThreadHandler();
   const { scratchEnvironmentId, openScratchProject } = useScratchProject();
-  const settingsStatus = useClientSettingsHydrationStatus();
-  const onboardingDone = useClientSettings((settings) => settings.onboardingCompletedAt) !== null;
-  // Decided once: finishing the steps marks setup done, and must not swap in the Welcome page.
-  const [firstRun, setFirstRun] = useState<boolean | null>(null);
-  if (firstRun === null && settingsStatus !== "pending") {
-    // An existing user stays unmarked while one of their computers is offline.
-    const isExistingUser = isUsedWorkspace({
-      projectCount: readProjects().length,
-      threadCount: readThreadShells().length,
-    });
-    setFirstRun(settingsStatus === "ready" && !onboardingDone && !isExistingUser);
-  }
-  if (waitingForCatalog || firstRun === null) return null;
+  const settingsPending = useClientSettingsHydrationStatus() === "pending";
+  const firstRun = useFirstRunSteps(waitingForCatalog ? null : environmentId);
+  if (waitingForCatalog || settingsPending) return null;
   // Setup is over and the next page is on its way.
   if (!isWelcomeRoute || dismissed) return null;
   if (environmentId === null) return <NoProjectsHero />;
-  // A sign-in returns here with `agents:`, so only the import and Set up shortcuts leave the steps.
-  if (firstRun && !reviewProjects && setupInstanceId === undefined) {
+  // A sign-in keeps the search it left with, so it returns to the page it began on.
+  if (!full && !reviewProjects && setupInstanceId === undefined && firstRun !== false) {
+    if (firstRun === null) return null;
     const isStillHere = () => /^\/welcome\/?$/.test(router.state.location.pathname);
     const goHome = () => navigate({ to: "/", replace: true });
     return (
@@ -107,7 +101,6 @@ function WelcomeRouteView() {
           environmentId={environmentId}
           onOpenAssistant={async (threadRef) => {
             if (!isStillHere()) return;
-            setDismissed(true);
             await navigate({
               to: "/$environmentId/$threadId",
               params: buildThreadRouteParams(threadRef),
@@ -115,14 +108,16 @@ function WelcomeRouteView() {
             });
           }}
           onSkip={async () => {
-            if (!isStillHere()) return;
-            setDismissed(true);
             const target = scratchEnvironmentId(environmentId);
             const project = target === null ? null : await openScratchProject(target);
+            if (!isStillHere()) return;
             if (project === null) return goHome();
             await openNewThread(scopeProjectRef(project.environmentId, project.id), {
               replace: true,
             }).catch(goHome);
+          }}
+          onDoneElsewhere={async () => {
+            if (isStillHere()) await goHome();
           }}
         />
       </DesktopSignInStep>

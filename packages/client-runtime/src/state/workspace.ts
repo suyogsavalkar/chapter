@@ -324,7 +324,7 @@ function deriveEmptyState(
       catalogState.connectionState === "offline" ||
       catalogState.connectionState === "error" ||
       catalogState.connectionState === "unsupported") &&
-    !catalogState.hasLoadedShellSnapshot
+    !catalogState.hasReadyEnvironment
   ) {
     return {
       title:
@@ -350,7 +350,11 @@ function deriveEmptyState(
     };
   }
 
-  if (projectCount === 0 && catalogState.hasLoadedShellSnapshot) {
+  if (
+    projectCount === 0 &&
+    catalogState.hasLoadedShellSnapshot &&
+    catalogState.hasReadyEnvironment
+  ) {
     return {
       title: resolve(msg("Your computer is connected")),
       detail: resolve(msg("Start a new thread to begin chatting.")),

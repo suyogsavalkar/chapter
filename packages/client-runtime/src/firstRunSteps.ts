@@ -59,29 +59,27 @@ export function canCreateFirstAssistant(input: {
 }
 
 /**
- * Whether a client that just connected its first computer should help name an assistant. It waits
- * until every connecting computer has listed its threads, since any thread means the user is not
- * new: then the offer is dropped for good.
+ * Whether a client that just connected its first computer should help name an assistant. Any thread
+ * or a second project means the user is not new, which drops the offer for good; one project can be
+ * the server's own. A computer that has not listed its threads could still hold some, so an
+ * unreachable one means wait.
  */
-export function firstAssistantOffer(
-  workspace: Pick<
+export function firstAssistantOffer(input: {
+  readonly workspace: Pick<
     WorkspaceState,
-    | "isLoadingConnections"
-    | "hasReadyEnvironment"
-    | "hasConnectingEnvironment"
-    | "hasLoadedShellSnapshot"
-    | "hasPendingShellSnapshot"
-    | "hasSyncingConnectedEnvironment"
-  >,
-  threadCount: number,
-): "wait" | "offer" | "drop" {
-  if (threadCount > 0) return "drop";
-  const listed =
+    "isLoadingConnections" | "hasReadyEnvironment" | "hasSyncingConnectedEnvironment"
+  >;
+  /** Every enabled computer has a thread list, live or cached. */
+  readonly allListed: boolean;
+  readonly threadCount: number;
+  readonly projectCount: number;
+}): "wait" | "offer" | "drop" {
+  if (input.threadCount > 0 || input.projectCount > 1) return "drop";
+  const { workspace } = input;
+  return input.allListed &&
     !workspace.isLoadingConnections &&
     workspace.hasReadyEnvironment &&
-    workspace.hasLoadedShellSnapshot &&
-    !workspace.hasConnectingEnvironment &&
-    !workspace.hasPendingShellSnapshot &&
-    !workspace.hasSyncingConnectedEnvironment;
-  return listed ? "offer" : "wait";
+    !workspace.hasSyncingConnectedEnvironment
+    ? "offer"
+    : "wait";
 }

@@ -37,9 +37,11 @@ export function FirstRunNameStep({
   const waiting =
     subscription === "checking"
       ? gt`Checking your AI subscription…`
-      : subscription === "needed"
-        ? gt`No AI subscription is ready right now. Go back to connect one.`
-        : null;
+      : subscription === "signIn"
+        ? gt`Your AI subscription needs a sign-in. Go back to sign in.`
+        : subscription === "needed"
+          ? gt`No AI subscription is ready right now. Go back to connect one.`
+          : null;
   return (
     <form
       onSubmit={(event) => {

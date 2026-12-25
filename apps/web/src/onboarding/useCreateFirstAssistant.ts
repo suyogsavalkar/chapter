@@ -1,18 +1,11 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type {
-  CreateFirstAssistantInput,
-  CreateFirstAssistantResult,
-  FirstAssistantFailure,
-} from "@t3tools/client-runtime/first-assistant";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+  createFirstAssistant,
+  type CreateFirstAssistantInput,
+} from "@t3tools/client-runtime/first-assistant";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useMessages } from "gt-react";
 
-import { readNewAssistantDefaults } from "../lib/newAssistant";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readThreadShell } from "../state/entities";
 import { environmentSummaries } from "../state/presentation";
@@ -21,52 +14,26 @@ import { readEnvironmentScope } from "../state/session";
 import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 
-const failed = (
-  reason: FirstAssistantFailure,
-  detail: string | null = null,
-): CreateFirstAssistantResult => ({ kind: "failed", reason, detail });
-
-/**
- * The only place first-run setup creates an assistant. It asks for no project, so the server gives
- * the assistant a folder of its own. Passing the same `threadId` again never creates a second one.
- */
+/** `createFirstAssistant` with this app's connection, permissions and commands. */
 export function useCreateFirstAssistant() {
   const messages = useMessages();
-  const createAssistant = useOrchestrationCommand(threadEnvironment.createAssistant, {
+  const submit = useOrchestrationCommand(threadEnvironment.createAssistant, {
     reportFailure: false,
   });
-  return async ({
-    environmentId,
-    threadId,
-    name,
-  }: CreateFirstAssistantInput): Promise<CreateFirstAssistantResult> => {
-    const threadRef = scopeThreadRef(environmentId, threadId);
-    // An earlier attempt can have reached the server without its reply reaching this client.
-    const exists = () => readThreadShell(threadRef) !== null;
-    if (exists()) return { kind: "created", threadRef };
-    if (
-      !appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom).includes(environmentId)
-    ) {
-      return failed("disconnected");
-    }
-    if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
-      return failed("notAllowed");
-    }
-    const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
-    if (config?.environment.capabilities.assistantWorkspaces !== true) return failed("unsupported");
-    const defaults = readNewAssistantDefaults({ environmentId });
-    if (defaults === null) return failed("noSubscription");
-
-    const result = await createAssistant({
-      environmentId,
-      input: { threadId, title: name.trim(), creationSource: "web", ...defaults },
+  return (input: CreateFirstAssistantInput) =>
+    createFirstAssistant(input, {
+      creationSource: "web",
+      now: Date.now,
+      threadExists: (threadRef) => readThreadShell(threadRef) !== null,
+      isConnected: (environmentId) =>
+        appAtomRegistry
+          .get(environmentSummaries.connectedEnvironmentIdsAtom)
+          .includes(environmentId),
+      canOperate: (environmentId) =>
+        readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
+      readConfig: (environmentId) =>
+        appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId),
+      submit,
+      errorText: (error) => thrownErrorMessage(error, messages),
     });
-    if (result._tag === "Success" || exists()) return { kind: "created", threadRef };
-    return failed(
-      "failed",
-      isAtomCommandInterrupted(result)
-        ? null
-        : thrownErrorMessage(squashAtomCommandFailure(result), messages),
-    );
-  };
 }

@@ -1,25 +1,20 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type {
-  CreateFirstAssistantResult,
-  FirstAssistantDraft,
-} from "@t3tools/client-runtime/first-assistant";
+import type { CreateFirstAssistantResult } from "@t3tools/client-runtime/first-assistant";
 import { firstRunProgress } from "@t3tools/client-runtime/first-run-steps";
 import { AuthRelayReadScope, AuthRelayWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { isElectron } from "../../env";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { newThreadId } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
-import { completeOnboarding } from "../../onboarding/firstRun";
+import { completeOnboarding, isOnboardingComplete } from "../../onboarding/firstRun";
 import { useCreateFirstAssistant } from "../../onboarding/useCreateFirstAssistant";
+import { useFirstAssistantDraft } from "../../onboarding/useFirstAssistantDraft";
 import { useWelcomeAgents } from "../../onboarding/useWelcomeAgents";
 import { welcomeOffersPhone } from "../../onboarding/welcomePage.logic";
-import { firstAssistantDraftKey, StoredFirstAssistantDraft } from "../../onboarding/welcomeState";
 import { useThreadShell, waitForThreadShell } from "../../state/entities";
 import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../../state/environments";
 import { useManagedPolicy } from "../../state/managedPolicy";
@@ -29,6 +24,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { FirstRunConnectStep } from "./FirstRunConnectStep";
+import { FirstRunHeading } from "./FirstRunHeading";
 import { FirstRunNameStep } from "./FirstRunNameStep";
 import { FirstRunProgress } from "./FirstRunProgress";
 
@@ -40,37 +36,27 @@ export function FirstRunSetup({
   environmentId,
   onOpenAssistant,
   onSkip,
+  onDoneElsewhere,
 }: {
   readonly environmentId: EnvironmentId;
+  // Each resolves once the app has moved on. The steps stay up and busy until then.
   readonly onOpenAssistant: (threadRef: ScopedThreadRef) => Promise<void>;
   readonly onSkip: () => Promise<void>;
+  readonly onDoneElsewhere: () => Promise<void>;
 }) {
   const gt = useGT();
-  const [stored, storeDraft] = useLocalStorage(
-    firstAssistantDraftKey(environmentId),
-    null,
-    StoredFirstAssistantDraft,
-  );
-  // The page keeps its own copy, so a failed write (a full quota) cannot undo what was typed.
-  const [draft, setDraftState] = useState<FirstAssistantDraft>(
-    () => stored ?? { threadId: newThreadId(), name: "", openStep: "connect" },
-  );
-  const updateDraft = (change: Partial<Pick<FirstAssistantDraft, "name" | "openStep">>) => {
-    const next = { ...draft, ...change };
-    setDraftState(next);
-    storeDraft(next);
-  };
+  const { draft, readDraft, updateDraft, clearDraft } = useFirstAssistantDraft(environmentId);
   const [pending, setPending] = useState<"create" | "open" | "skip" | null>(null);
   const [failure, setFailure] = useState<Extract<
     CreateFirstAssistantResult,
     { kind: "failed" }
   > | null>(null);
-  const [replied, setReplied] = useState(false);
+  const [repliedId, setRepliedId] = useState<ThreadId | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
   const threadRef = scopeThreadRef(environmentId, draft.threadId);
   // The list also shows an assistant whose create reply was lost, or was cut short by a reload.
-  const created = useThreadShell(threadRef) !== null || replied;
+  const created = useThreadShell(threadRef) !== null || repliedId === draft.threadId;
   const { subscription, readyCount } = useWelcomeAgents(environmentId);
   const { current, steps } = firstRunProgress({ openStep: draft.openStep, subscription, created });
 
@@ -94,11 +80,22 @@ export function FirstRunSetup({
       () => false,
     );
 
-  const open = async () => {
+  // The draft goes last: without it the steps would start over while the next page loads.
+  const leave = async (navigateAway: () => Promise<void>) => {
+    const left = await navigateAway().then(
+      () => true,
+      () => false,
+    );
+    if (left) clearDraft();
+    setPending(null);
+    return left;
+  };
+
+  const open = async (openedRef = threadRef) => {
     setPending("open");
     setOpenError(null);
     // The reply arrives before the thread list does, and the route sends an unlisted thread home.
-    if (!(await waitForThreadShell(threadRef))) {
+    if (!(await waitForThreadShell(openedRef))) {
       setOpenError(gt`Your assistant was created, but its chat hasn't loaded yet. Try again.`);
       setPending(null);
       return;
@@ -108,25 +105,30 @@ export function FirstRunSetup({
       setPending(null);
       return;
     }
-    storeDraft(null);
-    await onOpenAssistant(threadRef);
+    if (!(await leave(() => onOpenAssistant(openedRef)))) {
+      setOpenError(gt`Your assistant was created, but its chat could not be opened. Try again.`);
+    }
   };
 
   const create = async () => {
     setPending("create");
     setFailure(null);
-    const result = await createAssistant({
-      environmentId,
-      threadId: draft.threadId,
-      name: draft.name,
-    });
+    // Another window can have finished or skipped setup since this one opened.
+    if (await isOnboardingComplete().catch(() => false)) {
+      // This one still counts setup as unfinished, and Home would send it straight back here.
+      await saveCompletion();
+      await leave(onDoneElsewhere);
+      return;
+    }
+    const { threadId, name } = readDraft();
+    const result = await createAssistant({ environmentId, threadId, name });
     if (result.kind === "failed") {
       setFailure(result);
       setPending(null);
       return;
     }
-    setReplied(true);
-    await open();
+    setRepliedId(threadId);
+    await open(result.threadRef);
   };
 
   const skip = async () => {
@@ -140,8 +142,7 @@ export function FirstRunSetup({
       setPending(null);
       return;
     }
-    storeDraft(null);
-    await onSkip();
+    await leave(onSkip);
   };
 
   return (
@@ -187,9 +188,7 @@ export function FirstRunSetup({
               />
             ) : (
               <>
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-                  {gt`${{ name: draft.name.trim() }} is ready`}
-                </h1>
+                <FirstRunHeading>{gt`${{ name: draft.name.trim() }} is ready`}</FirstRunHeading>
                 {openError === null ? null : (
                   <p role="alert" className="mt-3 text-destructive text-sm">
                     {openError}

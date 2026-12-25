@@ -3,6 +3,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { part, plural, T, useGT } from "gt-react";
 
 import { Button, InlineButton } from "../ui/button";
+import { FirstRunHeading } from "./FirstRunHeading";
 import { WelcomeAgentsSection } from "./WelcomeAgentsSection";
 import { WelcomePhoneSection } from "./WelcomePhoneSection";
 
@@ -41,14 +42,16 @@ export function FirstRunConnectStep({
         )}`
       : subscription === "checking"
         ? gt`Checking what's already connected…`
-        : gt`Connect one to continue.`;
+        : subscription === "signIn"
+          ? gt`A subscription needs a sign-in. Sign in to continue.`
+          : gt`Connect one to continue.`;
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+      <FirstRunHeading>
         {isPrimary
           ? gt`Connect an AI subscription`
           : gt`Connect an AI subscription on ${{ computer: label }}`}
-      </h1>
+      </FirstRunHeading>
       <p className="mt-2 max-w-prose text-sm text-muted-foreground">
         <T>Chapter works with the AI you already pay for. One is enough to start.</T>
       </p>

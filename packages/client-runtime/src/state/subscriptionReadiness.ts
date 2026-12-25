@@ -1,5 +1,10 @@
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
+import {
+  isProviderAvailable,
+  type ServerConfig,
+  type ServerProvider,
+} from "@t3tools/contracts/server";
 import {
   resolveProjectProviderInstanceEnabled,
   type ServerSettings,
@@ -51,6 +56,18 @@ export type WelcomeAgentState = ReturnType<typeof welcomeAgentState>;
 export const isDevReplayAgent = (provider: Pick<ServerProvider, "instanceId">) =>
   provider.instanceId === DEV_REPLAY_INSTANCE_ID;
 
+/** The providers a first assistant may run on: the ones `subscriptionReadiness` calls ready. */
+export function readySubscriptions(
+  config: Pick<ServerConfig, "providers" | "settings" | "managedPolicy">,
+): ReadonlyArray<ServerProvider> {
+  return config.providers.filter(
+    (provider) =>
+      !isDevReplayAgent(provider) &&
+      isManagedDriverAllowed(config.managedPolicy, provider.driver) &&
+      welcomeAgentState(provider, config.settings) === "ready",
+  );
+}
+
 /**
  * Whether a computer has an AI subscription to work with. `providers` is null until the computer
  * reports them. One ready subscription is enough, even while others are still being checked.
@@ -58,11 +75,12 @@ export const isDevReplayAgent = (provider: Pick<ServerProvider, "instanceId">) =
 export function subscriptionReadiness(
   providers: ReadonlyArray<ServerProvider> | null | undefined,
   settings: SubscriptionComputerSettings | null | undefined,
-): "checking" | "needed" | "ready" {
+): "checking" | "signIn" | "needed" | "ready" {
   if (providers == null) return "checking";
   const states = providers
     .filter((provider) => !isDevReplayAgent(provider))
     .map((provider) => welcomeAgentState(provider, settings));
   if (states.includes("ready")) return "ready";
-  return states.includes("checking") ? "checking" : "needed";
+  if (states.includes("checking")) return "checking";
+  return states.includes("signIn") ? "signIn" : "needed";
 }

@@ -369,7 +369,13 @@ export function WelcomeAgentsSection({
           environmentId={environmentId}
           provider={provider}
           settings={settings}
-          idleDetail={firstRun ? subscriptionHint(provider.driver, gt) : gt`Not set up`}
+          idleDetail={
+            firstRun
+              ? subscriptionHint(provider.driver, stateOf(provider) === "signIn", gt)
+              : stateOf(provider) === "signIn"
+                ? gt`Needs a sign-in`
+                : gt`Not set up`
+          }
           phase={stepOf(provider)}
           open={openId === provider.instanceId}
           waiting={
@@ -523,7 +529,13 @@ export function WelcomeAgentsSection({
 }
 
 // The rows name each company's app, so this says which subscription it runs on.
-function subscriptionHint(driver: string, gt: ReturnType<typeof useGT>) {
+function subscriptionHint(driver: string, needsSignIn: boolean, gt: ReturnType<typeof useGT>) {
+  if (needsSignIn) {
+    if (driver === "claudeAgent") return gt`Uses your Claude plan. Needs a sign-in.`;
+    if (driver === "codex") return gt`Uses your ChatGPT plan. Needs a sign-in.`;
+    if (driver === "antigravity") return gt`Uses Gemini with your Google account. Needs a sign-in.`;
+    return gt`Needs a sign-in`;
+  }
   if (driver === "claudeAgent") return gt`Uses your Claude plan. Not connected yet.`;
   if (driver === "codex") return gt`Uses your ChatGPT plan. Not connected yet.`;
   if (driver === "antigravity") return gt`Uses Gemini with your Google account. Not connected yet.`;
