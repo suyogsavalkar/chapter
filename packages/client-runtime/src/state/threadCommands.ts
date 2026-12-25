@@ -36,6 +36,7 @@ import {
   resolveGuestMessage,
   cancelQueuedRun,
   confirmSideChatTurn,
+  createAssistant,
   deleteThread,
   editQueuedRun,
   interruptThreadTurn,
@@ -265,6 +266,7 @@ export function createThreadEnvironmentAtoms<R, E>(
   const sent = {
     armTitleRegeneration: threadCommand("regenerate-title", armTitleRegeneration),
 
+    createAssistant: threadCommand("create-assistant", createAssistant),
     delete: threadCommand("delete", deleteThread),
     closeGuestShare: threadCommand("close-guest-share", closeGuestShare),
     resolveGuestMessage: threadCommand("resolve-guest-message", resolveGuestMessage),

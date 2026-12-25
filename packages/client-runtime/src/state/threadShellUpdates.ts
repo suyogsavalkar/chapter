@@ -17,9 +17,10 @@ import type { ThreadShellUpdate } from "./threadCommandQueue.ts";
 
 // Until accepted, a thread with work or a question in progress stays: the server may refuse it.
 export const settle: ThreadShellUpdate = (thread, now, accepted) =>
-  !accepted &&
-  (thread.pendingRuntimeRequest !== null ||
-    ["preparing", "queued", "starting", "running", "waiting"].includes(thread.status))
+  thread.threadRole === "assistant" ||
+  (!accepted &&
+    (thread.pendingRuntimeRequest !== null ||
+      ["preparing", "queued", "starting", "running", "waiting"].includes(thread.status)))
     ? thread
     : {
         ...thread,
@@ -54,6 +55,7 @@ export const unsettle =
 export const snooze =
   (input: Pick<SnoozeThreadInput, "snoozedUntil">): ThreadShellUpdate =>
   (thread, now, accepted) =>
+    thread.threadRole === "assistant" ||
     (!accepted &&
       ((thread.pendingRuntimeRequest !== null &&
         thread.pendingRuntimeRequest.kind !== "user_input") ||

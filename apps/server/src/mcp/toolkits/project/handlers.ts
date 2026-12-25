@@ -386,6 +386,18 @@ const launchesThread = McpToolAccess.startsThreads(
       const threadId = ThreadId.make(commandId);
       const messageId = MessageId.make(commandId);
       const attachments = input.attachments ?? [];
+      if (
+        input.threadRole === "assistant" &&
+        (input.generateTitle === true ||
+          input.reviewPullRequest !== undefined ||
+          input.scratch === true)
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "An assistant needs a project and a fixed name. Use a regular thread for PR reviews.",
+        });
+      }
       if (input.generateTitle === true && !input.message?.trim() && attachments.length === 0)
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
@@ -679,6 +691,7 @@ const launchesThread = McpToolAccess.startsThreads(
         projectId,
         ...(reviewPullRequest === undefined ? {} : { reviewPullRequest }),
         title: firstLineTitle(input.title) ?? input.title,
+        ...(input.threadRole === undefined ? {} : { threadRole: input.threadRole }),
         ...(input.generateTitle === undefined ? {} : { generateTitle: input.generateTitle }),
         ...(input.generateTitle === true ? {} : { titleRenamed: true }),
         modelSelection,

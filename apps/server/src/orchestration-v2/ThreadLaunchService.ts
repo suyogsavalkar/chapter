@@ -26,6 +26,7 @@ import type {
   OrchestrationV2ProviderThreadNativeMetadata,
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadLaunchInput,
+  OrchestrationV2ThreadRole,
   ThreadGroup,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
@@ -127,6 +128,7 @@ export interface ThreadLaunchInput {
   readonly generateTitle?: boolean;
   /** The caller chose `title`, so a first message keeps it. */
   readonly titleRenamed?: boolean;
+  readonly threadRole?: OrchestrationV2ThreadRole;
   readonly modelSelection: ModelSelection;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
@@ -1734,6 +1736,7 @@ const make = Effect.gen(function* () {
               threadId: candidateThreadId,
               projectId: input.projectId,
               title: input.title,
+              ...(input.threadRole === undefined ? {} : { threadRole: input.threadRole }),
               ...(input.titleRenamed === true ? { titleRenamed: true } : {}),
               modelSelection: input.modelSelection,
               runtimeMode: input.runtimeMode,

@@ -11,6 +11,7 @@ import type {
   RunId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import type {
   OrchestrationV2ProviderGoal,
@@ -218,6 +219,7 @@ export interface EnvironmentThreadShell {
   readonly interactionMode: OrchestrationV2ThreadShell["interactionMode"];
   readonly branch: string | null;
   readonly worktreePath: string | null;
+  readonly threadRole?: OrchestrationV2ThreadShell["threadRole"];
   readonly lineage: OrchestrationV2ThreadShell["lineage"];
   readonly forkedFrom: OrchestrationV2ThreadShell["forkedFrom"];
   readonly linkOrigin: OrchestrationV2ThreadShell["linkOrigin"] | null;
@@ -283,6 +285,19 @@ export interface EnvironmentThreadShell {
   readonly titleRegeneration?: { readonly requestId: string; readonly startedAt: string } | null;
   readonly deletedAt: string | null;
   readonly source: OrchestrationV2ThreadShell;
+}
+
+export function canChangeThreadRole(thread: EnvironmentThreadShell): boolean {
+  return (
+    isListedThreadLineage(thread.lineage) &&
+    thread.delegatedFrom === null &&
+    thread.workflowRun === null &&
+    thread.deletedAt === null &&
+    thread.archivedAt === null &&
+    (thread.snoozedUntil === null ||
+      Date.parse(thread.snoozedUntil) <= DateTime.toEpochMillis(DateTime.nowUnsafe())) &&
+    thread.settledOverride !== "settled"
+  );
 }
 
 function iso(value: DateTime.Utc): string {
@@ -407,6 +422,7 @@ export function presentThreadShell(
         ? branchPullRequest
         : null,
     issues: thread.issues ?? [],
+    ...(thread.threadRole === undefined ? {} : { threadRole: thread.threadRole }),
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,
     linkOrigin: thread.linkOrigin ?? null,
