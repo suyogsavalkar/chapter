@@ -17,7 +17,8 @@ test(
 
     const threadRow = browser.locator(`[data-sidebar-row$=":${thread.threadId}"]`);
     await threadRow.waitFor({ timeout: 120_000 });
-    await screen.getByRole("button", "Pull requests", { exact: true }).click();
+    await screen.getByRole("button", "More", { exact: true }).click();
+    await screen.getByRole("menuitem", "Pull requests", { exact: true }).click();
     await screen.getByRole("button", "Back", { exact: true }).waitFor();
 
     await screen.getByRole("combobox", "Projects", { exact: true }).click();
