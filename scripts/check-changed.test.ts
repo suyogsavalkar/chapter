@@ -148,6 +148,7 @@ function launcherFixture() {
   for (const file of [
     "scripts/check-changed.ts",
     "scripts/check-changed-command.ts",
+    "scripts/lib/check-lock.ts",
     ".github/scripts/ci-changes.cjs",
   ]) {
     write(file, NodeFS.readFileSync(NodePath.join(import.meta.dirname, "..", file), "utf8"));
@@ -290,8 +291,9 @@ it("checks changed source paths through the Windows launcher", () => {
   expect(calls.find(({ args }) => args[0] === "exec")).toEqual({
     args: [
       "exec",
-      "node",
-      "scripts/check.ts",
+      "effect-tsgo",
+      "vp",
+      "check",
       "--no-fmt",
       "--no-error-on-unmatched-pattern",
       "packages/example",
