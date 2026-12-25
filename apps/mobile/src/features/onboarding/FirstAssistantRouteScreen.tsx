@@ -152,6 +152,8 @@ function FirstAssistantSteps({ pending }: { readonly pending: PendingFirstAssist
     <ScreenScrollView
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
+      // Without it, focusing the name field leaves the step's title under the app bar.
+      scrollToOverflowEnabled
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{
         gap: 20,
@@ -200,7 +202,7 @@ function FirstAssistantSteps({ pending }: { readonly pending: PendingFirstAssist
               onPress={() => pushSettingsPage(navigation, "SettingsProviderAccounts")}
             />
           ) : null}
-          <Button label={gt`Skip for now`} tone="text" onPress={skip} />
+          <Button label={gt`Skip for now`} tone="text" fullWidth onPress={skip} />
         </View>
       ) : current === "name" ? (
         <>
@@ -245,10 +247,17 @@ function FirstAssistantSteps({ pending }: { readonly pending: PendingFirstAssist
             <Button
               label={gt({ context: "verb, returns to the previous setup step" })`Back`}
               tone="text"
+              fullWidth
               disabled={busy !== null}
               onPress={() => goTo("connect")}
             />
-            <Button label={gt`Skip for now`} tone="text" disabled={busy !== null} onPress={skip} />
+            <Button
+              label={gt`Skip for now`}
+              tone="text"
+              fullWidth
+              disabled={busy !== null}
+              onPress={skip}
+            />
           </View>
         </>
       ) : (
