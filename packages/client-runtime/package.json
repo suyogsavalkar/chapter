@@ -204,6 +204,7 @@
     "./thread-group-editor": "./src/threadGroupEditor.ts",
     "./state/assistant-coding-tools": "./src/state/assistantCodingTools.ts",
     "./state/assistant-list": "./src/state/assistantList.ts",
+    "./state/assistant-row": "./src/state/assistantRow.ts",
     "./state/new-assistant-target": "./src/state/newAssistantTarget.ts",
     "./state/thread-groups": "./src/state/threadGroups.ts",
     "./state/thread-list": "./src/state/threadList.ts",
