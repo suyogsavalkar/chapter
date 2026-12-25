@@ -135,7 +135,10 @@ describe("access clients", () => {
     const environments = [
       environment("mac", [
         session("mine", OWN, { current: true }),
-        session("link-1", undefined, { subject: "mcp-client", client }),
+        session("link-1", undefined, {
+          subject: "mcp-client",
+          client: { ...client, label: "T3 Code · cups" },
+        }),
         session("phone-with-that-name", undefined, { client }),
       ]),
       environment("vps", [session("link-2", undefined, { subject: "mcp-client", client })]),

@@ -154,8 +154,14 @@ export function t3AcpPromptWithInstructions(input: {
 const T3_PROMPT_START = /^<t3_code(?:_orchestration)?_instructions>/;
 const T3_PROMPT_INSTRUCTIONS_ENVELOPE =
   /^<t3_code(?:_orchestration)?_instructions>[\s\S]*?<\/t3_code(?:_orchestration)?_instructions>\s*<user_request>(?:\r?\n([\s\S]*)\r?\n|([\s\S]*))<\/user_request>(?=\s*$|\s*<runtime_info>)/;
-const T3_RUNTIME_START = "<runtime_info>In case you're asked: you are running in Chapter";
-const FEEDBACK_LINES = Object.values(AGENT_FEEDBACK_INSTRUCTIONS).filter((line) => line !== "");
+const T3_RUNTIME_START = "<runtime_info>In case you're asked: you are running in ";
+const RUNTIME_STARTS = [T3_RUNTIME_START + "Chapter", T3_RUNTIME_START + "T3 Code"];
+// Stored ACP turns include the feedback instruction that was active when they were sent.
+const FEEDBACK_LINES = [
+  ...Object.values(AGENT_FEEDBACK_INSTRUCTIONS).filter((line) => line !== ""),
+  "Use `t3_feedback` only when the user asks you to send T3 feedback.",
+  "`t3_feedback` reports are wanted and cheap. Send one, then continue, when a T3 tool or `t3` command fails or gives a wrong result, the user corrects how you use T3 Code, or a T3 capability you looked for is missing. Once per problem; also when the user asks. Only about T3 Code, never the user's code or other tools.",
+];
 
 /** Skips an optional `open...close` section; indexOf keeps the scan linear. */
 const skipSection = (text: string, open: string, close: string): string | null => {
@@ -191,12 +197,12 @@ export function startsWithT3PromptInstructions(text: string): boolean {
 
 /** The display cut can split the envelope or a trailing runtime block. */
 export function mayContainT3PromptInstructions(text: string): boolean {
-  return T3_PROMPT_START.test(text) || text.includes(T3_RUNTIME_START);
+  return T3_PROMPT_START.test(text) || RUNTIME_STARTS.some((prefix) => text.includes(prefix));
 }
 
 /** Where the user's text ends before a trailing runtime block, or -1 when the text ends otherwise. */
 export function t3RuntimeSuffixStart(text: string): number {
-  const start = text.lastIndexOf(T3_RUNTIME_START);
+  const start = Math.max(...RUNTIME_STARTS.map((prefix) => text.lastIndexOf(prefix)));
   if (start === -1 || !isT3RuntimeBlock(text.slice(start))) return -1;
   return text.slice(0, start).replace(/(?:^\s+|\r?\n)$/, "").length;
 }

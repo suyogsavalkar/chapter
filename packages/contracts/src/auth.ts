@@ -583,6 +583,14 @@ export type AuthMcpAuthorizationServerMetadata = typeof AuthMcpAuthorizationServ
  * within that link. Claiming it only ever adds limits.
  */
 export const MCP_PEER_LINK_SOFTWARE_ID = "t3code-peer-link";
+export const LINK_CLIENT_NAME_PREFIX = "Chapter · ";
+
+export function peerLinkMachineLabel(label: string): string | null {
+  for (const prefix of [LINK_CLIENT_NAME_PREFIX, "T3 Code · "]) {
+    if (label.startsWith(prefix)) return label.slice(prefix.length);
+  }
+  return null;
+}
 
 export const AuthMcpClientRegistration = Schema.Struct({
   client_name: Schema.optionalKey(Schema.String),

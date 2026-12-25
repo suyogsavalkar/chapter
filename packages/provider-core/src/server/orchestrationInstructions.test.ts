@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  mayContainT3PromptInstructions,
   stripT3PromptInstructions,
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
@@ -169,6 +170,10 @@ describe("Chapter device instructions", () => {
     });
     assert.equal(stripT3PromptInstructions(`Continue.${fullRuntimeBlock}`), "Continue.");
     assert.equal(stripT3PromptInstructions(`Continue.\n${fullRuntimeBlock}`), "Continue.");
+    const previousPrompt =
+      "Continue.\n<runtime_info>In case you're asked: you are running in T3 Code through the ACP harness.</runtime_info>\nUse `t3_feedback` only when the user asks you to send T3 feedback.";
+    assert.isTrue(mayContainT3PromptInstructions(previousPrompt));
+    assert.equal(stripT3PromptInstructions(previousPrompt), "Continue.");
     const quotedRuntimeBlock = `${fullRuntimeBlock}\nWhy is this in my prompt?`;
     assert.equal(stripT3PromptInstructions(quotedRuntimeBlock), quotedRuntimeBlock);
     const quotedWithFeedback = `Please explain this output: ${buildRuntimeInstructions({
