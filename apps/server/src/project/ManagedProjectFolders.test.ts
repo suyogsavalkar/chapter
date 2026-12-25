@@ -52,9 +52,12 @@ const layerEnrichment = ProjectEnrichmentService.layer.pipe(
   ),
 );
 
-const layerRealGit = GitVcsDriver.layer.pipe(Layer.provide(VcsProcess.layer));
+const layerGitDriver = (vcsProcess?: Layer.Layer<VcsProcess.VcsProcess>) =>
+  GitVcsDriver.layer.pipe(Layer.provide(vcsProcess ?? VcsProcess.layer));
 
 interface HarnessOptions {
+  /** Keeps the database on disk, so a second harness on the same base dir reopens it. */
+  readonly persisted?: true;
   readonly vcsProcess?: Layer.Layer<VcsProcess.VcsProcess>;
   readonly projects?: (
     real: ProjectService.ProjectService["Service"],
@@ -75,8 +78,10 @@ const layer = (baseDir: string, options?: HarnessOptions) =>
     Layer.provideMerge(layerEnrichment),
     Layer.provideMerge(WorkspacePaths.layer),
     Layer.provideMerge(layerGitWorkflow(options?.vcsProcess)),
-    Layer.provideMerge(layerRealGit),
-    Layer.provideMerge(SqlitePersistence.layerMemory),
+    Layer.provideMerge(layerGitDriver(options?.vcsProcess)),
+    Layer.provideMerge(
+      options?.persisted ? SqlitePersistence.layerConfig : SqlitePersistence.layerMemory,
+    ),
     Layer.provideMerge(ServerSettings.layerTest()),
     Layer.provideMerge(ServerConfig.layerTest(baseDir, baseDir)),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -113,6 +118,23 @@ const requireRoot = Effect.gen(function* () {
   return Option.getOrThrow(yield* scratch.scratchRoot);
 });
 
+const layerWithoutGit = Layer.succeed(VcsProcess.VcsProcess, {
+  run: (input) =>
+    Effect.fail(
+      new VcsProcessSpawnError({
+        operation: input.operation,
+        command: input.command,
+        cwd: input.cwd,
+        cause: PlatformError.systemError({
+          _tag: "NotFound",
+          module: "ChildProcess",
+          method: "spawn",
+          syscall: `spawn ${input.command}`,
+        }),
+      }),
+    ),
+});
+
 it.effect("offers a Scratch folder when Git is not installed", () =>
   withScratch(
     ({ baseDir }) =>
@@ -121,22 +143,7 @@ it.effect("offers a Scratch folder when Git is not installed", () =>
         assert.equal(yield* requireRoot, path.resolve(baseDir, "scratch"));
       }),
     {
-      vcsProcess: Layer.succeed(VcsProcess.VcsProcess, {
-        run: (input) =>
-          Effect.fail(
-            new VcsProcessSpawnError({
-              operation: input.operation,
-              command: input.command,
-              cwd: input.cwd,
-              cause: PlatformError.systemError({
-                _tag: "NotFound",
-                module: "ChildProcess",
-                method: "spawn",
-                syscall: `spawn ${input.command}`,
-              }),
-            }),
-          ),
-      }),
+      vcsProcess: layerWithoutGit,
     },
   ),
 );
@@ -539,4 +546,181 @@ it.effect("preserves an owned named project folder when interrupted after commit
       },
     );
   }),
+);
+
+it.effect(
+  "gives an assistant one plain folder without Git, and finds it again after a restart",
+  () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-assistant-folder-" });
+      const threadId = ThreadId.make("0b9d1c1e-6d0f-4c55-9a53-1f2e3d4c5b6a");
+      const root = path.resolve(baseDir, "assistants");
+      const reopen = <A, E>(
+        body: Effect.Effect<
+          A,
+          E,
+          ManagedProjectFolders.ManagedProjectFolders | ProjectService.ProjectService
+        >,
+      ) =>
+        body.pipe(Effect.provide(layer(baseDir, { persisted: true, vcsProcess: layerWithoutGit })));
+
+      const created = yield* reopen(
+        Effect.gen(function* () {
+          const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+          // The user can edit the name between attempts; the assistant is still the same one.
+          const racers = yield* Effect.forEach(
+            ["Maya Marketing", "Maya", "Leo", "Maya Marketing"],
+            (title) => folders.ensureAssistantProject({ threadId, title }),
+            { concurrency: "unbounded" },
+          );
+          assert.lengthOf([...new Set(racers.map((result) => result.projectId))], 1);
+          return racers[0]!;
+        }),
+      );
+      const [name, ...others] = yield* fileSystem.readDirectory(root);
+      assert.deepEqual(others, []);
+      assert.match(name!, /^maya-marketing-[0-9a-f]{24}$/);
+      yield* fileSystem.writeFileString(path.join(root, name!, "notes.md"), "audience");
+
+      yield* reopen(
+        Effect.gen(function* () {
+          const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+          const projects = yield* ProjectService.ProjectService;
+          assert.deepEqual(
+            yield* folders.ensureAssistantProject({ threadId, title: "Maya" }),
+            created,
+          );
+          const { projects: listed } = yield* projects.snapshot;
+          assert.deepEqual(
+            listed.map((project) => [project.title, project.workspaceRoot]),
+            [["Maya Marketing", path.join(root, name!)]],
+          );
+        }),
+      );
+      assert.deepEqual(yield* fileSystem.readDirectory(root), [name]);
+      assert.deepEqual(yield* fileSystem.readDirectory(path.join(root, name!)), ["notes.md"]);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("gives assistants whose ids share an ending their own folders", () =>
+  withScratch(({ baseDir }) =>
+    Effect.gen(function* () {
+      const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      for (const id of ["one-3d4c5b6a", "two-3d4c5b6a"]) {
+        yield* folders.ensureAssistantProject({ threadId: ThreadId.make(id), title: "Maya" });
+      }
+      assert.lengthOf(yield* fileSystem.readDirectory(path.join(baseDir, "assistants")), 2);
+    }),
+  ),
+);
+
+it.effect(
+  "reuses the folder of an attempt that never got its project, but not a link in it",
+  () => {
+    let refuseCreate = true;
+    return withScratch(
+      ({ baseDir }) =>
+        Effect.gen(function* () {
+          // A repository around the Chapter home makes `git init` part of preparing the folder.
+          yield* git(baseDir, ["init"]);
+          const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+          const projects = yield* ProjectService.ProjectService;
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const threadId = ThreadId.make("assistant-interrupted");
+          const root = path.join(baseDir, "assistants");
+          const attempt = (title: string) =>
+            folders.ensureAssistantProject({ threadId, title }).pipe(Effect.exit);
+
+          assert.isTrue(Exit.isFailure(yield* attempt("Maya")));
+          refuseCreate = false;
+          const [name] = yield* fileSystem.readDirectory(root);
+          const folder = path.join(root, name!);
+          const elsewhere = path.join(baseDir, "elsewhere");
+          yield* fileSystem.makeDirectory(elsewhere);
+          yield* fileSystem.remove(folder, { recursive: true });
+          yield* fileSystem.symlink(elsewhere, folder);
+          assert.isTrue(Exit.isFailure(yield* attempt("Maya")));
+          assert.deepEqual(yield* fileSystem.readDirectory(elsewhere), []);
+          assert.lengthOf((yield* projects.snapshot).projects, 0);
+
+          yield* fileSystem.remove(folder);
+          yield* fileSystem.makeDirectory(folder);
+          assert.isTrue(Exit.isSuccess(yield* attempt("Leo")));
+          assert.deepEqual(yield* fileSystem.readDirectory(root), [name]);
+          assert.deepEqual(
+            (yield* projects.snapshot).projects.map((project) => project.workspaceRoot),
+            [folder],
+          );
+        }),
+      {
+        projects: (real) => ({
+          ...real,
+          create: (input) => (refuseCreate ? Effect.interrupt : real.create(input)),
+        }),
+      },
+    );
+  },
+);
+
+it.effect("does not give an assistant a folder that another project owns", () => {
+  let refuseCreate = true;
+  return withScratch(
+    ({ baseDir }) =>
+      Effect.gen(function* () {
+        const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+        const projects = yield* ProjectService.ProjectService;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const threadId = ThreadId.make("assistant-adopted-folder");
+        const attempt = folders
+          .ensureAssistantProject({ threadId, title: "Maya" })
+          .pipe(Effect.exit);
+        yield* attempt;
+        refuseCreate = false;
+        const root = path.join(baseDir, "assistants");
+        const [name] = yield* fileSystem.readDirectory(root);
+        yield* projects.create({
+          commandId: CommandId.make("adopt-folder"),
+          projectId: ProjectId.make("adopted"),
+          title: "Adopted",
+          workspaceRoot: path.join(root, name!),
+        });
+        assert.isTrue(Exit.isFailure(yield* attempt));
+        assert.deepEqual(
+          (yield* projects.snapshot).projects.map((project) => project.id),
+          [ProjectId.make("adopted")],
+        );
+      }),
+    {
+      projects: (real) => ({
+        ...real,
+        create: (input) => (refuseCreate ? Effect.interrupt : real.create(input)),
+      }),
+    },
+  );
+});
+
+it.effect("keeps an assistant's folder apart from a repository around the Chapter home", () =>
+  withScratch(({ baseDir }) =>
+    Effect.gen(function* () {
+      yield* git(baseDir, ["init"]);
+      const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const projects = yield* ProjectService.ProjectService;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const { projectId } = yield* folders.ensureAssistantProject({
+        threadId: ThreadId.make("mcp:launch:00ff00ff00ff"),
+        title: "Leo",
+      });
+      const { workspaceRoot } = Option.getOrThrow(yield* projects.getById(projectId));
+      assert.equal(
+        yield* gitOutput(workspaceRoot, ["rev-parse", "--show-toplevel"]),
+        yield* fileSystem.realPath(workspaceRoot),
+      );
+    }),
+  ),
 );

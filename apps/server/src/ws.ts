@@ -4700,6 +4700,15 @@ const layerWsRpc = (
                     new OrchestrationDispatchCommandError({ message: cause.message, cause }),
                 ),
               ),
+          [WS_METHODS.threadsCreateAssistant]: (input) =>
+            startup
+              .enqueueCommand(threadWorkspace.createAssistant(input))
+              .pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+                ),
+              ),
           [WS_METHODS.projectsCreateFromThread]: (input) =>
             threadWorkspace
               .promote(input)

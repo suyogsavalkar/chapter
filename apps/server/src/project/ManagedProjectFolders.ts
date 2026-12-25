@@ -1,7 +1,11 @@
+// oxlint-disable effecttsgo/node-builtin-import -- A synchronous hash for folder names.
+import * as NodeCrypto from "node:crypto";
+
 import { CommandId, ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { GitCommandError, type GitManagerServiceError } from "@t3tools/contracts/git";
 import type { ProjectScript } from "@t3tools/contracts/project";
 import { VcsProcessSpawnError } from "@t3tools/contracts/vcs";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { foldLatinDiacritics, newProjectFolderName } from "@t3tools/shared/path";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -105,6 +109,28 @@ export class NamedProjectCreateError extends Schema.TaggedError<NamedProjectCrea
 
 export type NamedProjectError = NamedProjectFolderError | NamedProjectCreateError;
 
+export class AssistantProjectError extends Schema.TaggedError<AssistantProjectError>()(
+  "AssistantProjectError",
+  {
+    projectId: ProjectId,
+    stage: Schema.Literals(["read-project", "project-removed", "create-folder", "create-project"]),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return this.stage === "project-removed"
+      ? "This assistant's project was removed. Create a new assistant."
+      : "Failed to create the assistant's folder.";
+  }
+}
+
+/** Derived, so every attempt to create one assistant finds the same project. */
+export const assistantProjectId = (threadId: ThreadId) => ProjectId.make(`assistant:${threadId}`);
+
+// Hashed from the whole id: ids that share an ending must not share a folder.
+const assistantFolderSuffix = (threadId: ThreadId) =>
+  `-${NodeCrypto.createHash("sha256").update(threadId).digest("hex").slice(0, 24)}`;
+
 export class ManagedProjectFolders extends Context.Service<
   ManagedProjectFolders,
   {
@@ -118,6 +144,15 @@ export class ManagedProjectFolders extends Context.Service<
       readonly threadId: ThreadId;
       readonly text: string;
     }) => Effect.Effect<Option.Option<string>, ScratchFolderError>;
+    /**
+     * The project and folder that belong to one assistant. Keyed by its thread, so a retry after
+     * a failure, a lost reply, or a restart finds them again, even under a new title. Works
+     * without Git. Fails rather than use a symlink or a folder another project owns.
+     */
+    readonly ensureAssistantProject: (input: {
+      readonly threadId: ThreadId;
+      readonly title: string;
+    }) => Effect.Effect<{ readonly projectId: ProjectId }, AssistantProjectError>;
     readonly namedProjectsRoot: string;
     /** Removes failed/cancelled creations' folders only while no project owns them. */
     readonly createNamedProject: (input: {
@@ -410,6 +445,70 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const claimAssistantFolder = Effect.fn("ManagedProjectFolders.claimAssistantFolder")(function* (
+    threadId: ThreadId,
+    title: string,
+  ) {
+    const root = path.resolve(config.baseDir, "assistants");
+    yield* fileSystem.makeDirectory(root, { recursive: true });
+    const suffix = assistantFolderSuffix(threadId);
+    // An attempt that stopped before it had a project may have used another title.
+    const earlier = (yield* fileSystem.readDirectory(root)).find((name) => name.endsWith(suffix));
+    const name = earlier ?? `${newProjectFolderName(title)}${suffix}`;
+    const folder = path.join(root, name);
+    if (earlier === undefined) yield* fileSystem.makeDirectory(folder);
+    const contained =
+      (yield* fileSystem.realPath(folder)) === path.join(yield* fileSystem.realPath(root), name) &&
+      (yield* fileSystem.stat(folder)).type === "Directory";
+    if (!contained || Option.isSome(yield* projects.getByWorkspaceRoot(folder))) {
+      return yield* Effect.fail(`${folder} is a link, a file, or another project's folder.`);
+    }
+    return folder;
+  });
+
+  const assistantFolders = yield* KeyedLock.make<ThreadId>();
+  const ensureAssistantProject: ManagedProjectFolders["Service"]["ensureAssistantProject"] =
+    Effect.fn("ManagedProjectFolders.ensureAssistantProject")(
+      function* (input) {
+        const projectId = assistantProjectId(input.threadId);
+        const fail = (stage: AssistantProjectError["stage"]) => (cause: unknown) =>
+          new AssistantProjectError({ projectId, stage, cause });
+        const existing = yield* projects
+          .getById(projectId, { includeDeleted: true })
+          .pipe(Effect.mapError(fail("read-project")));
+        if (Option.isSome(existing)) {
+          if (existing.value.deletedAt === null) return { projectId };
+          return yield* new AssistantProjectError({ projectId, stage: "project-removed" });
+        }
+        const workspaceRoot = yield* claimAssistantFolder(input.threadId, input.title).pipe(
+          Effect.mapError(fail("create-folder")),
+        );
+        // A plain folder inside a checkout would inherit its status and checkpoints. Git answered
+        // there, so it can start a repository here; without Git, a plain folder is enough.
+        const probed = yield* scratchProbe;
+        if (Result.isFailure(probed) && probed.failure.repositoryRoot !== undefined) {
+          yield* git
+            .execute({
+              operation: "ManagedProjectFolders.initAssistant",
+              cwd: workspaceRoot,
+              args: ["init"],
+              timeoutMs: 10_000,
+            })
+            .pipe(Effect.mapError(fail("create-folder")));
+        }
+        yield* projects
+          .create({
+            commandId: CommandId.make(`assistant-project:${input.threadId}`),
+            projectId,
+            title: input.title,
+            workspaceRoot,
+          })
+          .pipe(Effect.mapError(fail("create-project")));
+        return { projectId };
+      },
+      (effect, input) => assistantFolders.withLock(input.threadId, effect),
+    );
+
   const namedProjectsRoot = path.resolve(config.baseDir, "projects");
 
   const claimNamedFolder = Effect.fn("ManagedProjectFolders.claimNamedFolder")(function* (
@@ -548,6 +647,7 @@ const make = Effect.gen(function* () {
     ensureScratchProject,
     isScratchProject,
     folderForThread,
+    ensureAssistantProject,
     namedProjectsRoot,
     createNamedProject,
   });

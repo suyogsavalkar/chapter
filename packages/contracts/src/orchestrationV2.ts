@@ -4670,6 +4670,18 @@ export const OrchestrationV2ThreadLaunchResult = Schema.Struct({
 });
 export type OrchestrationV2ThreadLaunchResult = typeof OrchestrationV2ThreadLaunchResult.Type;
 
+/** Creates an assistant that works in a folder of its own, for a user who has no project to pick. */
+export const OrchestrationV2CreateAssistantInput = Schema.Struct({
+  /** Identifies the assistant across retries: repeating it never makes a second one. */
+  threadId: ThreadId,
+  title: TrimmedNonEmptyString,
+  creationSource: OrchestrationV2CreationSource,
+  modelSelection: ModelSelection,
+  runtimeMode: RuntimeMode,
+  interactionMode: ProviderInteractionMode,
+});
+export type OrchestrationV2CreateAssistantInput = typeof OrchestrationV2CreateAssistantInput.Type;
+
 export const OrchestrationV2DispatchCommandResult = Schema.Struct({
   sequence: NonNegativeInt,
 });

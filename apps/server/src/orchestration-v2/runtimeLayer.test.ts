@@ -5417,6 +5417,156 @@ it.layer(layerSharedApplicationDataPlaneTest)("run output after a stop", (it) =>
   );
 });
 
+const assistantInput = {
+  title: "Maya",
+  creationSource: "mobile",
+  modelSelection,
+  runtimeMode: "auto-accept-edits",
+  interactionMode: "default",
+} as const;
+const layerAssistantCreationTest = ThreadWorkspaceService.layer.pipe(
+  Layer.provide(
+    ServerSettings.layerTest(
+      {},
+      {
+        organization: "Example Corp",
+        lockedSettings: [],
+        limits: { maxRuntimeMode: "auto-accept-edits" },
+      },
+    ),
+  ),
+  Layer.provideMerge(ManagedProjectFolders.layer),
+  Layer.provide(layerGitWorkflowTest),
+  Layer.provide(layerGitVcsDriverTest),
+  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  Layer.provideMerge(layerProjectDeletionTest),
+);
+
+it.layer(layerAssistantCreationTest)("creating an assistant without a project", (it) => {
+  it.effect("makes one assistant in its own folder, however often it is asked", () =>
+    Effect.gen(function* () {
+      const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const projects = yield* ProjectService.ProjectService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const threadId = ThreadId.make("assistant-without-project");
+      const create = workspace.createAssistant({ ...assistantInput, threadId });
+      const racers = yield* Effect.all([create, create, create], { concurrency: "unbounded" });
+      // The client that lost its reply asks again.
+      const { projectId } = yield* create;
+      assert.deepEqual(racers, [{ projectId }, { projectId }, { projectId }]);
+
+      const project = Option.getOrThrow(yield* projects.getById(projectId));
+      assert.equal(project.title, "Maya");
+      assert.isTrue(yield* fileSystem.exists(project.workspaceRoot));
+      const { threads } = yield* orchestrator.getShellSnapshot({ projectId });
+      assert.deepEqual(
+        threads.map(({ id, title, threadRole, worktreePath, creationSource }) => ({
+          id,
+          title,
+          threadRole,
+          worktreePath,
+          creationSource,
+        })),
+        [
+          {
+            id: threadId,
+            title: "Maya",
+            threadRole: "assistant",
+            worktreePath: null,
+            creationSource: "mobile",
+          },
+        ],
+      );
+    }),
+  );
+
+  it.effect("leaves no project or folder behind a request it refuses", () =>
+    Effect.gen(function* () {
+      const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const projects = yield* ProjectService.ProjectService;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { baseDir } = yield* ServerConfig.ServerConfig;
+      const assistantsRoot = path.join(baseDir, "assistants");
+      const folders = fileSystem.readDirectory(assistantsRoot).pipe(Effect.orElseSucceed(() => []));
+      const before = { projects: (yield* projects.snapshot).projects, folders: yield* folders };
+
+      const overCeiling = yield* workspace
+        .createAssistant({
+          ...assistantInput,
+          threadId: ThreadId.make("assistant-over-ceiling"),
+          runtimeMode: "full-access",
+        })
+        .pipe(Effect.flip);
+      assert.match(overCeiling.message, /^Example Corp limits threads to /);
+      const disabledProvider = yield* workspace
+        .createAssistant({
+          ...assistantInput,
+          threadId: ThreadId.make("assistant-disabled-provider"),
+          modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model: "auto" },
+        })
+        .pipe(Effect.flip);
+      assert.match(disabledProvider.message, /provider is turned off/);
+
+      assert.deepEqual(
+        { projects: (yield* projects.snapshot).projects, folders: yield* folders },
+        before,
+      );
+    }),
+  );
+
+  it.effect("refuses an id that belongs to another thread, even a deleted one", () =>
+    Effect.gen(function* () {
+      const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const projects = yield* ProjectService.ProjectService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projectId = ProjectId.make("assistant-id-conflicts");
+      yield* projects.create({
+        commandId: CommandId.make("assistant-id-conflicts-project"),
+        projectId,
+        title: "Shared",
+        workspaceRoot: process.cwd(),
+      });
+      const cases = [
+        { id: "conflict-standard", threadRole: "standard", projectId },
+        { id: "conflict-other-project", threadRole: "assistant", projectId },
+        { id: "conflict-deleted", threadRole: "standard", projectId },
+      ] as const;
+      for (const { id, ...thread } of cases) {
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          commandId: CommandId.make(`${id}-create`),
+          threadId: ThreadId.make(id),
+          branch: null,
+          worktreePath: null,
+          ...assistantInput,
+          ...thread,
+        });
+      }
+      yield* orchestrator.dispatch({
+        type: "thread.delete",
+        commandId: CommandId.make("conflict-deleted-delete"),
+        threadId: ThreadId.make("conflict-deleted"),
+      });
+
+      for (const { id } of cases) {
+        const threadId = ThreadId.make(id);
+        const conflict = yield* workspace
+          .createAssistant({ ...assistantInput, threadId })
+          .pipe(Effect.flip);
+        assert.match(conflict.message, /already belongs to another thread/);
+        assert.isTrue(
+          Option.isNone(
+            yield* projects.getById(ManagedProjectFolders.assistantProjectId(threadId)),
+          ),
+        );
+      }
+    }),
+  );
+});
+
 const SCRATCH_ROOT = "/tmp/runtime-layer-promotion-scratch";
 const SCRATCH_PROJECT_ID = ProjectId.make("runtime-layer-promotion-scratch");
 const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
@@ -5427,11 +5577,13 @@ const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
       ensureScratchProject: Effect.succeed({ projectId: SCRATCH_PROJECT_ID }),
       isScratchProject: (projectId) => Effect.succeed(projectId === SCRATCH_PROJECT_ID),
       folderForThread: () => Effect.succeedNone,
+      ensureAssistantProject: ({ threadId }) =>
+        Effect.succeed({ projectId: ManagedProjectFolders.assistantProjectId(threadId) }),
       namedProjectsRoot: "/projects",
       createNamedProject: () => Effect.die("unused createNamedProject"),
     }),
   ),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, ServerSettings.layerTest())),
   Layer.provideMerge(layerProjectDeletionTest),
 );
 

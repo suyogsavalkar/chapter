@@ -605,7 +605,7 @@ export const deleteProject = Effect.fn("EnvironmentCommands.deleteProject")(func
   });
 });
 
-interface CreateAssistantInput extends ThreadCommandInput {
+export interface CreateAssistantInput extends ThreadCommandInput {
   readonly projectId: ProjectId;
   readonly title: string;
   readonly creationSource: "web" | "mobile";

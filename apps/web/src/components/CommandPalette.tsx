@@ -140,6 +140,7 @@ import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
+import { useAssistantEnvironments } from "../hooks/useAssistantEnvironments";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { useStartTriage } from "../hooks/useStartTriage";
@@ -981,6 +982,7 @@ function OpenCommandPaletteDialog(props: {
     activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null;
   const currentProjectId = activeThread?.projectId ?? activeDraftThread?.projectId ?? null;
   const scratchTargetEnvironmentId = scratchEnvironmentId(currentProjectEnvironmentId);
+  const assistantEnvironments = useAssistantEnvironments(currentProjectEnvironmentId);
   const supportsTriage = (environmentId: EnvironmentId | null) =>
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
       ?.environment.capabilities.triage === true;
@@ -1684,6 +1686,20 @@ function OpenCommandPaletteDialog(props: {
       icon: <BriefcaseBusinessIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         openNewAssistantDialog(scopeProjectRef(targetProject.environmentId, targetProject.id));
+      },
+    });
+  }
+
+  for (const { environmentId, label, named } of assistantEnvironments) {
+    actionItems.push({
+      kind: "action",
+      value: `action:new-assistant:${environmentId}`,
+      searchTerms: ["new assistant", "assistant", "create", "agent", "no project", label],
+      title: gt`New assistant`,
+      ...(named && { description: label }),
+      icon: <BriefcaseBusinessIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openNewAssistantDialog({ environmentId });
       },
     });
   }

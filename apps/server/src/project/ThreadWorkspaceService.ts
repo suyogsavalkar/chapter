@@ -1,5 +1,9 @@
 import { CommandId, ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2CreateAssistantInput,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import { managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import type { ThreadWorkspaceDestination } from "@t3tools/contracts/rpc";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -20,7 +24,9 @@ import {
 } from "../orchestration-v2/Orchestrator.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -67,6 +73,14 @@ export class ThreadWorkspaceService extends Context.Service<
     readonly promote: (input: {
       readonly threadId: ThreadId;
     }) => Effect.Effect<{ readonly projectId: ProjectId }, ThreadWorkspaceError>;
+    /**
+     * Creates an assistant in a folder of its own, without a project to pick. Repeating a call
+     * with the same `threadId` returns the assistant the first one made; an id that belongs to
+     * any other thread is refused.
+     */
+    readonly createAssistant: (
+      input: OrchestrationV2CreateAssistantInput,
+    ) => Effect.Effect<{ readonly projectId: ProjectId }, ThreadWorkspaceError>;
   }
 >()("t3/project/ThreadWorkspaceService") {}
 
@@ -74,6 +88,8 @@ const make = Effect.gen(function* () {
   const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const projects = yield* ProjectService.ProjectService;
   const threads = yield* ThreadManagementService.ThreadManagementService;
+  const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const random = yield* SecureRandom.SecureRandom;
   const path = yield* Path.Path;
@@ -395,7 +411,69 @@ const make = Effect.gen(function* () {
     (effect, input) => moves.withLock(input.threadId, effect),
   );
 
-  return ThreadWorkspaceService.of({ promote, moveWorkspace });
+  const createAssistant: ThreadWorkspaceService["Service"]["createAssistant"] = Effect.fn(
+    "ThreadWorkspaceService.createAssistant",
+  )(
+    function* (input) {
+      const { threadId } = input;
+      const ownProjectId = ManagedProjectFolders.assistantProjectId(threadId);
+      const existing = yield* projections
+        .findThread(threadId)
+        .pipe(Effect.mapError(fail("Could not read the thread.")));
+      if (existing !== null) {
+        if (
+          existing.deletedAt === null &&
+          existing.threadRole === "assistant" &&
+          existing.projectId === ownProjectId
+        )
+          return { projectId: ownProjectId };
+        return yield* new ThreadWorkspaceError({
+          reason: "This id already belongs to another thread. Create the assistant again.",
+        });
+      }
+      // Each attempt needs its own id: a recorded rejection would refuse every later retry.
+      const commandId = CommandId.make(`assistant-create:${yield* randomId}`);
+      // Checked before the folder exists, so a refused request leaves nothing behind.
+      yield* threads
+        .assertProviderInstanceEnabled({
+          projectId: ownProjectId,
+          commandId,
+          instanceId: input.modelSelection.instanceId,
+        })
+        .pipe(
+          Effect.mapError(
+            fail("The selected provider is turned off. Turn it on in Settings, then try again."),
+          ),
+        );
+      const denial = managedRuntimeModeDenial(serverSettings.managedPolicy, input.runtimeMode);
+      if (denial !== undefined) return yield* new ThreadWorkspaceError({ reason: denial });
+      const { projectId } = yield* managedFolders
+        .ensureAssistantProject({ threadId, title: input.title })
+        .pipe(Effect.mapError((cause) => fail(cause.message)(cause)));
+      yield* threads
+        .dispatch({
+          type: "thread.create",
+          commandId,
+          threadId,
+          projectId,
+          threadRole: "assistant",
+          title: input.title,
+          createdBy: "user",
+          creationSource: input.creationSource,
+          modelSelection: input.modelSelection,
+          runtimeMode: input.runtimeMode,
+          interactionMode: input.interactionMode,
+          branch: null,
+          worktreePath: null,
+        })
+        .pipe(Effect.mapError(workspaceFailure("Could not create the assistant.")));
+      return { projectId };
+    },
+    // A client that disconnects must not leave a project without its assistant.
+    (effect, input) => moves.withLock(input.threadId, Effect.uninterruptible(effect)),
+  );
+
+  return ThreadWorkspaceService.of({ promote, moveWorkspace, createAssistant });
 });
 
 export const layer = Layer.effect(ThreadWorkspaceService, make);

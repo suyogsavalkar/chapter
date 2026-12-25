@@ -44,6 +44,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { useWorkspaceState } from "../../state/workspace";
 
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
+import { promptNewAssistant, useAssistantEnvironments } from "./assistantThreads";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {
   filterProjectScopes,
@@ -170,6 +171,72 @@ function NewTaskHeader(props: {
   );
 }
 
+/** A way to start that needs no project, in its own card above the project list. */
+function NoProjectRow(props: {
+  readonly title: string;
+  readonly detail: string;
+  readonly icon: "text.bubble" | "person.crop.circle";
+  readonly disabled?: boolean;
+  readonly onPress: () => void;
+}) {
+  if (Platform.OS === "android") {
+    return (
+      <View collapsable={false} className="overflow-hidden rounded-[28px] bg-grouped-card">
+        <NavigationRow
+          className="bg-grouped-card"
+          title={props.title}
+          subtitle={props.detail}
+          disabled={props.disabled}
+          onPress={props.onPress}
+          leading={
+            <SymbolView
+              name={props.icon}
+              size={22}
+              tintColorClassName="accent-icon-muted"
+              type="monochrome"
+            />
+          }
+        />
+      </View>
+    );
+  }
+  return (
+    <View collapsable={false} className="overflow-hidden rounded-[24px] bg-grouped-card">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.title}
+        disabled={props.disabled}
+        onPress={props.onPress}
+        className={cn(
+          "flex-row items-center gap-3 bg-grouped-card px-4 py-3.5",
+          props.disabled && "opacity-45",
+        )}
+      >
+        <View className="h-7 w-7 items-center justify-center">
+          <SymbolView
+            name={props.icon}
+            size={18}
+            tintColorClassName="accent-icon-muted"
+            type="monochrome"
+          />
+        </View>
+        <View className="min-w-0 flex-1">
+          <Text className="text-base font-t3-bold leading-snug">{props.title}</Text>
+          <Text className="text-xs leading-snug text-foreground-muted" numberOfLines={1}>
+            {props.detail}
+          </Text>
+        </View>
+        <SymbolView
+          name="chevron.right"
+          size={14}
+          tintColorClassName="accent-chevron"
+          type="monochrome"
+        />
+      </Pressable>
+    </View>
+  );
+}
+
 export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRouteParams | undefined>) {
   const gt = useGT();
   const m = useMessages();
@@ -246,6 +313,10 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
         })
       : null;
   const canStartScratch = scratchOption?.ready === true;
+  const assistantEnvironments = useAssistantEnvironments(selectedEnvironmentId);
+  // Shared content and a draft losing its project both need a project here, not an assistant.
+  const assistantEnvironment = routeShareId || routeDraftId ? undefined : assistantEnvironments[0];
+  const choosesAssistantEnvironment = assistantEnvironments.length > 1;
   const pendingScratchRef = useRef<AbortController | null>(null);
   const cancelPendingScratch = useCallback(() => {
     pendingScratchRef.current?.abort();
@@ -397,61 +468,40 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
           }}
         >
           {scratchOption !== null && listScopes.length > 0 ? (
-            Platform.OS === "android" ? (
-              <View collapsable={false} className="overflow-hidden rounded-[28px] bg-grouped-card">
-                <NavigationRow
-                  className="bg-grouped-card"
-                  title={gt`No project`}
-                  subtitle={gt`Start a task without a project`}
-                  disabled={!canStartScratch}
-                  onPress={() => void startScratch()}
-                  leading={
-                    <SymbolView
-                      name="text.bubble"
-                      size={22}
-                      tintColorClassName="accent-icon-muted"
-                      type="monochrome"
-                    />
-                  }
-                />
-              </View>
-            ) : (
-              <View collapsable={false} className="overflow-hidden rounded-[24px] bg-grouped-card">
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={gt`No project`}
-                  disabled={!canStartScratch}
-                  onPress={() => void startScratch()}
-                  className={cn(
-                    "flex-row items-center gap-3 bg-grouped-card px-4 py-3.5",
-                    !canStartScratch && "opacity-45",
-                  )}
-                >
-                  <View className="h-7 w-7 items-center justify-center">
-                    <SymbolView
-                      name="text.bubble"
-                      size={18}
-                      tintColorClassName="accent-icon-muted"
-                      type="monochrome"
-                    />
-                  </View>
-                  <View className="min-w-0 flex-1">
-                    <Text className="text-base font-t3-bold leading-snug">
-                      <T>No project</T>
-                    </Text>
-                    <Text className="text-xs leading-snug text-foreground-muted" numberOfLines={1}>
-                      <T>Start a task without a project</T>
-                    </Text>
-                  </View>
-                  <SymbolView
-                    name="chevron.right"
-                    size={14}
-                    tintColorClassName="accent-chevron"
-                    type="monochrome"
-                  />
-                </Pressable>
-              </View>
-            )
+            <NoProjectRow
+              title={gt`No project`}
+              detail={gt`Start a task without a project`}
+              icon="text.bubble"
+              disabled={!canStartScratch}
+              onPress={() => void startScratch()}
+            />
+          ) : null}
+          {assistantEnvironment ? (
+            <NoProjectRow
+              title={gt`New assistant`}
+              detail={
+                choosesAssistantEnvironment
+                  ? gt`Choose where it works`
+                  : assistantEnvironment.named
+                    ? gt`On ${{ environment: assistantEnvironment.label }}`
+                    : gt`Keeps its name and stays in your list`
+              }
+              icon="person.crop.circle"
+              onPress={() => {
+                cancelPendingScratch();
+                if (!choosesAssistantEnvironment) {
+                  void promptNewAssistant(assistantEnvironment, selectDetail);
+                  return;
+                }
+                void Dialog.choose(
+                  gt`New assistant`,
+                  assistantEnvironments.map((environment) => ({
+                    text: gt`On ${{ environment: environment.label }}`,
+                    onPress: () => void promptNewAssistant(environment, selectDetail),
+                  })),
+                );
+              }}
+            />
           ) : null}
           {listScopes.length === 0 ? (
             <View

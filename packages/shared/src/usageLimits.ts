@@ -1,7 +1,10 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import { DEFAULT_MODEL_BY_PROVIDER, PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  defaultInstanceIdForDriver,
+  type ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
 import type {
   UsageLimitsReport,
   ProviderConsumeResetCreditInput,
@@ -189,6 +192,39 @@ export function resolveNewThreadModelSelection(input: {
     selection: input.fallbackSelection,
     fallback: { provider, resetsAt: window.resetsAt ?? null },
   };
+}
+
+/**
+ * What a new thread starts with when nobody chose a model: the first provider that is ready to
+ * use, as the composer picks it. Null when none is.
+ */
+export function resolveAutomaticModelSelection(input: {
+  readonly providers: readonly ServerProvider[];
+  readonly settings: ServerSettings;
+  readonly projectId: ProjectId | null;
+}): ModelSelection | null {
+  const ready = input.providers.filter(
+    (provider) =>
+      provider.enabled &&
+      provider.installed &&
+      provider.status === "ready" &&
+      provider.auth.status !== "unauthenticated" &&
+      isProviderAvailable(provider) &&
+      resolveProjectProviderInstanceEnabled(input.settings, input.projectId, provider.instanceId),
+  );
+  // The first provider wins; its built-in account comes before ones the user added.
+  const sameDriver = ready.filter((provider) => provider.driver === ready[0]?.driver);
+  const provider =
+    sameDriver.find(
+      (candidate) => candidate.instanceId === defaultInstanceIdForDriver(candidate.driver),
+    ) ?? sameDriver[0];
+  if (provider === undefined) return null;
+  const model =
+    provider.models.find((candidate) => candidate.isDefault && !candidate.isCustom)?.slug ??
+    provider.models.find((candidate) => !candidate.isCustom)?.slug ??
+    provider.models[0]?.slug ??
+    DEFAULT_MODEL_BY_PROVIDER[provider.driver];
+  return model === undefined ? null : { instanceId: provider.instanceId, model };
 }
 
 export const CHATGPT_USAGE_URL = "https://chatgpt.com/#settings/Usage";
