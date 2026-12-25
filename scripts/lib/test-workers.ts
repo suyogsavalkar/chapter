@@ -9,6 +9,8 @@ const GiB = 1024 ** 3;
  */
 export const localTestWorkers = () => {
   if (process.env.CI) return {};
-  const perMemory = Math.floor(NodeOS.totalmem() / (4 * GiB));
-  return { maxWorkers: Math.max(1, Math.min(NodeOS.availableParallelism() - 1, perMemory)) };
+  const byCores = Math.max(1, NodeOS.availableParallelism() - 1);
+  const byMemory = Math.max(1, Math.floor(NodeOS.totalmem() / (4 * GiB)));
+  // Any explicit value turns off Vitest's own watch-mode and browser limits.
+  return byMemory < byCores ? { maxWorkers: byMemory } : {};
 };
