@@ -2620,7 +2620,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const cardContent = assistantCard ? (
     <AssistantRowLines
       threadRef={{ environmentId: thread.environmentId, threadId: thread.id }}
-      title={threadRowItemNode({ id: "title", form: null, key: "title" }, rowItemContent, m)}
+      title={threadRowItemNode({ id: "title", form: "truncate", key: "title" }, rowItemContent, m)}
       topTrailing={
         <>
           {stateIcons}
