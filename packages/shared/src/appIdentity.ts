@@ -12,6 +12,7 @@ export const APP_CLI_COMMAND = "chapter";
 
 export const APP_SCHEME = "chapter";
 export const APP_DEV_SCHEME = "chapter-dev";
+export const APP_SCHEMES = [APP_SCHEME, APP_DEV_SCHEME, "chapter-preview"] as const;
 /** Matches a `URL.protocol` on any app channel, such as `chapter-preview:`. */
 export const APP_LINK_PROTOCOL = /^chapter(?:-[a-z]+)?:$/;
 

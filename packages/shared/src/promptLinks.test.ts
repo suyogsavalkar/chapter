@@ -12,9 +12,20 @@ import {
   sanitizeLinkedPrompt,
   withoutPromptLinkParams,
 } from "./promptLinks.ts";
-import { hostedThreadLink } from "./threadLinks.ts";
+import { hostedThreadLink, parseThreadLinkHref } from "./threadLinks.ts";
 
 const HOSTED = "https://app.example.test";
+
+it.each(["chapter", "chapter-dev", "chapter-preview"])("round-trips copied %s links", (scheme) => {
+  const ref = { environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("thread-1") };
+  const thread = hostedThreadLink(ref, undefined, scheme);
+  expect(thread).toBe(`${scheme}://threads/env-1/thread-1`);
+  expect(parseThreadLinkHref(thread)).toEqual({ ...ref, hosted: true });
+  expect(promptLinkAppPath(thread)).toBe("/env-1/thread-1");
+  const prompt = buildNewThreadLink({ prompt: "hello", scheme });
+  expect(prompt).toBe(`${scheme}://new?prompt=hello`);
+  expect(promptLinkAppPath(prompt)).toBe("/new?prompt=hello");
+});
 
 describe("sanitizeLinkedPrompt", () => {
   it("removes characters a reader cannot see and counts them", () => {

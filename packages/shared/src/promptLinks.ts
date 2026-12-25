@@ -219,8 +219,11 @@ export function buildNewThreadLink(input: {
   readonly model?: string | null;
   /** This build's hosted app. Without one the link opens the desktop or mobile app. */
   readonly origin?: string | null;
+  readonly scheme?: string;
 }): string {
-  const url = input.origin ? new URL("/new", input.origin) : new URL(`${APP_SCHEME}://new`);
+  const url = input.origin
+    ? new URL("/new", input.origin)
+    : new URL(`${input.scheme ?? APP_SCHEME}://new`);
   url.searchParams.set("prompt", input.prompt);
   if (input.repository) {
     const { host, path, url: repositoryUrl } = input.repository;

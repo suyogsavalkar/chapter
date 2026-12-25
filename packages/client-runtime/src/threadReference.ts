@@ -30,11 +30,12 @@ export function threadChipCopyTarget(
   title: string,
   hostedAppUrl?: string | null,
   resolve: M = mSource,
+  scheme?: string,
 ): ThreadReferenceCopyTarget {
   const record = threadContextRecord(threadRef, title);
   return {
     kind: "thread",
-    value: hostedThreadLink(threadRef, hostedAppUrl),
+    value: hostedThreadLink(threadRef, hostedAppUrl, scheme),
     description: record.title,
     fragment: { version: 1, source: { environmentId: threadRef.environmentId }, records: [record] },
     clipboardTarget: "thread",
@@ -52,6 +53,7 @@ export function resolveThreadReferenceCopyTarget(
     readonly pullRequests?: ReadonlyArray<ThreadPullRequestLink> | undefined;
     readonly linkedPullRequestUrl?: string | null;
     readonly hostedAppUrl?: string | null;
+    readonly scheme?: string;
   },
   resolve: M = mSource,
 ): ThreadReferenceCopyTarget | null {
@@ -69,5 +71,5 @@ export function resolveThreadReferenceCopyTarget(
         successTitle: resolve(msg("PR link copied")),
         failureTitle: resolve(msg("Failed to copy PR link")),
       }
-    : threadChipCopyTarget(input.threadRef, input.title, input.hostedAppUrl, resolve);
+    : threadChipCopyTarget(input.threadRef, input.title, input.hostedAppUrl, resolve, input.scheme);
 }

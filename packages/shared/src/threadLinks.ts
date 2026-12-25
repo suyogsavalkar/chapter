@@ -7,7 +7,7 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified, type Processor } from "unified";
 
-import { APP_SCHEME } from "./appIdentity.ts";
+import { APP_SCHEME, APP_SCHEMES } from "./appIdentity.ts";
 import { UNFINISHED_DRIVE_PATH } from "./markdownLinks.ts";
 import { remarkKeepWindowsPaths } from "./markdownWindowsPaths.ts";
 import { parseUrl } from "./url.ts";
@@ -15,10 +15,10 @@ import { parseUrl } from "./url.ts";
 export const THREAD_LINK_PROTOCOL = "t3-thread";
 const V1_PREFIX = `${THREAD_LINK_PROTOCOL}://v1/`;
 const V2_PREFIX = `${THREAD_LINK_PROTOCOL}://v2/`;
-const APP_PREFIX = `${APP_SCHEME}://threads/`;
+const threadPrefix = (scheme: string) => `${scheme}://threads/`;
 // Recognize old links in saved messages without sending users to the former host.
 const T3_CODE_PREFIX = "https://app.t3.codes/threads/";
-const HOSTED_PREFIXES = [APP_PREFIX, T3_CODE_PREFIX];
+const HOSTED_PREFIXES = [...APP_SCHEMES.map(threadPrefix), T3_CODE_PREFIX];
 const HOSTED_SEGMENT = "[A-Za-z0-9_%-]+(?:\\.+[A-Za-z0-9_%-]+)*";
 const HOSTED_LINK = `(?:${HOSTED_PREFIXES.map((prefix) => prefix.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")).join("|")})${HOSTED_SEGMENT}/${HOSTED_SEGMENT}`;
 const THREAD_HREF = String.raw`t3-thread:\/\/v[12]\/`;
@@ -200,9 +200,13 @@ const hostedSegment = (id: string) =>
  * Opens the thread from outside Chapter: in the desktop or mobile app, or through `origin` when this
  * build has a hosted app, which offers both and itself.
  */
-export function hostedThreadLink(ref: ScopedThreadRef, origin?: string | null): string {
+export function hostedThreadLink(
+  ref: ScopedThreadRef,
+  origin?: string | null,
+  scheme: string = APP_SCHEME,
+): string {
   const path = `${hostedSegment(ref.environmentId)}/${hostedSegment(ref.threadId)}`;
-  return origin ? new URL(`/threads/${path}`, origin).toString() : `${APP_PREFIX}${path}`;
+  return origin ? new URL(`/threads/${path}`, origin).toString() : `${threadPrefix(scheme)}${path}`;
 }
 
 const HOSTED_PATH = new RegExp(`^(${HOSTED_SEGMENT})/(${HOSTED_SEGMENT})$`);
