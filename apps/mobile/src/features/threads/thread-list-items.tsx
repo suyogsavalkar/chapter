@@ -136,7 +136,12 @@ import { ThreadSwipeable, type ThreadSwipeAccessibility } from "../home/thread-s
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import { promptNewAssistant, setThreadRole } from "./assistantThreads";
+import {
+  promptNewAssistant,
+  setThreadRole,
+  useAssistantSupport,
+  useCanCreateAssistant,
+} from "./assistantThreads";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import {
   addThreadToNewGroup,
@@ -633,7 +638,9 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
           : props.dot === "working"
             ? gt`${{ project: scope.title }}, working`
             : scope.title;
-  const menuProject = props.disabled || targetProject?.isScratch ? undefined : targetProject;
+  const assistantSupport = useCanCreateAssistant(targetProject?.environmentId);
+  const menuProject =
+    !assistantSupport || props.disabled || targetProject?.isScratch ? undefined : targetProject;
   const heading = (
     <Pressable
       accessibilityLabel={folderLabel}
@@ -1959,7 +1966,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     ];
   }, [gt, props.canGroupThreads, props.threadGroups, thread.group]);
   const canMarkUnread = canMarkThreadUnread(thread);
-  const canChangeRole = props.canOperateThread && !snoozedRow && canChangeThreadRole(thread);
+  const assistantSupport = useAssistantSupport(thread.environmentId);
+  const canChangeRole =
+    assistantSupport && props.canOperateThread && !snoozedRow && canChangeThreadRole(thread);
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
       ...(canMarkUnread

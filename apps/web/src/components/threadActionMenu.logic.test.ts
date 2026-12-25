@@ -32,6 +32,29 @@ const baseState: ThreadActionMenuState = {
 };
 
 describe("buildThreadActionMenuItems", () => {
+  it("keeps rename and role reversal available while protecting the assistant", () => {
+    const state = { ...baseState, isAssistant: true, canChangeRole: true };
+    for (const menu of [
+      buildThreadActionMenuItems(state),
+      buildSidebarThreadMenuItems({
+        ...state,
+        canTriage: true,
+        grouped: false,
+        canShareWithGuest: true,
+        canContinueElsewhere: true,
+        canMoveWorkspace: true,
+        confirmsDelete: true,
+      }),
+    ]) {
+      const actions = menu.map((item) => item.id);
+      expect(actions).toContain("rename");
+      expect(actions).toContain("convert-to-regular-thread");
+      for (const action of ["settle", "snooze", "regenerate-title", "auto-settle"]) {
+        expect(actions).not.toContain(action);
+      }
+    }
+  });
+
   it.each([false, true])(
     "disables both lifecycle directions without permission (reversed: %s)",
     (reversed) => {

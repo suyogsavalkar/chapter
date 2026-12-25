@@ -93,9 +93,7 @@ export function threadListRowAccessibilityLabel(
   // Leaves out empty parts, such as a ready row's time label while its Done is hidden.
   return [
     input.title,
-    input.assistant
-      ? resolve(msg({ context: "badge, a persistent assistant" })`Assistant`)
-      : null,
+    input.assistant ? resolve(msg({ context: "badge, a persistent assistant" })`Assistant`) : null,
     meta,
     input.providerNameLabel,
     input.hasQueuedMessages ? resolve(msg("messages queued to send")) : null,

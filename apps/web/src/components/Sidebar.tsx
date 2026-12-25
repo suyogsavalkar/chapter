@@ -164,6 +164,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import {
+  readEnvironmentSupportsAssistantThreads,
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
@@ -3481,7 +3482,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
                 isRegeneratingTitle,
                 isAssistant: isAssistantThread(thread),
-                canChangeRole: configLoaded && canChangeThreadRole(thread),
+                canChangeRole:
+                  readEnvironmentSupportsAssistantThreads(thread.environmentId) &&
+                  canChangeThreadRole(thread),
                 isRunning: !threadRuntimeCanArchive(thread.runtime),
                 hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
                 canShareWithGuest: appAtomRegistry.get(

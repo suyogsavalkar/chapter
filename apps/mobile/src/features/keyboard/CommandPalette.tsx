@@ -58,7 +58,7 @@ import { readNewThreadProject } from "../../state/new-thread-project";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useThreadSearch } from "../../state/queries";
-import { promptNewAssistant } from "../threads/assistantThreads";
+import { promptNewAssistant, useCanCreateAssistant } from "../threads/assistantThreads";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { useCanMoveThreads } from "../../state/threadHandoff";
@@ -321,6 +321,7 @@ export function CommandPalette(props: {
     useAtomValue(serverEnvironment.prepareTriage.permissionAtom(triageEnvironmentId)) &&
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
+  const canCreateAssistant = useCanCreateAssistant(activeThreadRef?.environmentId);
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
@@ -452,7 +453,7 @@ export function CommandPalette(props: {
       ? projectByKey.get(scopedProjectKey(activeThread.environmentId, activeThread.projectId))
       : null;
     if (activeProject) {
-      if (!activeProject.isScratch) {
+      if (!activeProject.isScratch && canCreateAssistant) {
         actions.unshift({
           key: "newAssistant",
           kind: "action",
@@ -616,6 +617,7 @@ export function CommandPalette(props: {
     sidebarOrderedProjects,
     runCommand,
     savedConnectionsById,
+    canCreateAssistant,
     selectDetail,
     startTriage,
     threads,

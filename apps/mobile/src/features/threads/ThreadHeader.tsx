@@ -130,7 +130,12 @@ export function ThreadHeader(props: {
     if (id !== "settleThread" || !assistant) {
       titleMenu.push({ id, ...action, onPress: () => void triage[id](thread) });
     }
-    if (canOperate && id !== "unsnoozeThread" && canChangeThreadRole(thread)) {
+    if (
+      serverConfig.environment.capabilities.assistantThreads === true &&
+      canOperate &&
+      id !== "unsnoozeThread" &&
+      canChangeThreadRole(thread)
+    ) {
       titleMenu.push(
         assistant
           ? {

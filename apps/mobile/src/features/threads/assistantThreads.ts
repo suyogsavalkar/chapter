@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -11,7 +12,7 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -29,11 +30,25 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentServerConfigsAtom } from "../../state/server";
-import { readEnvironmentScope } from "../../state/session";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
-import { stickyComposerModelSelectionAtom } from "../../state/use-composer-drafts";
 import type { WorkspaceDetail } from "../layout/workspace/workspace-detail-selection";
 import { waitForThreadShell, watchShownPage } from "./threadForkNavigation";
+
+export function useCanCreateAssistant(environmentId: EnvironmentId | undefined) {
+  const supported = useAssistantSupport(environmentId);
+  const allowed = useEnvironmentScope(environmentId ?? null, AuthOrchestrationOperateScope);
+  return supported && allowed;
+}
+
+export function useAssistantSupport(environmentId: EnvironmentId | undefined) {
+  return useAtomValue(
+    environmentServerConfigsAtom,
+    (configs) =>
+      environmentId !== undefined &&
+      configs.get(environmentId)?.environment.capabilities.assistantThreads === true,
+  );
+}
 
 export async function setThreadRole(
   thread: EnvironmentThreadShell,
@@ -42,8 +57,8 @@ export async function setThreadRole(
   const m = await getMessages();
   const title =
     threadRole === "assistant"
-      ? m(msg("Could not convert to assistant"))
-      : m(msg("Could not convert to regular thread"));
+      ? m(msg("Failed to convert to assistant"))
+      : m(msg("Failed to convert to regular thread"));
   if (!readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)) {
     Dialog.alert(title, m(msg("This connection cannot change threads.")));
     return;
@@ -76,26 +91,20 @@ function readAssistantDefaults(project: EnvironmentProject) {
     appAtomRegistry.get(environmentServerConfigsAtom).get(project.environmentId),
     project.workspaceRoot || null,
   );
-  if (!config) return null;
+  if (config?.environment.capabilities.assistantThreads !== true) return null;
   const { settings } = resolveProjectSettings(config.settings, project.id, project);
   const projectDefault = resolveDefaultableModelSelection(
     config,
     settings.defaultModelSelection,
     project.id,
   );
-  const sticky = resolveDefaultableModelSelection(
-    config,
-    appAtomRegistry.get(stickyComposerModelSelectionAtom),
-    project.id,
-  );
   const { selection } = resolveNewThreadModelSelection({
     defaultSelection: resolveNewTaskModelSelection({
       draftSelection: null,
       projectDefaultSelection: projectDefault,
-      stickySelection: sticky,
-      modelOptions: buildModelOptions(config, projectDefault ?? sticky, undefined, project.id),
+      stickySelection: null,
+      modelOptions: buildModelOptions(config, projectDefault, undefined, project.id),
     }),
-    explicitSelection: projectDefault ? null : sticky,
     fallbackSelection: config.settings.fallbackModelSelection,
     providers: config.providers,
     settings: config.settings,
@@ -180,7 +189,7 @@ export async function promptNewAssistant(
   const m = await getMessages();
   void Dialog.prompt({
     title: m(msg("New assistant")),
-    message: m(msg("Assistants stay in your thread list until you archive or delete them.")),
+    message: m(msg("An assistant keeps its name and stays in your list until you archive it.")),
     placeholder: m(msg("Assistant name")),
     initialValue: "",
     confirmText: m(msg({ context: "verb, creates an assistant" })`Create`),

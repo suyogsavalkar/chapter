@@ -48,6 +48,7 @@ import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orc
 import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
+  readEnvironmentSupportsAssistantThreads,
   readEnvironmentSupportsAutoSettleOptOut,
   readProjects,
   readThreadShell,
@@ -169,7 +170,9 @@ export function useThreadActionMenu(input: {
         canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
         isRegeneratingTitle,
         isAssistant: isAssistantThread(thread),
-        canChangeRole: configLoaded && canChangeThreadRole(thread),
+        canChangeRole:
+          readEnvironmentSupportsAssistantThreads(threadRef.environmentId) &&
+          canChangeThreadRole(thread),
         isRunning: !threadRuntimeCanArchive(thread.runtime),
         hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
         supports,

@@ -1667,7 +1667,8 @@ function OpenCommandPaletteDialog(props: {
     preferredProjectEntry &&
     canOperatePreferredProject &&
     connectedEnvironmentIds.has(preferredProjectEntry.targetProject.environmentId) &&
-    serverConfigs.has(preferredProjectEntry.targetProject.environmentId) &&
+    serverConfigs.get(preferredProjectEntry.targetProject.environmentId)?.environment.capabilities
+      .assistantThreads === true &&
     !isScratchProject(
       preferredProjectEntry.targetProject,
       scratchWorkspaceRootFor(preferredProjectEntry.targetProject.environmentId),

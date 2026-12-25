@@ -50,7 +50,7 @@ import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilt
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 import { leaveSettingsPage } from "./settings-navigation";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import { promptNewAssistant } from "../threads/assistantThreads";
+import { promptNewAssistant, useAssistantSupport } from "../threads/assistantThreads";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { DEFAULT_SETTINGS_PAGE } from "../layout/workspace/workspace-tab-navigation";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
@@ -167,6 +167,7 @@ function ProjectOverviewContent(props: {
   const assistantProject = props.members.find(
     (member) => !member.isScratch && removableEnvironments.has(member.environmentId),
   );
+  const assistantSupport = useAssistantSupport(assistantProject?.environmentId);
   const canRemoveGroup = props.members.every((member) =>
     removableEnvironments.has(member.environmentId),
   );
@@ -391,7 +392,7 @@ function ProjectOverviewContent(props: {
             ) : null}
           </View>
         </View>
-        {assistantProject && !props.group.archived ? (
+        {assistantSupport && assistantProject && !props.group.archived ? (
           <SettingsActionRow
             icon="person.crop.circle"
             label={gt`New assistant`}

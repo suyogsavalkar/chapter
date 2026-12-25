@@ -20,7 +20,7 @@ export function readCanCreateAssistant(projectRef: ScopedProjectRef): boolean {
   return (
     project !== null &&
     project.archivedAt == null &&
-    config !== undefined &&
+    config?.environment.capabilities.assistantThreads === true &&
     !isScratchProject(project, config.scratchWorkspaceRoot) &&
     appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom).includes(environmentId) &&
     readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
@@ -34,7 +34,7 @@ export function readCanCreateAssistant(projectRef: ScopedProjectRef): boolean {
 export function readNewAssistantDefaults(projectRef: ScopedProjectRef) {
   const project = readProject(projectRef);
   const config = appAtomRegistry.get(environmentServerConfigsAtom).get(projectRef.environmentId);
-  if (project === null || config === undefined) return null;
+  if (project === null || config?.environment.capabilities.assistantThreads !== true) return null;
   const { settings } = resolveProjectSettings(config.settings, project.id, project);
   const { selection } = resolveNewThreadModelSelection({
     defaultSelection:
