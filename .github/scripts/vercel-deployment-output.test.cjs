@@ -34,6 +34,7 @@ function runStep(script, stdout, exitCode = 0) {
         encoding: "utf8",
         env: {
           PATH: process.env.PATH,
+          T3CODE_WEB_ROUTER_URL: "https://router.example.test",
           VERCEL_TOKEN: "fixture-token",
           GITHUB_TOKEN: "fixture-token",
           VERCEL_ORG_ID: "fixture-org",
