@@ -172,7 +172,13 @@ export function useThreadActionMenu(input: {
         isAssistant: isAssistantThread(thread),
         canChangeRole:
           readEnvironmentSupportsAssistantThreads(threadRef.environmentId) &&
-          canChangeThreadRole(thread),
+          canChangeThreadRole(
+            thread,
+            readProjects().find(
+              (project) =>
+                project.environmentId === thread.environmentId && project.id === thread.projectId,
+            ),
+          ),
         isRunning: !threadRuntimeCanArchive(thread.runtime),
         hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
         supports,

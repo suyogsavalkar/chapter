@@ -2,6 +2,8 @@ import {
   backgroundWorkHoldsCompletion,
   backgroundWorkNeedsUserAction,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { effectiveSnoozed } from "./threadSettled.ts";
+import { threadHandoffClosesComposer } from "./peerLinks.ts";
 import { isThreadPullRequestDismissed, threadPullRequestsOf } from "../threadPullRequests.ts";
 import type {
   EnvironmentId,
@@ -287,15 +289,20 @@ export interface EnvironmentThreadShell {
   readonly source: OrchestrationV2ThreadShell;
 }
 
-export function canChangeThreadRole(thread: EnvironmentThreadShell): boolean {
+export function canChangeThreadRole(
+  thread: EnvironmentThreadShell,
+  project: EnvironmentProject | null | undefined,
+): boolean {
   return (
     isListedThreadLineage(thread.lineage) &&
     thread.delegatedFrom === null &&
     thread.workflowRun === null &&
     thread.deletedAt === null &&
     thread.archivedAt === null &&
-    (thread.snoozedUntil === null ||
-      Date.parse(thread.snoozedUntil) <= DateTime.toEpochMillis(DateTime.nowUnsafe())) &&
+    (thread.threadRole === "assistant" || (project != null && !project.isScratch)) &&
+    !threadHandoffClosesComposer(thread.handoff) &&
+    (thread.snoozedUntil == null ||
+      !effectiveSnoozed(thread, { now: DateTime.formatIso(DateTime.nowUnsafe()) })) &&
     thread.settledOverride !== "settled"
   );
 }

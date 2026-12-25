@@ -169,6 +169,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProjectStore from "./ProjectStore.ts";
+import * as ServerConfig from "../config.ts";
+import { scratchFolderRoot } from "../project/ManagedProjectFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { remoteQuestionMessagePrefix } from "../peer/remoteQuestion.ts";
 import {
@@ -940,8 +942,24 @@ function pendingThreadTitleGenerationEffect(
   };
 }
 
+function effectivelySnoozed(member: OrchestrationV2ThreadShell, nowMs: number) {
+  return (
+    isSnoozed(member, nowMs) &&
+    !(member.pendingBackgroundTasks ?? []).some(
+      (task) =>
+        task.needsUserAction === true &&
+        (member.snoozedAt == null ||
+          task.needsUserActionAt === undefined ||
+          DateTime.toEpochMillis(member.snoozedAt) < Date.parse(task.needsUserActionAt)),
+    )
+  );
+}
+
 /** Why a thread cannot change role; null when it can. A regular fork is a top-level thread. */
-function threadRoleChangeBlocker(thread: OrchestrationV2AppThread, now: DateTime.Utc) {
+function threadRoleChangeBlocker(thread: OrchestrationV2AppThread) {
+  if (thread.handoff?.state === "departing" || thread.handoff?.state === "departed") {
+    return "is moving or has moved";
+  }
   if (
     !isListedThreadLineage(thread.lineage) ||
     thread.workflowRun != null ||
@@ -951,9 +969,6 @@ function threadRoleChangeBlocker(thread: OrchestrationV2AppThread, now: DateTime
   }
   if (thread.archivedAt !== null) return "is archived";
   if (thread.settledOverride === "settled" || thread.settledAt !== null) return "is settled";
-  if (thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now)) {
-    return "is snoozed";
-  }
   return null;
 }
 
@@ -2048,6 +2063,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const commandReceipts = yield* CommandReceiptStoreV2;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const projects = yield* ProjectStore.ProjectStoreV2;
+  const config = yield* ServerConfig.ServerConfig;
   const taskFolderStore = yield* TaskFolderStore.TaskFolderStore;
   const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const projectionStore = yield* ProjectionStoreV2;
@@ -2070,6 +2086,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const isScratchProject = (projectId: ProjectId) =>
+    projects
+      .get(projectId)
+      .pipe(
+        Effect.map(
+          Option.exists(
+            (project) =>
+              path.resolve(project.workspaceRoot) === scratchFolderRoot(config.baseDir, path),
+          ),
+        ),
+      );
   const providerAdapters = yield* ProviderAdapterRegistryV2;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
   const providerSessions = yield* ProviderSessionManagerV2;
@@ -5067,6 +5094,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     if (
       isAssistantThread(command) &&
+      (yield* isScratchProject(command.projectId).pipe(mapDispatchError(command)))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "An assistant needs a project.",
+      });
+    }
+    if (
+      isAssistantThread(command) &&
       (command.workflowRun != null || command.delegatedFrom != null)
     ) {
       return yield* new OrchestratorDispatchError({
@@ -5536,7 +5573,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? isAssistantThread(command)
         : isAssistantThread(thread);
     if (assistant !== isAssistantThread(thread)) {
-      const blocker = threadRoleChangeBlocker(thread, yield* DateTime.now);
+      let blocker = threadRoleChangeBlocker(thread);
+      if (
+        blocker === null &&
+        assistant &&
+        (yield* isScratchProject(thread.projectId).pipe(mapDispatchError(command)))
+      ) {
+        blocker = "has no project";
+      }
+      if (blocker === null && thread.snoozedUntil != null) {
+        const shell = yield* projectionStore
+          .getThreadShell(thread.id)
+          .pipe(mapDispatchError(command));
+        if (
+          shell === null ||
+          effectivelySnoozed(shell, DateTime.toEpochMillis(yield* DateTime.now))
+        ) {
+          blocker = "is snoozed";
+        }
+      }
       if (blocker !== null) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -6242,17 +6297,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         isListedThreadLineage(member.lineage),
       );
       const nowMs = DateTime.toEpochMillis(now);
-      // As the client shows it: a wait marked for the user after the snooze wakes the member.
-      const asleep = (member: (typeof members)[number]) =>
-        isSnoozed(member, nowMs) &&
-        !(member.pendingBackgroundTasks ?? []).some(
-          (task) =>
-            task.needsUserAction === true &&
-            (member.snoozedAt == null ||
-              task.needsUserActionAt === undefined ||
-              DateTime.toEpochMillis(member.snoozedAt) < Date.parse(task.needsUserActionAt)),
-        );
-      if (members.length > 0 && members.every(asleep)) {
+      if (members.length > 0 && members.every((member) => effectivelySnoozed(member, nowMs))) {
         const projection = yield* loadSnoozeRecords(command);
         const shell = yield* projectionStore
           .getThreadShell(command.threadId)
@@ -6489,6 +6534,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...thread,
             ...(command.title === undefined ? {} : { title: command.title, titleRenamed: true }),
             ...(command.threadRole === undefined ? {} : { threadRole: command.threadRole }),
+            ...(command.threadRole === "assistant" && thread.snoozedUntil != null
+              ? { snoozedUntil: null, snoozedAt: null, lastSnoozeWakeAt: now }
+              : {}),
             ...(command.limitRecovery === undefined ? {} : { limitRecovery }),
             ...(command.limitRecovery !== undefined &&
             limitRecovery?.snooze === true &&
@@ -21690,6 +21738,7 @@ export const layer: Layer.Layer<
   | RuntimePolicyV2
   | ServerSettings.ServerSettingsService
   | TaskFolderStore.TaskFolderStore
+  | ServerConfig.ServerConfig
   | ThreadForkServiceV2
 > = Layer.effect(OrchestratorV2, makeOrchestrator()).pipe(
   // Layers memoize by reference, so this is the tracker ThreadLaunchService holds workspaces in.

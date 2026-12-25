@@ -534,6 +534,16 @@ it.live("finishes the original thread move after disconnecting during packaging"
         })
         .pipe(Effect.forkScoped);
       yield* Deferred.await(packaging);
+      const convert = (phase: string) =>
+        a.orchestrator
+          .dispatch({
+            type: "thread.metadata.update",
+            threadId,
+            commandId: CommandId.make(`convert:${phase}`),
+            threadRole: "assistant",
+          })
+          .pipe(Effect.flip);
+      expect(yield* convert("departing")).toBeInstanceOf(Orchestrator.OrchestratorDispatchError);
       const source = yield* a.orchestrator.getThreadProjection(threadId);
       // A WebSocket disconnect interrupts its outstanding request.
       const disconnect = yield* Fiber.interrupt(request).pipe(
@@ -548,6 +558,7 @@ it.live("finishes the original thread move after disconnecting during packaging"
         ({ thread }) => thread.handoff?.state === "departed",
       );
       expect(after.thread.handoff?.handoffId).toBe(source.thread.handoff?.handoffId);
+      expect(yield* convert("departed")).toBeInstanceOf(Orchestrator.OrchestratorDispatchError);
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );

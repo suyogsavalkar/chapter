@@ -552,8 +552,9 @@ export function SidebarThreadGroup(props: {
               <MenuSubTrigger
                 disabled={
                   !props.canSettle ||
+                  members.every(isAssistantThread) ||
                   !members.every(
-                    (t) => !isAssistantThread(t) && canSnooze(t, { now: snoozeGateNow }),
+                    (t) => isAssistantThread(t) || canSnooze(t, { now: snoozeGateNow }),
                   )
                 }
               >

@@ -1596,7 +1596,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   } = props;
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
-  const assistant = isAssistantThread(thread);
+  const assistant = thread.threadRole === "assistant";
   const selectionMode = props.selectionMode === true;
   const multiSelected = selectionMode && props.multiSelected === true;
   const inFolder = variant === "folder";
@@ -1968,7 +1968,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const canMarkUnread = canMarkThreadUnread(thread);
   const assistantSupport = useAssistantSupport(thread.environmentId);
   const canChangeRole =
-    assistantSupport && props.canOperateThread && !snoozedRow && canChangeThreadRole(thread);
+    assistantSupport &&
+    props.canOperateThread &&
+    !snoozedRow &&
+    canChangeThreadRole(thread, props.project);
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
       ...(canMarkUnread

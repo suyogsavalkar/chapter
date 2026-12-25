@@ -3484,7 +3484,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 isAssistant: isAssistantThread(thread),
                 canChangeRole:
                   readEnvironmentSupportsAssistantThreads(thread.environmentId) &&
-                  canChangeThreadRole(thread),
+                  canChangeThreadRole(
+                    thread,
+                    projectByKey.get(`${thread.environmentId}:${thread.projectId}`),
+                  ),
                 isRunning: !threadRuntimeCanArchive(thread.runtime),
                 hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
                 canShareWithGuest: appAtomRegistry.get(
@@ -4286,7 +4289,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               optimisticDrop === null
                             }
                             timestampFormat={timestampFormat}
-                            onSnooze={(choice) => void snoozeThreads(outline.members, choice)}
+                            onSnooze={(choice) =>
+                              void snoozeThreads(
+                                outline.members.filter((member) => !isAssistantThread(member)),
+                                choice,
+                              )
+                            }
                             onWake={() => {
                               if (!checkThreadOperations(outline.members, true, messages)) return;
                               for (const member of outline.members)

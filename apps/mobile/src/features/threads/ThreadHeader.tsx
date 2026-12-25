@@ -1,3 +1,5 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { useProject } from "../../state/entities";
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
@@ -69,6 +71,7 @@ export function ThreadHeader(props: {
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const denied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   const thread = !denied && serverConfig ? props.thread : undefined;
+  const project = useProject(thread ? scopeProjectRef(environmentId, thread.projectId) : null);
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const triage = useThreadListActions();
   const [customFor, setCustomFor] = useState<string | null>(null);
@@ -134,7 +137,7 @@ export function ThreadHeader(props: {
       serverConfig.environment.capabilities.assistantThreads === true &&
       canOperate &&
       id !== "unsnoozeThread" &&
-      canChangeThreadRole(thread)
+      canChangeThreadRole(thread, project)
     ) {
       titleMenu.push(
         assistant
