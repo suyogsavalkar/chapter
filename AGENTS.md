@@ -45,7 +45,7 @@ Build for Electron desktop (`apps/desktop` with `apps/web` as its renderer) and 
 
 Optimize for the time it takes to deliver a verified change. Start with the smallest change that fully solves the problem. Run independent work and checks in parallel when that saves time. If one step is blocked, keep moving on the others. When several agents contribute, give each a clear scope and make one responsible for verifying the combined result.
 
-Limit Chapter development to **five active agents total**, including the coordinator, parallel threads, reviewers, and nested subagents. Count each once. Queue additional work until a slot opens. Use fewer agents when tasks overlap or memory pressure rises. Coordinate memory-intensive builds and test runs so they run one at a time.
+Scale parallelism by workload, not a flat agent count. On a 16 GB machine, up to **8 light agents** (editing, specs, audits, reviews, PR babysitting) can run in parallel as long as heavy local work (type-checking, full builds, multi-file tests, browsers, simulators) stays capped at **1–2 at a time**. Subagents run only the 1–2 test files they touched and never launch dev servers or full suites; let the feature owner serialize `vp run check:changed` and let GitHub CI own the full test suite. On larger or remote hosts, raise concurrency with available RAM.
 
 When time is tight, cut optional scope. Never weaken types, silence a failing check, or skip required tests, review, or client verification to ship faster.
 
@@ -64,11 +64,12 @@ Developers may be working remotely through the same machine. Protect their data 
 - **you** = the agent reading this file. **we / us / maintainers** = the people building Chapter. **user** = person using Chapter. **assistant** = the user's persistent AI assistant in Chapter. **agent** = a coding agent that executes work.
 - Domain terms (environment, project, thread, turn, provider, checkpoint, etc.): [00_glossary.md](docs/internals/00_glossary.md).
 
-## The three ways to hurt yourself
+## The four ways to hurt yourself
 
 1. **Killing by pattern.** Never `pkill -f`, `pgrep | kill`, or `kill` a PID you found by matching a name, path, or worktree string. Your own agent process has this worktree's path in its argv, and this machine runs several other dev servers at once. Kill only a PID you captured at spawn, or the owner of your port from `ss -H -ltnp` after confirming `/proc/<pid>/cwd` is your worktree.
 2. **Writing to the live install.** `~/.t3/userdata` and `~/.chapter/userdata` are live application data directories. Reading or copying from it is fine. Never start a server against it, never open it read-write, never clean it up.
 3. **Baking in origins.** Never set `VITE_HTTP_URL` or `VITE_WS_URL` for dev. Dev is single-origin and Vite proxies `/api`, `/ws`, `/oauth`, and `/.well-known`. Setting them bakes localhost into the bundle and silently breaks every remote browser.
+4. **Unbounded loop scripts.** Cap item count, runtime, and memory on ad-hoc scripts that build, bundle, or replay data in a loop. Filling RAM gets other parallel agents' sessions killed too; after an unexpected kill (`exit 137`), make the job smaller before running it again.
 
 ## Check desktop and mobile
 
@@ -82,7 +83,7 @@ The most common defect in this repo is a change that works on the path you teste
 - **Contracts.** Wire changes go in `packages/contracts` so the server and both clients follow.
 - **Reverse states.** Every way in needs a way out and a way to see it (snooze/unsnooze, close/reopen). A one-way door is a bug.
 - **Connection modes.** Local, remote/relay, and tunnel; multi-device and multi-environment.
-- **Languages.** Translate user-facing copy in `apps/{web,mobile}/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`). See [14_i18n.md](docs/internals/14_i18n.md).
+- **Languages.** During MVP, keep English copy inline wrapped for translation (`gt` / `<T>` / `msg`); CI skips `i18n:check` until pre-launch, though local `vp run check:changed` still checks catalogs, so run `vp run i18n:generate` in affected apps to keep them in sync without hand-translating non-English locales. See [14_i18n.md](docs/internals/14_i18n.md).
 - **Docs.** Check whether the change makes existing guidance inaccurate. Follow [Documentation](#documentation).
 
 ## Dev servers and test data
@@ -97,7 +98,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 
 ## Verifying
 
-- Before you push, run `vp run check:changed`. **Do not run repo-wide checks** (`vp run -r test`) unless asked—CI owns the full suite.
+- Before you push, the feature owner runs `vp run check:changed` (its lock serializes whole-workspace passes; coordinate scoped runs under the 1–2 heavy-task cap). **Do not run repo-wide checks** (`vp run -r test`) unless asked—GitHub CI owns the full suite, and parallel subagents should stick to the targeted files they changed.
 - Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run check <paths>` (format, lint, type errors and the Effect rules in one pass; without paths it checks the whole workspace in about a minute). Plain `vp lint` and `vp check` fail with an unknown `effecttsgo` plugin: only this script loads the Effect build of Oxlint. Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
 - Proof of a fix is not automatically a permanent test: commit a new test only when it clears the keep bar in [15_testing.md](docs/internals/15_testing.md) (zero new tests is valid, and almost never add a new standalone test file for a single bug fix). Follow [15_testing.md](docs/internals/15_testing.md) for draining async work (no sleeps/polling), web browser tests (`await using screen = await render(...)`), and real-app [Scenarios](docs/internals/15_testing.md#scenarios) (`vp run scenarios:prove`).
 - Verify user-visible changes in each affected client. Use `test-t3-app` for desktop and its renderer and `test-t3-mobile` for React Native (primary agent only; subagents do not launch dev servers). Inspect the rendered result and walk the flow as a user using the feature—checking layout, visual hierarchy, and ergonomics—and fix anything rough until you are satisfied before handing back. Use the free `Replay (dev)` provider unless the change depends on a real provider (then pick its cheapest model, e.g. Haiku or Luna). On mobile, run `vp run mobile:install <ios|android> [device-id]` before Metro rather than rebuilding from scratch.
