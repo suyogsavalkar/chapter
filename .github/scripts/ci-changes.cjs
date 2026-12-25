@@ -20,8 +20,11 @@ const RUNS_EVERYTHING = [
 
 // Includes cross-package reads absent from package.json dependencies.
 const EXTRA_OWNERS = [
-  // Vite configs and tsconfigs of these apps import scripts/lib directly.
-  [/^scripts\/lib\//, ["@t3tools/desktop", "@t3tools/mobile", "@t3tools/web", "t3"]],
+  // Vite configs and tsconfigs of these packages import scripts/lib directly.
+  [
+    /^scripts\/lib\//,
+    ["@t3tools/client-runtime", "@t3tools/desktop", "@t3tools/mobile", "@t3tools/web", "t3"],
+  ],
   // scripts/build-desktop-artifact.ts reads the GNOME extension manifest.
   [/^apps\/desktop\/gnome-extension\//, ["@t3tools/scripts"]],
   [/^native\/browser-secret\//, ["@t3tools/desktop"]],
