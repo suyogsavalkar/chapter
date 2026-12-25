@@ -675,9 +675,8 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
             // Lint rules, type errors and the Effect rules, which only this build of Oxlint has.
             ...command("check", [
               "exec",
-              "effect-tsgo",
-              "vp",
-              "check",
+              "node",
+              "scripts/check.ts",
               "--no-fmt",
               "--no-error-on-unmatched-pattern",
               ...checkPaths,

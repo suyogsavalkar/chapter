@@ -290,9 +290,8 @@ it("checks changed source paths through the Windows launcher", () => {
   expect(calls.find(({ args }) => args[0] === "exec")).toEqual({
     args: [
       "exec",
-      "effect-tsgo",
-      "vp",
-      "check",
+      "node",
+      "scripts/check.ts",
       "--no-fmt",
       "--no-error-on-unmatched-pattern",
       "packages/example",
