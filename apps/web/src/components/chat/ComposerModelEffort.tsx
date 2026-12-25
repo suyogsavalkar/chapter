@@ -1,10 +1,12 @@
 import {
   buildTraitsTriggerDisplay,
   getDescriptorStringValue,
-  isModelTuningOption,
+  isCodingEffortChoice,
+  isEffortControl,
   isReasoningControl,
   selectableProviderOptionChoices,
   serviceTierSpeed,
+  withoutCodingModelOptions,
 } from "@t3tools/client-runtime/model-traits";
 import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
@@ -89,38 +91,40 @@ function columnControls(
   return { effort, others: controls.filter((control) => control !== effort) };
 }
 
-/** The column without coding tools: only the agent's own options, such as its session mode. */
-function agentOptionControls(
+/** The column without coding tools: the effort levels and the agent's own options. */
+function everydayControls(
   selects: ReadonlyArray<SelectDescriptor>,
   toggles: ReadonlyArray<BooleanDescriptor>,
 ) {
-  return {
-    effort: null,
-    others: toColumnControls(selects, toggles).filter(
-      (control) => !isModelTuningOption(control.descriptor),
-    ),
-  };
+  const controls = withoutCodingModelOptions([...selects, ...toggles]).map(
+    (descriptor): ColumnControl =>
+      descriptor.type === "select"
+        ? { kind: "select", descriptor }
+        : { kind: "boolean", descriptor },
+  );
+  const effort = controls.find((control) => isEffortControl(control.descriptor)) ?? null;
+  return { effort, others: controls.filter((control) => control !== effort) };
 }
 
-export function hasAgentOptions(traits: TraitsSelectionInput | null): boolean {
+/** Whether the effort column has anything to show without coding tools. */
+export function hasEverydayOptions(traits: TraitsSelectionInput | null): boolean {
   return (
     traits !== null &&
-    getTraitsSectionVisibility(traits).descriptors.some(
-      (descriptor) => !isModelTuningOption(descriptor),
-    )
+    withoutCodingModelOptions(getTraitsSectionVisibility(traits).descriptors).length > 0
   );
 }
 
 /**
  * What the model trigger shows after the model name: the effort word (or bars, per the
  * Appearance setting), a bolt for Fast, a workflow icon for Ultracode, and other traits such as a
- * context window.
+ * context window. Without coding tools, only the effort.
  */
 export function describeComposerEffort(
   traits: TraitsSelectionInput | null,
   effortDisplay: EffortDisplay,
   size: ComposerControlSize,
   resolve: MessageResolver = mSource,
+  showCodingOptions = true,
 ): { suffix: ReactNode; detail: string | null } {
   if (!traits) return { suffix: null, detail: null };
   const visibility = getTraitsSectionVisibility({ ...traits, resolve });
@@ -132,7 +136,9 @@ export function describeComposerEffort(
   const primary = visibility.primarySelectDescriptor;
   const display = buildTraitsTriggerDisplay(
     {
-      descriptors: visibility.descriptors,
+      descriptors: showCodingOptions
+        ? visibility.descriptors
+        : withoutCodingModelOptions(visibility.descriptors).filter(isEffortControl),
       primarySelectDescriptorId: primary?.id ?? null,
       ultrathinkPromptControlled: visibility.ultrathinkPromptControlled,
       modelSelection,
@@ -142,16 +148,24 @@ export function describeComposerEffort(
   );
   // The same reasoning control the column lists, wherever the agent put it among its options.
   const reasoning =
-    columnControls(visibility.selectDescriptors, visibility.booleanDescriptors).effort
-      ?.descriptor ?? null;
-  const ultrathink = visibility.ultrathinkPromptControlled && reasoning === primary;
+    (showCodingOptions ? columnControls : everydayControls)(
+      visibility.selectDescriptors,
+      visibility.booleanDescriptors,
+    ).effort?.descriptor ?? null;
+  const ultrathink = visibility.ultrathinkPromptControlled && reasoning?.id === primary?.id;
+  const level =
+    reasoning?.type === "select"
+      ? getDescriptorStringValue(reasoning, modelSelection, traits.reportedModelSelection)
+      : null;
   const glyph =
     reasoning?.type === "select"
       ? resolveEffortGlyph(
           reasoning,
           ultrathink
             ? "ultrathink"
-            : getDescriptorStringValue(reasoning, modelSelection, traits.reportedModelSelection),
+            : !showCodingOptions && isCodingEffortChoice(level)
+              ? null
+              : level,
         )
       : null;
   // Workflow levels such as Ultracode always show their name; the setting names every level.
@@ -172,6 +186,7 @@ export function describeComposerEffort(
             ) ?? (reasoning.id === "thinking" ? reasoning.label : null));
   // Agent options such as modes live in the picker; the trigger adds only the context window.
   const contextWindow =
+    showCodingOptions &&
     visibility.contextWindowDescriptor &&
     getProviderOptionCurrentLabel(
       visibility.contextWindowDescriptor,
@@ -308,17 +323,19 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
   next.scrollIntoView({ block: "nearest" });
 }
 
-function EffortLevels(props: { traits: TraitsSelectionInput; agentOptionsOnly: boolean }) {
+function EffortLevels(props: { traits: TraitsSelectionInput; showCodingOptions: boolean }) {
   const traits = useTraitsSelection(props.traits);
-  const { effort, others } = (props.agentOptionsOnly ? agentOptionControls : columnControls)(
+  const { effort, others } = (props.showCodingOptions ? columnControls : everydayControls)(
     traits.selectDescriptors,
     traits.booleanDescriptors,
   );
   if (traits.modelIsUnavailable) {
     return (
       <>
-        {traits.descriptors.map((descriptor) => {
-          if (props.agentOptionsOnly && isModelTuningOption(descriptor)) return null;
+        {(props.showCodingOptions
+          ? traits.descriptors
+          : withoutCodingModelOptions(traits.descriptors)
+        ).map((descriptor) => {
           const value = traits.currentLabel(descriptor);
           return value ? (
             <div key={descriptor.id}>
@@ -588,18 +605,19 @@ function NoEffortRow() {
 /** The model picker's effort column: the selected model's levels and its other options. */
 export function ComposerEffortColumn(props: {
   traits: TraitsSelectionInput | null;
-  /** Leaves out the effort levels and lists only the agent's own options. */
-  agentOptionsOnly?: boolean;
+  /** Off, speed and context window are left out. Defaults to on. */
+  showCodingOptions?: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const picker = use(DockedPickerContext);
+  const showCodingOptions = props.showCodingOptions !== false;
   const visibility = props.traits
     ? getTraitsSectionVisibility({ ...props.traits, resolve: messages })
     : null;
   const controls =
     props.traits && visibility
-      ? (props.agentOptionsOnly ? agentOptionControls : columnControls)(
+      ? (showCodingOptions ? columnControls : everydayControls)(
           visibility.selectDescriptors,
           visibility.booleanDescriptors,
         )
@@ -629,7 +647,7 @@ export function ComposerEffortColumn(props: {
         onKeyDownCapture={moveBetweenRows}
       >
         {props.traits ? (
-          <EffortLevels traits={props.traits} agentOptionsOnly={props.agentOptionsOnly === true} />
+          <EffortLevels traits={props.traits} showCodingOptions={showCodingOptions} />
         ) : (
           <NoEffortRow />
         )}

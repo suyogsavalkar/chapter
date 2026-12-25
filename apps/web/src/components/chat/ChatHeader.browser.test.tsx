@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -21,10 +22,12 @@ vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
   useThreadActionMenu: () => ({ openMenu, closeMenu: () => {}, readMenu: () => null }),
 }));
 
+import "~/index.css";
+
 import { render } from "../../../test/render";
 import { ChatHeader } from "./ChatHeader";
 
-function header(title: string) {
+function header(title: string, props?: Partial<ComponentProps<typeof ChatHeader>>) {
   return (
     <>
       <ChatHeader
@@ -38,6 +41,7 @@ function header(title: string) {
         onOpenOrigin={() => {}}
         rightPanelOpen={false}
         onNewThreadInProject={() => {}}
+        {...props}
       />
       <div tabIndex={0}>Outside rename</div>
     </>
@@ -86,3 +90,64 @@ it.each(["blur", "Enter"] as const)(
     expect(persisted.title).toBe("My edited title");
   },
 );
+
+it("shows an assistant's name and model centered, and renames it in place", async () => {
+  persisted.title = "VC Scout";
+  openMenu.mockClear();
+  const props = { isAssistant: true, assistantSubtitle: "Codex · GPT-6" };
+  await using screen = await render(
+    <div style={{ width: 900, display: "flex" }}>{header(persisted.title, props)}</div>,
+  );
+  const pill = screen.getByRole("button", { name: "Thread actions for VC Scout" });
+  await expect.element(screen.getByText("Codex · GPT-6")).toBeVisible();
+  await expect
+    .element(screen.getByRole("navigation", { name: "Thread breadcrumb" }))
+    .not.toBeInTheDocument();
+  const bar = pill.element().closest("[data-assistant-header]")!.getBoundingClientRect();
+  const box = pill.element().getBoundingClientRect();
+  expect(Math.abs(box.left + box.width / 2 - (bar.left + bar.width / 2))).toBeLessThan(1);
+
+  await pill.click();
+  expect(openMenu).toHaveBeenCalledOnce();
+
+  await pill.dblClick();
+  await screen.getByRole("textbox", { name: "Thread title" }).fill("Fund Scout");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(pill).toHaveFocus();
+  expect(persisted.title).toBe("Fund Scout");
+});
+
+it("opens the assistant's details from its name and keeps thread actions beside it", async () => {
+  openMenu.mockClear();
+  const onOpenAssistantDetails = vi.fn();
+  await using screen = await render(
+    header("VC Scout", {
+      isAssistant: true,
+      avatar: <img alt="" src="data:," data-testid="cover" />,
+      onOpenAssistantDetails,
+    }),
+  );
+  const pill = screen.getByRole("button", { name: "Details for VC Scout" });
+  expect(pill.element().querySelector('[data-testid="cover"]')).not.toBeNull();
+  await pill.click();
+  expect(onOpenAssistantDetails).toHaveBeenCalledOnce();
+  expect(openMenu).not.toHaveBeenCalled();
+
+  await screen.getByRole("button", { name: "Thread actions for VC Scout" }).click();
+  expect(openMenu).toHaveBeenCalledOnce();
+});
+
+it("truncates a long assistant name instead of covering the panel controls", async () => {
+  await using screen = await render(
+    <div style={{ width: 360, display: "flex" }}>
+      {header("An assistant with a remarkably long name that cannot fit", {
+        isAssistant: true,
+        assistantSubtitle: "Claude · Opus 5.6",
+      })}
+    </div>,
+  );
+  const pill = screen.getByRole("button", { name: /^Thread actions for/ }).element();
+  const bar = pill.closest("[data-assistant-header]")!.getBoundingClientRect();
+  expect(pill.getBoundingClientRect().right).toBeLessThanOrEqual(bar.right - 96);
+  expect(pill.getBoundingClientRect().left).toBeGreaterThanOrEqual(bar.left);
+});

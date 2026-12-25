@@ -25,7 +25,7 @@ import {
   ComposerEffortColumn,
   ComposerPickerFooter,
   describeComposerEffort,
-  hasAgentOptions,
+  hasEverydayOptions,
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
@@ -83,8 +83,8 @@ export function ComposerControlsBar(props: {
   modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<AppModelOption>>;
   terminalOpen: boolean;
   /**
-   * Off, the picker leaves out effort, speed and context. The model, permissions and the agent's
-   * own options, such as a session mode, stay.
+   * Off, the picker leaves out speed and context. The model, its effort, permissions and the
+   * agent's own options, such as a session mode, stay.
    */
   showCodingTools: boolean;
   modelPickerOpen: boolean;
@@ -169,7 +169,14 @@ export function ComposerControlsBar(props: {
     promptUltrathink,
     onPromptEdit,
   });
-  const effort = describeComposerEffort(traitsInput, props.effortDisplay, controlSize, m);
+  const effort = describeComposerEffort(
+    traitsInput,
+    props.effortDisplay,
+    controlSize,
+    m,
+    props.showCodingTools,
+  );
+  const showsEffortColumn = props.showCodingTools || hasEverydayOptions(traitsInput);
   const restingBlockDefs = showModeBlock
     ? [
         {
@@ -224,15 +231,15 @@ export function ComposerControlsBar(props: {
         MODEL_TRIGGER_STATES,
         composerControlsCollapsed ? "min-w-13 shrink text-xs!" : "min-w-13",
       )}
-      triggerSuffix={props.showCodingTools ? effort.suffix : null}
-      triggerDetail={props.showCodingTools ? effort.detail : null}
+      triggerSuffix={effort.suffix}
+      triggerDetail={effort.detail}
       triggerShortcuts={[
-        ...(props.showCodingTools ? ["composer.effort"] : []),
+        ...(showsEffortColumn ? ["composer.effort"] : []),
         ...(pickerOwnsModeShortcut ? ["composer.mode"] : []),
       ].join(" ")}
       effortColumn={
-        props.showCodingTools || hasAgentOptions(traitsInput) ? (
-          <ComposerEffortColumn traits={traitsInput} agentOptionsOnly={!props.showCodingTools} />
+        showsEffortColumn ? (
+          <ComposerEffortColumn traits={traitsInput} showCodingOptions={props.showCodingTools} />
         ) : null
       }
       footer={

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./access-matrix": "./src/accessMatrix.ts",
+    "./assistant-identity": "./src/assistantIdentity.ts",
     "./access-settings": "./src/accessSettings.ts",
     "./scoped-switch": "./src/scopedSwitch.ts",
     "./machine-symbols": "./src/machineSymbols.ts",

@@ -1,6 +1,10 @@
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { iosThreadMenuTitle } from "@t3tools/client-runtime/mobile-thread-title";
+import {
+  iosThreadMenuTitle,
+  iosThreadMenuTitleViewWidth,
+} from "@t3tools/client-runtime/mobile-thread-title";
 
+import { AppBarAvatarTitle } from "./AppBarAvatarTitle";
 import { Toolbar } from "./Toolbar";
 import { AppActivityIndicator } from "./AppActivityIndicator";
 import type {
@@ -183,10 +187,28 @@ export function AppBar(props: AppBarProps) {
           actions.length + visibleMenus.length,
         )
       : props;
+  const avatarTitle = props.titleMenu?.avatar
+    ? {
+        avatar: props.titleMenu.avatar,
+        title: props.title,
+        subtitle: props.subtitle ?? null,
+        subtitleAccent: props.subtitleAccent === true,
+        maxWidth: iosThreadMenuTitleViewWidth(
+          props.titleMenu.paneWidth,
+          actions.length + visibleMenus.length,
+        ),
+      }
+    : null;
+  const renderAvatarTitle = avatarTitle ? () => <AppBarAvatarTitle {...avatarTitle} /> : undefined;
   return (
     <>
       <NativeStackScreenOptions
-        optionsVersion={[props.optionsVersion, compactSearch ? menu : undefined, locale]}
+        optionsVersion={[
+          props.optionsVersion,
+          compactSearch ? menu : undefined,
+          locale,
+          avatarTitle,
+        ]}
         options={{
           // The Duo needs its bar to dismiss the keyboard, and iPad may place search there.
           headerShown: !(props.hideBarWithBottomSearch && compactSearch && deviceType === "phone"),
@@ -198,6 +220,8 @@ export function AppBar(props: AppBarProps) {
           // Header options merge, so a guard that ends must turn swipe-back on again.
           ...(props.guardBack !== undefined ? { gestureEnabled: !props.guardBack } : undefined),
           title,
+          // The native title menu also opens from a custom title view.
+          ...(props.titleMenu ? { headerTitle: renderAvatarTitle } : undefined),
           headerTitleMenu: props.titleMenu?.items.length
             ? titleMenu(props.titleMenu.items, headerId)
             : undefined,

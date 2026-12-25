@@ -4,7 +4,8 @@ import {
   getTraitSelectChange,
   replaceDescriptorCurrentValue,
   selectableProviderOptionChoices,
-  isReasoningSelect,
+  isCodingEffortChoice,
+  isEffortControl,
 } from "@t3tools/client-runtime/model-traits";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
@@ -251,6 +252,8 @@ export function getReasoningTraitStep(
     reportedModelSelection: ModelSelection | null | undefined;
     prompt: string;
     includePlanAgent?: boolean | undefined;
+    /** Off, the step skips a coding workflow listed among the levels. */
+    showCodingOptions: boolean;
     direction: 1 | -1;
   },
   m: M,
@@ -266,8 +269,12 @@ export function getReasoningTraitStep(
     m,
   );
   if (selected.modelIsUnavailable || selected.ultrathinkInBodyText) return null;
-  const descriptor = selected.selectDescriptors.find(isReasoningSelect);
-  const choices = descriptor ? selectableProviderOptionChoices(descriptor) : [];
+  const descriptor = selected.selectDescriptors.find(isEffortControl);
+  const choices = descriptor
+    ? selectableProviderOptionChoices(descriptor).filter(
+        ({ id }) => input.showCodingOptions || !isCodingEffortChoice(id),
+      )
+    : [];
   if (!descriptor || choices.length < 2) return null;
   const isPrimary = descriptor.id === selected.primarySelectDescriptor?.id;
   const current =

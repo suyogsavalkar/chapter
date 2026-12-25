@@ -20,16 +20,27 @@ function menuLine(text: string, width: number, fontSize: number) {
   return text;
 }
 
+const MENU_CHEVRON_WIDTH = 26;
+
+function menuTitleWidth(paneWidth: number, buttonCount: number) {
+  // Bar margins, back button, gaps and the shared glass button group.
+  return Math.max(64, paneWidth - 32 - 44 - 24 - 56 * buttonCount);
+}
+
+/** The width a custom title view may take before UIKit moves the trailing group into More. */
+export function iosThreadMenuTitleViewWidth(paneWidth: number, buttonCount: number) {
+  return menuTitleWidth(paneWidth, buttonCount) - MENU_CHEVRON_WIDTH;
+}
+
 export function iosThreadMenuTitle(
   title: string,
   subtitle: string,
   paneWidth: number,
   buttonCount: number,
 ) {
-  // Bar margins, back button, gaps and the shared glass button group.
-  const width = Math.max(64, paneWidth - 32 - 44 - 24 - 56 * buttonCount);
+  const width = menuTitleWidth(paneWidth, buttonCount);
   return {
-    title: menuLine(title, width - 26, 18),
+    title: menuLine(title, width - MENU_CHEVRON_WIDTH, 18),
     subtitle: menuLine(subtitle, width, 12),
   };
 }

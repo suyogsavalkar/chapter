@@ -15,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratch-project-title";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -23,10 +23,13 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
+import { AssistantAvatar } from "../AssistantAvatar";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
@@ -60,7 +63,14 @@ interface ChatHeaderProps {
   activeThreadTitle: string;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
+  /** Draws the assistant's identity, centered, in place of the project breadcrumb. */
   isAssistant?: boolean;
+  /** Under the assistant's name, such as "Codex · GPT-6". */
+  assistantSubtitle?: string | undefined;
+  /** The assistant's 24px cover. Defaults to Skip's mark. */
+  avatar?: ReactNode;
+  /** Clicking the assistant's name opens its details; without it, the thread action menu. */
+  onOpenAssistantDetails?: (() => void) | undefined;
   activeProject: EnvironmentProject | null;
   /** Where the thread came from: its parent, the thread it was forked from or that launched it. */
   originTitle: string | null;
@@ -91,6 +101,9 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadLinkOrigin,
   isServerThread,
   isAssistant,
+  assistantSubtitle,
+  avatar,
+  onOpenAssistantDetails,
   activeProject,
   originTitle,
   originDescription,
@@ -182,6 +195,7 @@ export const ChatHeader = memo(function ChatHeader({
     originTitle,
     interfaceFont,
     isRenamingTitle,
+    isAssistant,
   ]);
   const renameCommittedRef = useRef(false);
   const titleButtonRef = useRef<HTMLButtonElement>(null);
@@ -236,6 +250,9 @@ export const ChatHeader = memo(function ChatHeader({
     canShareWithGuest,
     shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command),
   });
+  const openDetailsFromTitle = (event: ReactMouseEvent) => {
+    if (!isTrailingDoubleClick(event.detail)) onOpenAssistantDetails?.();
+  };
   const openMenuFromTitle = (event: ReactMouseEvent<HTMLButtonElement>) => {
     if (isTrailingDoubleClick(event.detail)) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -296,6 +313,146 @@ export const ChatHeader = memo(function ChatHeader({
       />
     </>
   ) : null;
+  const originLink =
+    originTitle === null ? null : (
+      <SharedTooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={originDescription ?? originTitle}
+            onClick={onOpenOrigin}
+            className="inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            data-abandons-rename
+          />
+        }
+        label={originDescription ?? originTitle}
+      >
+        <WorkspaceBreadcrumbText
+          aria-hidden
+          dir={textDirection(originTitle)}
+          className={collapseParentTitle ? "w-0" : undefined}
+        >
+          {originTitle}
+        </WorkspaceBreadcrumbText>
+        {collapseParentTitle ? (
+          <span aria-hidden data-parent-breadcrumb-ellipsis>
+            ...
+          </span>
+        ) : null}
+      </SharedTooltipTrigger>
+    );
+  const renameInput =
+    renamingTitle === null ? null : (
+      <input
+        autoFocus
+        dir="auto"
+        aria-label={gt`Thread title`}
+        className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring"
+        defaultValue={renamingTitle}
+        onBlur={(event) => {
+          if (renameCommittedRef.current) return;
+          // Leaving by a breadcrumb button abandons an unfinished title; every other blur saves it.
+          if (
+            event.relatedTarget instanceof HTMLElement &&
+            event.relatedTarget.closest("[data-abandons-rename]")
+          ) {
+            setRenaming(null);
+            return;
+          }
+          commitRename(event.currentTarget.value);
+        }}
+        onFocus={(event) => event.currentTarget.select()}
+        onKeyDown={handleRenameKeyDown}
+      />
+    );
+  const linkOriginBadge = activeThreadLinkOrigin ? (
+    <SharedTooltipTrigger
+      render={<Badge variant="info" size="sm" />}
+      label={
+        <>
+          <T>
+            Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked environment.
+          </T>
+        </>
+      }
+    >
+      <T>
+        From <Var>{activeThreadLinkOrigin}</Var>
+      </T>
+    </SharedTooltipTrigger>
+  ) : null;
+  if (isAssistant && isServerThread) {
+    const opensDetails = onOpenAssistantDetails !== undefined;
+    return (
+      // Equal side columns center the assistant; the end one also clears the panel controls.
+      <div
+        ref={breadcrumbContainerRef}
+        data-assistant-header
+        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)_1fr] items-center gap-2"
+        onContextMenu={handleHeaderContextMenu}
+      >
+        <div className="flex min-w-0 items-center gap-2 overflow-hidden text-sm font-medium">
+          {originLink}
+          {linkOriginBadge}
+        </div>
+        <div className="flex min-w-0 flex-col items-center">
+          {renameInput !== null ? (
+            <div className="flex h-7 w-56 max-w-full items-center">{renameInput}</div>
+          ) : (
+            <SharedTooltipTrigger
+              render={
+                <button
+                  ref={titleButtonRef}
+                  type="button"
+                  aria-label={
+                    opensDetails
+                      ? gt`Details for ${{ title: activeThreadTitle }}`
+                      : gt`Thread actions for ${{ title: activeThreadTitle }}`
+                  }
+                  aria-haspopup={opensDetails ? undefined : "menu"}
+                  onClick={opensDetails ? openDetailsFromTitle : openMenuFromTitle}
+                  onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
+                  className="inline-flex h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card ps-1.5 pe-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                />
+              }
+              label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
+            >
+              <AssistantAvatar>{avatar}</AssistantAvatar>
+              <h2 className="min-w-0 truncate" dir={textDirection(activeThreadTitle)}>
+                {activeThreadTitle}
+              </h2>
+              <ChevronDownIcon
+                aria-hidden
+                data-thread-title-chevron
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
+            </SharedTooltipTrigger>
+          )}
+          {assistantSubtitle ? (
+            <span className="max-w-full truncate text-xs leading-3 text-muted-foreground">
+              {assistantSubtitle}
+            </span>
+          ) : null}
+        </div>
+        <div className={cn("flex items-center gap-2", rightPanelOpen ? "pr-10" : "pr-24")}>
+          {opensDetails && renamingTitle === null ? (
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
+              aria-haspopup="menu"
+              onClick={openMenuFromTitle}
+            >
+              <EllipsisIcon />
+            </Button>
+          ) : null}
+          <div className="ms-auto">
+            <GuestShareIndicator threadRef={activeThreadRef} />
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       ref={breadcrumbContainerRef}
@@ -351,61 +508,15 @@ export const ChatHeader = memo(function ChatHeader({
         ) : null}
         {originTitle !== null ? (
           <>
-            <WorkspaceBreadcrumbItem>
-              <SharedTooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    aria-label={originDescription ?? originTitle}
-                    onClick={onOpenOrigin}
-                    className="inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    data-abandons-rename
-                  />
-                }
-                label={originDescription ?? originTitle}
-              >
-                <WorkspaceBreadcrumbText
-                  aria-hidden
-                  dir={textDirection(originTitle)}
-                  className={collapseParentTitle ? "w-0" : undefined}
-                >
-                  {originTitle}
-                </WorkspaceBreadcrumbText>
-                {collapseParentTitle ? (
-                  <span aria-hidden data-parent-breadcrumb-ellipsis>
-                    ...
-                  </span>
-                ) : null}
-              </SharedTooltipTrigger>
-            </WorkspaceBreadcrumbItem>
+            <WorkspaceBreadcrumbItem>{originLink}</WorkspaceBreadcrumbItem>
             <WorkspaceBreadcrumbSeparator>
               <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
-          {renamingTitle !== null ? (
-            <input
-              autoFocus
-              dir="auto"
-              aria-label={gt`Thread title`}
-              className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring"
-              defaultValue={renamingTitle}
-              onBlur={(event) => {
-                if (renameCommittedRef.current) return;
-                // Leaving by a breadcrumb button abandons an unfinished title; every other blur saves it.
-                if (
-                  event.relatedTarget instanceof HTMLElement &&
-                  event.relatedTarget.closest("[data-abandons-rename]")
-                ) {
-                  setRenaming(null);
-                  return;
-                }
-                commitRename(event.currentTarget.value);
-              }}
-              onFocus={(event) => event.currentTarget.select()}
-              onKeyDown={handleRenameKeyDown}
-            />
+          {renameInput !== null ? (
+            renameInput
           ) : isServerThread ? (
             <SharedTooltipTrigger
               render={
@@ -444,28 +555,7 @@ export const ChatHeader = memo(function ChatHeader({
               <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
             </SharedTooltipTrigger>
           )}
-          {renamingTitle === null && isAssistant ? (
-            <Badge variant="secondary" size="sm">
-              <T context="thread role">Assistant</T>
-            </Badge>
-          ) : null}
-          {renamingTitle === null && activeThreadLinkOrigin ? (
-            <SharedTooltipTrigger
-              render={<Badge variant="info" size="sm" />}
-              label={
-                <>
-                  <T>
-                    Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked
-                    environment.
-                  </T>
-                </>
-              }
-            >
-              <T>
-                From <Var>{activeThreadLinkOrigin}</Var>
-              </T>
-            </SharedTooltipTrigger>
-          ) : null}
+          {renamingTitle === null ? linkOriginBadge : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}

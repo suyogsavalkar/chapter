@@ -528,6 +528,8 @@ export interface ThreadFeedProps {
   /** Thread states that close the feed: background work, then snooze or settle. */
   readonly statusLines?: ReadonlyArray<ThreadStatusLineModel>;
   readonly footer?: ReactNode;
+  /** Replaces the icon of the line that shows work in progress. The slot is 24pt. */
+  readonly liveAvatar?: ReactNode;
   readonly contentPresentation: ThreadContentPresentation;
   readonly latestRun: ThreadFeedLatestRun | null;
   readonly activeWorkStartedAt: string | null;
@@ -2350,6 +2352,7 @@ function renderFeedEntry(
     | "threadId"
     | "workspaceRoot"
     | "worktreeSetup"
+    | "liveAvatar"
   > & {
     /** The fold row of the turn the worktree setup handed off to. */
     readonly setupFoldRowId: string | null;
@@ -2509,6 +2512,7 @@ function renderFeedEntry(
         providerStartingLabel={entry.providerStartingLabel}
         providerStartingDriver={entry.providerStartingDriver}
         streamingSource={entry.streamingSource}
+        liveAvatar={props.liveAvatar}
       />
     );
   }
@@ -2618,6 +2622,7 @@ function renderFeedEntry(
         shimmer={entry.shimmer}
         thought={entry.thought}
         streamingThoughtItemId={entry.streamingThoughtItemId}
+        liveAvatar={props.liveAvatar}
         onToggle={() => props.onToggleWorkGroup(entry.groupId, entry.id)}
       />
     );
@@ -4599,6 +4604,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     contentWidth,
     skills: props.skills,
     workflowOpening,
+    liveAvatar: props.liveAvatar,
   };
   const reportHeaderMaterialVisibility = (visible: boolean) => {
     if (headerMaterialVisibleRef.current === visible) {
@@ -5498,6 +5504,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             skills: props.skills,
             workspaceRoot: props.workspaceRoot,
             workflowOpening,
+            liveAvatar: props.liveAvatar,
           })}
           {props.worktreeSetup && info.index === setupAnchorIndex ? (
             <WorktreeSetupCard

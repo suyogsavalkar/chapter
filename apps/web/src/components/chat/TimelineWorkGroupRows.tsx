@@ -536,6 +536,7 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
           />
         )
       }
+      avatar={ctx.liveAvatar}
       active={live}
       shimmer={live}
     />
@@ -560,6 +561,7 @@ function LiveActivityRow({
   iconName,
   iconNode,
   toolIcon,
+  avatar,
   failed = false,
   active = false,
   shimmer = false,
@@ -571,6 +573,7 @@ function LiveActivityRow({
   /** Replaces the named icon. */
   iconNode?: ReactNode;
   toolIcon?: ToolActivityIcon | undefined;
+  avatar?: ReactNode;
   failed?: boolean;
   active?: boolean;
   shimmer?: boolean;
@@ -588,6 +591,7 @@ function LiveActivityRow({
         iconName={iconName}
         iconNode={iconNode}
         toolIcon={toolIcon}
+        avatar={avatar}
         failed={failed}
         announceFailure={failed}
         active={animated && !shimmer}
@@ -600,6 +604,7 @@ function LiveActivityRow({
             iconName={iconName}
             iconNode={iconNode}
             toolIcon={toolIcon}
+            avatar={avatar}
             highlighted
           />
         </ActivityShimmerOverlay>
@@ -614,6 +619,7 @@ function LiveActivityContent({
   iconName,
   iconNode,
   toolIcon,
+  avatar,
   failed = false,
   announceFailure = false,
   active = false,
@@ -624,6 +630,7 @@ function LiveActivityContent({
   iconName: WorkEntryIconName | undefined;
   iconNode?: ReactNode;
   toolIcon?: ToolActivityIcon | undefined;
+  avatar?: ReactNode;
   failed?: boolean;
   announceFailure?: boolean;
   active?: boolean;
@@ -636,7 +643,9 @@ function LiveActivityContent({
   return (
     <WorkLogRow
       icon={
-        iconName ? (
+        avatar && !failed ? (
+          avatar
+        ) : iconName ? (
           <span
             className={cn(
               "flex size-4 items-center justify-center",
@@ -791,6 +800,7 @@ export function LiveWorkEntryTimelineRow({
         dir={thoughtPreview === null ? undefined : thoughtPreviewDirection(thoughtPreview)}
         iconName={workEntryIconName(row.entry)}
         toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon ?? serverIcon}
+        avatar={row.active ? ctx.liveAvatar : undefined}
         failed={failed}
         active={row.active}
       />

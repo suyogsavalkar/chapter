@@ -18,7 +18,7 @@ import { View, type NativeSyntheticEvent } from "react-native";
 import { Tabs, type TabSelectedEvent, type TabSelectionRejectedEvent } from "react-native-screens";
 
 import { WorkspaceTabsContext, useWorkspaceTabs } from "./WorkspaceTabsContext";
-import type { NavigationTab } from "./navigation-tab-order";
+import { highlightedNavigationTab, type NavigationTab } from "./navigation-tab-order";
 import {
   NATIVE_WORKSPACE_TAB_SLOTS,
   pinnedWorkspaceTabsAtom,
@@ -180,7 +180,14 @@ export function WorkspaceNativeTabs(props: {
     !panes.primarySidebarVisible;
   const { colors } = useControlTheme();
   const selectedTab = workspace.state.selectedTab;
-  const selectedSlot = workspace.settingsOpen ? -1 : primaryTabs.indexOf(selectedTab);
+  // UIKit highlights the slot on screen, so under its bar a hidden section shows in the highlighted
+  // tab's slot. The dock lights its own tab, so there the section keeps out of the thread list's slot.
+  const highlightedTab = systemTabBar
+    ? highlightedNavigationTab(order, selectedTab, workspace.settingsOpen)
+    : workspace.settingsOpen
+      ? "settings"
+      : selectedTab;
+  const selectedSlot = highlightedTab === "settings" ? -1 : primaryTabs.indexOf(highlightedTab);
   const selectedScreenKey =
     selectedSlot === -1 ? "settings" : NATIVE_WORKSPACE_TAB_SLOTS[selectedSlot]!;
   // A slot renders its body the first time it's selected. Until it has, UIKit keeps the last
@@ -239,6 +246,7 @@ export function WorkspaceNativeTabs(props: {
             const settings = slot === "settings";
             const tab = settings ? (overflow ?? selectedTab) : primaryTabs[index];
             if (!tab) return null;
+            const shownTab = selectedSlot === index ? selectedTab : tab;
             return (
               <Tabs.Screen
                 // Stable slot controllers keep UIKit's stacks attached when a section moves into Settings.
@@ -247,6 +255,12 @@ export function WorkspaceNativeTabs(props: {
                 title=""
                 tabBarItemAccessibilityLabel={
                   settings ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])
+                }
+                // Tapping the tab of a borrowed slot returns to its own section instead.
+                specialEffects={
+                  shownTab === tab
+                    ? undefined
+                    : { repeatedTabSelection: { popToRoot: false, scrollToTop: false } }
                 }
                 ios={{
                   prewarmRequest: prewarmRequests.get(slot) ?? 0,
@@ -275,7 +289,7 @@ export function WorkspaceNativeTabs(props: {
               >
                 <RetainedWorkspaceTab
                   slot={slot}
-                  tab={tab}
+                  tab={shownTab}
                   prewarm={prewarm}
                   setMountedSlots={setMountedSlots}
                   setPrewarmRequests={setPrewarmRequests}

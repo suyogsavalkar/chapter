@@ -4,6 +4,8 @@ import { useGT, useMessages } from "gt-react-native";
 import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
+  isEffortControl,
+  withoutCodingModelOptions,
 } from "@t3tools/client-runtime/model-traits";
 import type { ModelOption } from "../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
@@ -17,8 +19,8 @@ export function ComposerModelControl(props: {
   readonly provider: ProviderDriverKind | undefined;
   readonly reportedSelection?: ModelSelection | null | undefined;
   readonly prompt: string;
-  /** Off, the control names the model without its effort, speed or context window. */
-  readonly showTraits?: boolean;
+  /** Off, the control names the model and its effort, not its speed or context window. */
+  readonly showCodingOptions?: boolean;
   readonly surfaceColor: string;
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
@@ -32,20 +34,21 @@ export function ComposerModelControl(props: {
     selections: props.selection?.options,
   });
   const promptTraits = getPromptControlledTraits(descriptors, props.prompt);
-  const showTraits = props.showTraits !== false;
-  const summary =
-    props.provider && showTraits
-      ? buildTraitsTriggerDisplay(
-          {
-            descriptors,
-            primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
-            ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
-            modelSelection: props.selection,
-            reportedModelSelection: props.reportedSelection,
-          },
-          m,
-        ).label
-      : "";
+  const summary = props.provider
+    ? buildTraitsTriggerDisplay(
+        {
+          descriptors:
+            props.showCodingOptions === false
+              ? withoutCodingModelOptions(descriptors).filter(isEffortControl)
+              : descriptors,
+          primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
+          ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
+          modelSelection: props.selection,
+          reportedModelSelection: props.reportedSelection,
+        },
+        m,
+      ).label
+    : "";
   const badge = props.modelOption?.providerBadge;
   const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
   const providerNameLabel = badge
@@ -60,7 +63,7 @@ export function ComposerModelControl(props: {
   return (
     <ComposerInlineControl
       accessibilityLabel={[
-        showTraits ? gt`Model and reasoning settings` : gt`Model settings`,
+        gt`Model and reasoning settings`,
         label,
         badge?.showBadge ? badge.displayName : null,
         summary,

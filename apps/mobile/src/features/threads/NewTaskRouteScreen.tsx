@@ -82,8 +82,12 @@ function deriveProjectEmptyState(
 
   if (!catalogState.hasConnections) {
     return {
-      title: resolve(msg("No environments connected")),
-      detail: resolve(msg("Add an environment before creating a task.")),
+      title: resolve(msg("Connect your computer")),
+      detail: resolve(
+        msg(
+          "Chapter works on your computer, with the AI subscriptions you use there. Connect it to start chatting.",
+        ),
+      ),
       loading: false,
     };
   }
@@ -99,13 +103,11 @@ function deriveProjectEmptyState(
       title:
         catalogState.connectionState === "unsupported"
           ? resolve(msg("Client not supported"))
-          : resolve(msg("Environment unavailable")),
+          : resolve(msg("Can't reach your computer")),
       detail:
         runtimeConnectionErrorText(catalogState, resolve) ??
         resolve(
-          msg(
-            "The saved environment is offline. Check the URL or start the environment, then retry.",
-          ),
+          msg("Check that your computer is on and Chapter is running there, then try again."),
         ),
       loading: false,
     };
@@ -515,7 +517,9 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   <View>
                     <Button
                       label={
-                        catalogState.hasReadyEnvironment ? gt`Add new project` : gt`Add environment`
+                        catalogState.hasReadyEnvironment
+                          ? gt`Add new project`
+                          : gt`Connect a computer`
                       }
                       tone="primary"
                       onPress={() =>
@@ -538,7 +542,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               ) : !catalogState.hasReadyEnvironment ? (
                 <View className="mt-1">
                   <Button
-                    label={gt`Add environment`}
+                    label={gt`Connect a computer`}
                     tone="primary"
                     onPress={() => navigation.navigate("ConnectionsNew")}
                   />

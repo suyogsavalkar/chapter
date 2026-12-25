@@ -74,6 +74,7 @@ import type {
 } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
+  isAssistantThread,
   isProviderNativeSubagentThread,
   type OrchestrationV2ProviderSession,
 } from "@t3tools/contracts/orchestrationV2";
@@ -159,6 +160,7 @@ import {
   useWorkspaceSettledContentWidth,
 } from "../layout/workspace-content-width";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
+import { EmptyAssistantChatFocus } from "./EmptyAssistantChatFocus";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
@@ -591,6 +593,8 @@ function ThreadDetailBody(
   const { session: voiceInputSession, pendingSendOwnerKey } = useGlobalVoiceInput();
   const reportedModelSelection = useThreadReportedModelSelection(props.selectedThreadDetailRef);
   const showCodingTools = useShowCodingTools(props.draftMode ? null : props.selectedThread);
+  const assistantName =
+    !props.draftMode && isAssistantThread(props.selectedThread) ? props.selectedThread.title : null;
   const deviceSupportEnabled =
     !props.draftMode &&
     showCodingTools &&
@@ -1244,6 +1248,15 @@ function ThreadDetailBody(
     activeUserInputRequestId !== null ||
     props.creationState?.kind === "failed" ||
     threadHandoffClosesComposer(props.selectedThread.handoff);
+  const opensEmptyAssistantChat =
+    assistantName !== null &&
+    contentPresentationKind === "ready" &&
+    props.canOperateThread &&
+    !composerSlotHidden &&
+    props.creationState === null &&
+    latestRun === null &&
+    props.selectedThread.latestUserMessageAt === null &&
+    queuedCount === 0;
   const pendingMessageEditBlocked =
     composerSlotHidden ||
     queuedRunEditBlockedReason(
@@ -1902,6 +1915,11 @@ function ThreadDetailBody(
   return (
     <View className="flex-1" onLayout={handleScreenLayout}>
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
+      <EmptyAssistantChatFocus
+        threadKey={selectedThreadKey}
+        enabled={opensEmptyAssistantChat}
+        editorRef={composerEditorRef}
+      />
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
       {props.draftMode ? (
         props.draftMode.content(
@@ -2280,15 +2298,11 @@ function ThreadDetailBody(
                           providerSubagentCatalogModel?.name ??
                           formatModelSlugName(props.selectedThread.modelSelection.model)
                         }
-                        effortLabel={
-                          showCodingTools
-                            ? formatModelSelectionEffort(
-                                props.selectedThread.modelSelection,
-                                providerSubagentProvider?.models,
-                                reportedModelSelection,
-                              )
-                            : null
-                        }
+                        effortLabel={formatModelSelectionEffort(
+                          props.selectedThread.modelSelection,
+                          providerSubagentProvider?.models,
+                          reportedModelSelection,
+                        )}
                         status={props.providerSubagentStatus ?? null}
                         inspect={
                           providerSubagentProvider?.driver === "antigravity"
@@ -2330,7 +2344,9 @@ function ThreadDetailBody(
                             ? props.activePendingApproval.supportsFeedback
                               ? gt`Send feedback to decline this request`
                               : gt`Send a message to decline and redirect the agent`
-                            : gt`Ask anything`
+                            : assistantName === null
+                              ? gt`Ask anything`
+                              : gt`Message ${{ name: assistantName }}`
                         }
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls(draftViewportHeight)}

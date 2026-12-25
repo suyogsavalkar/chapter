@@ -32,12 +32,12 @@ export function WorkspaceEmptyDetail(props: {
         {props.onAddConnection ? (
           <View className="w-full max-w-[430px]">
             <EmptyState
-              title={gt`No environments connected`}
-              detail={gt`Add an environment to load projects and start coding sessions.`}
+              title={gt`Connect your computer`}
+              detail={gt`Chapter works on your computer, with the AI subscriptions you use there.`}
               variant="plain"
               action={
                 <FloatingActionButton
-                  label={gt`Add environment`}
+                  label={gt`Connect a computer`}
                   icon="plus"
                   variant="extended"
                   tone="primary"

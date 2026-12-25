@@ -154,10 +154,33 @@ describe("getComposerReasoningStep", () => {
       modelOptions: undefined,
       prompt: "Fix the bug",
       cursor: 0,
+      showCodingOptions: true,
       direction: 1,
       ...input,
     });
   }
+
+  it("never steps a session mode that reuses a reasoning id", () => {
+    const mode = { ...selectDescriptor("variant", LEVELS), role: "mode" as const };
+    expect(step({ models: modelWith([mode]) })).toBeNull();
+  });
+
+  it("skips an older catalog's Ultracode level while coding tools are hidden", () => {
+    const models = modelWith([
+      selectDescriptor("effort", [
+        { id: "low", label: "Low" },
+        { id: "high", label: "High" },
+        { id: "ultracode", label: "Ultracode" },
+      ]),
+    ]);
+    const from = (level: string, direction: 1 | -1, showCodingOptions: boolean) =>
+      step({ models, modelOptions: selections(["effort", level]), direction, showCodingOptions })
+        ?.modelOptions;
+    expect(from("high", 1, true)).toEqual(selections(["effort", "ultracode"]));
+    expect(from("high", 1, false)).toEqual(selections(["effort", "low"]));
+    expect(from("low", -1, false)).toEqual(selections(["effort", "high"]));
+    expect(from("ultracode", -1, false)).toEqual(selections(["effort", "high"]));
+  });
 
   it("walks the catalog order, wrapping at both ends and keeping the other traits", () => {
     const models = modelWith([
