@@ -8,6 +8,7 @@ import {
   searchSettings,
   SETTINGS_NAV_LABELS,
   SETTINGS_SECTION_LABELS,
+  settingsNavGroups,
   type SettingsSearchItem,
 } from "./settingsSearch";
 
@@ -41,6 +42,27 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
     to: "/settings/general",
   },
 ];
+
+describe("settingsNavGroups", () => {
+  it("puts every page in exactly one group and folds only Advanced", () => {
+    const groups = settingsNavGroups(true);
+    expect(groups.map((group) => [mSource(group.heading), group.collapsible === true])).toEqual([
+      ["AI connections", false],
+      ["Apps & computers", false],
+      ["Privacy & permissions", false],
+      ["Preferences", false],
+      ["Advanced", true],
+    ]);
+    const paths = groups.flatMap((group) => group.paths);
+    const allPaths = Object.keys(SETTINGS_SECTION_LABELS);
+    expect(paths.toSorted()).toEqual(allPaths.toSorted());
+    expect(
+      settingsNavGroups(false)
+        .flatMap((group) => group.paths)
+        .toSorted(),
+    ).toEqual(allPaths.filter((path) => path !== "/settings/secrets").toSorted());
+  });
+});
 
 describe("searchSettings", () => {
   it("matches titles, sections, and remembered setting details", () => {
