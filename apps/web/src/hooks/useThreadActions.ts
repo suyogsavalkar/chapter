@@ -21,6 +21,7 @@ import {
 } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
@@ -150,6 +151,38 @@ export class ThreadSnoozeBlockedError extends Schema.TaggedError<ThreadSnoozeBlo
       msg("This thread is waiting on you. Respond to the pending request before snoozing it."),
     ];
   }
+}
+
+export class AssistantThreadStaysActiveError extends Schema.TaggedError<AssistantThreadStaysActiveError>()(
+  "AssistantThreadStaysActiveError",
+  {
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+  },
+) {
+  override get message(): string {
+    return markedTextEnglish(this.i18nMessage);
+  }
+
+  get i18nMessage(): MarkedText {
+    return [
+      msg("An assistant stays active. Convert it to a regular thread to settle or snooze it."),
+    ];
+  }
+}
+
+function assistantStaysActiveFailure(target: ScopedThreadRef) {
+  const thread = readThreadShell(target);
+  return thread !== null && isAssistantThread(thread)
+    ? AsyncResult.failure(
+        Cause.fail(
+          new AssistantThreadStaysActiveError({
+            environmentId: target.environmentId,
+            threadId: target.threadId,
+          }),
+        ),
+      )
+    : null;
 }
 
 function topOfPinnedRunOrderKey(): string | undefined {
@@ -958,6 +991,8 @@ export function useThreadActions() {
         ),
       );
     }
+    const assistantFailure = assistantStaysActiveFailure(target);
+    if (assistantFailure) return assistantFailure;
     return setThreadAutoSettleMutation({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, enabled },
@@ -1038,6 +1073,8 @@ export function useThreadActions() {
         ),
       );
     }
+    const assistantFailure = assistantStaysActiveFailure(target);
+    if (assistantFailure) return assistantFailure;
     const resolved = resolveThreadTarget(target);
     const nowIso = new Date().toISOString();
     const wokeAt = resolved ? threadWokeAt(resolved.thread, { now: nowIso }) : null;
@@ -1187,6 +1224,8 @@ export function useThreadActions() {
         ),
       );
     }
+    const assistantFailure = assistantStaysActiveFailure(target);
+    if (assistantFailure) return assistantFailure;
     const resolved = resolveThreadTarget(target);
     if (resolved && !canSnooze(resolved.thread, { now: new Date().toISOString() })) {
       return AsyncResult.failure(

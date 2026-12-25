@@ -6,7 +6,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { isAssistantThread, type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import {
   dropThreadContext,
   endThreadContextDrag,
@@ -69,6 +69,7 @@ import {
 import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
+  canChangeThreadRole,
   threadRuntimeCanArchive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
@@ -142,13 +143,16 @@ import {
   useMarkThreadVisited,
   useThreadActions,
 } from "../hooks/useThreadActions";
+import { useChangeThreadRole } from "../hooks/useChangeThreadRole";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { openNewAssistantDialog } from "./NewAssistantDialog";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
+import { readCanCreateAssistant } from "../lib/newAssistant";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
@@ -200,6 +204,7 @@ import {
   buildSidebarThreadMenuItems,
   canMarkLatestRunUnread,
   joinMenuGroups,
+  isRegularThreadAction,
   isThreadTriageAction,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
@@ -1053,6 +1058,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     archiveThread,
     deleteThread,
   } = useThreadActions();
+  const changeThreadRole = useChangeThreadRole();
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -1413,8 +1419,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     setDraggedProjectKey(null);
   });
-  const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
-    if (isMobile) setOpenMobile(false);
+  const readProjectFolderTarget = (group: SidebarProjectSnapshot) => {
     const [entry] = buildSidebarProjectPickerEntries({
       groups: [group],
       preferredProjectRef: resolveThreadActionProjectRef({
@@ -1423,7 +1428,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }),
     });
     const target = entry?.targetProject ?? group;
-    void handleNewThread(readNewThreadProjectRef(scopeProjectRef(target.environmentId, target.id)));
+    return readNewThreadProjectRef(scopeProjectRef(target.environmentId, target.id));
+  };
+  const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
+    if (isMobile) setOpenMobile(false);
+    void handleNewThread(readProjectFolderTarget(group));
   });
   const handleProjectFolderContextMenu = useStableCallback(
     (
@@ -1433,11 +1442,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) => {
       const api = readLocalApi();
       if (!api) return;
+      const assistantProjectRef = readProjectFolderTarget(group);
       void (async () => {
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             [
               { id: "new-thread", label: gt`New thread` },
+              ...(readCanCreateAssistant(assistantProjectRef)
+                ? [{ id: "new-assistant", label: gt`New assistant` }]
+                : []),
               { id: "copy-path", label: gt`Copy path` },
               ...(canPinProject(group)
                 ? [
@@ -1456,6 +1469,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         switch (clicked.value) {
           case "new-thread":
             startThreadInProjectFolder(group);
+            return;
+          case "new-assistant":
+            if (isMobile) setOpenMobile(false);
+            openNewAssistantDialog(assistantProjectRef);
             return;
           case "copy-path":
             copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
@@ -1966,6 +1983,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   ) => {
     void (async () => {
       const threadKey = scopedThreadKey(threadRef);
+      const thread = readThreadShell(threadRef);
+      if (thread !== null && isAssistantThread(thread)) return;
       if (settlingThreadKeysRef.current.has(threadKey)) return;
       settlingThreadKeysRef.current.add(threadKey);
       const navigateAfterSettle = planForwardNavigation(threadKey, opts.coSettlingKeys);
@@ -2012,10 +2031,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's list order in the module-level advanceToNextThread registry
   useEffect(() => registerAdvanceToNextThread(planNextThreadStable), [planNextThreadStable]);
   const settleThreads = (threadKeys: readonly string[]) => {
-    const coSettlingKeys = new Set(threadKeys);
-    for (const threadKey of threadKeys) {
+    // Only threads that leave the list count as co-settling, so an assistant can be advanced to.
+    const settling = threadKeys.flatMap((threadKey) => {
       const thread = threadByKeyRef.current.get(threadKey);
-      if (!thread || thread.settledOverride === "settled") continue;
+      return thread && thread.settledOverride !== "settled" && !isAssistantThread(thread)
+        ? [thread]
+        : [];
+    });
+    const coSettlingKeys = new Set(settling.map(threadShellKey));
+    for (const thread of settling) {
       attemptSettle(scopeThreadRef(thread.environmentId, thread.id), { coSettlingKeys });
     }
   };
@@ -2270,7 +2294,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return (
           thread !== undefined &&
           sectionByThreadKeyRef.current.get(key) === originSection &&
-          serverConfigs.has(thread.environmentId)
+          serverConfigs.has(thread.environmentId) &&
+          (action !== "settle" || !isAssistantThread(thread))
         );
       };
       let targetKey: string | null = null;
@@ -2724,7 +2749,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       activeSection: source,
       activePinned: thread.pinnedAt != null,
       activeSettled: thread.settledOverride === "settled",
-      supportsSettlement: serverConfigs.has(thread.environmentId),
+      supportsSettlement:
+        serverConfigs.has(thread.environmentId) &&
+        (!isAssistantThread(thread) || thread.settledOverride === "settled"),
       target,
       pinnedOrder: pinnedKeys,
       pinnedKeysById,
@@ -2937,7 +2964,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     opts: { coSnoozingKeys?: ReadonlySet<string> } = {},
   ) => {
     const threadKey = scopedThreadKey(threadRef);
-    if (snoozingThreadKeysRef.current.has(threadKey)) {
+    const thread = readThreadShell(threadRef);
+    if (
+      snoozingThreadKeysRef.current.has(threadKey) ||
+      (thread !== null && isAssistantThread(thread))
+    ) {
       return { status: "skipped" } as const;
     }
     snoozingThreadKeysRef.current.add(threadKey);
@@ -3048,15 +3079,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return thread ? [thread] : [];
       });
       const settlingThreads = selectedThreads.filter(
-        (thread) => thread.settledOverride !== "settled",
+        (thread) => thread.settledOverride !== "settled" && !isAssistantThread(thread),
       );
       const canSnoozeSelection = selectedThreads.every(
         (thread) =>
           serverConfigs.has(thread.environmentId) &&
+          !isAssistantThread(thread) &&
           canSnooze(thread, { now: selectionNow.toISOString() }),
       );
-      const titleRegenerationThreads = selectedThreads.filter((thread) =>
-        serverConfigs.has(thread.environmentId),
+      const titleRegenerationThreads = selectedThreads.filter(
+        (thread) => serverConfigs.has(thread.environmentId) && !isAssistantThread(thread),
       );
       const regeneratableTitleThreads = titleRegenerationThreads.filter(
         (thread) => thread.titleRegeneration == null,
@@ -3123,11 +3155,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     },
                   ]
                 : []),
-              {
-                id: "settle",
-                label: gt`Settle (${{ count: settlingThreads.length }})`,
-                disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads, true),
-              },
+              ...(selectedThreads.every(isAssistantThread)
+                ? []
+                : [
+                    {
+                      id: "settle",
+                      label: gt`Settle (${{ count: settlingThreads.length }})`,
+                      disabled:
+                        settlingThreads.length === 0 || !canOperateThreads(settlingThreads, true),
+                    },
+                  ]),
               ...(markUnreadThreads.length > 0
                 ? [
                     {
@@ -3183,7 +3220,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   const current = threadByKeyRef.current.get(
                     scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
                   );
-                  return current && current.settledOverride !== "settled" ? [current] : [];
+                  return current &&
+                    current.settledOverride !== "settled" &&
+                    !isAssistantThread(current)
+                    ? [current]
+                    : [];
                 })
               : selectedThreads;
       if (clicked.value === "settle" && actionTargets.length === 0) return;
@@ -3439,6 +3480,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 isSnoozed,
                 canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
                 isRegeneratingTitle,
+                isAssistant: isAssistantThread(thread),
+                canChangeRole: configLoaded && canChangeThreadRole(thread),
                 isRunning: !threadRuntimeCanArchive(thread.runtime),
                 hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
                 canShareWithGuest: appAtomRegistry.get(
@@ -3473,6 +3516,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        // Another client can change the role while this menu is open.
+        if (
+          isRegularThreadAction(clicked.value) &&
+          isAssistantThread(readThreadShell(threadRef) ?? thread)
+        )
+          return;
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value), messages)
@@ -3564,6 +3613,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             if (toast) toastManager.add(toast);
             return;
           }
+          case "convert-to-assistant":
+            await changeThreadRole(threadRef, "assistant");
+            return;
+          case "convert-to-regular-thread":
+            await changeThreadRole(threadRef, "standard");
+            return;
           case "mark-unread":
             markThreadUnread(threadRef);
             return;

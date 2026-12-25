@@ -97,6 +97,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  isAssistantThread,
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
 } from "@t3tools/contracts/orchestrationV2";
@@ -3178,6 +3179,7 @@ export default function ChatView(props: ChatViewProps) {
             limitRecoveryRun.requestedAt ??
             activeThreadShell.updatedAt,
           settled: activeThreadShell.settledOverride === "settled",
+          isAssistant: isAssistantThread(activeThreadShell),
           requestPending: pendingApprovals.length > 0 || pendingUserInputs.length > 0,
           recovery: activeThreadShell.limitRecovery ?? null,
           snoozedUntil: activeThreadShell.snoozedUntil,
@@ -4223,6 +4225,7 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
+              isAssistant={activeThreadShell !== null && isAssistantThread(activeThreadShell)}
               activeThreadTitle={activeThread.title}
               activeThreadLinkOrigin={
                 activeThreadShell?.linkOrigin == null
