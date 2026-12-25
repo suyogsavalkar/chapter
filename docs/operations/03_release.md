@@ -2,6 +2,14 @@
 
 Chapter has no public release pipeline yet. The inherited workflow below is for reference. Leave publishing disabled until Chapter has signing credentials and a verified update feed. The npm launcher is private. See [Chapter service decisions](06_chapter_services.md).
 
+## Chapter release metadata
+
+Before publishing a Chapter release, push its version tag from the commit used to build the archives. Attach the CLI archives and `SHA256SUMS` to the draft release. From Actions, run **Chapter release metadata** on `main` with that tag. Check the attached `chapter-release.json` against the build before publishing the draft. The job only adds metadata. It cannot start the inherited release workflow.
+
+A mirror must include this file alongside the archives. Without it, Chapter can check whether the version exists but refuses to switch update tracks because it cannot verify database compatibility.
+
+## Inherited workflow reference
+
 Unified release workflow: `.github/workflows/release.yml`. Beta is a product label, not a release channel—channels remain `stable` and `nightly` (plus `preview` for maintainer test builds).
 
 ## Channels and triggers

@@ -664,18 +664,6 @@ jobs:
       - name: Build the npm launcher
         run: node scripts/build-npm-launcher.ts --version "${{ needs.preflight.outputs.version }}" --output-dir npm-packages
 
-      # Track switches need the migration id from exactly the version built above.
-      - name: Write server release metadata
-        run: |
-          jq -e '{version, databaseMigration: .t3code.databaseMigration} |
-            select(.databaseMigration > 0)' npm-packages/t3/package.json > chapter-release.json
-      - name: Upload server release metadata
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cli-metadata
-          path: chapter-release.json
-          if-no-files-found: error
-
       # GitHub allows a failed-jobs rerun for 30 days. publish_cli downloads
       # this upload by its ID, which a publish_cli-only rerun keeps.
       - name: Upload the npm launcher
@@ -1062,7 +1050,6 @@ jobs:
               done
             fi
             echo 'release-assets/SHA256SUMS'
-            echo 'release-assets/chapter-release.json'
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
 

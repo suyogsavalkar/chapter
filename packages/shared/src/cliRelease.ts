@@ -3,10 +3,10 @@ import * as Schema from "effect/Schema";
 
 import { compareSemverVersions } from "./semver.ts";
 
-/** Chapter's archives share these file names and versions, and would replace Chapter with Chapter. */
+/** Upstream archives use the same filenames and versions. Only install from Chapter releases. */
 export const CLI_RELEASE_REPOSITORY = "suyogsavalkar/chapter";
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
-/** The npm launcher's name. It is private and unpublished: npm's `t3` is Chapter, so no command may name it. */
+/** Keep this launcher private. The unscoped npm package installs a different application. */
 export const CLI_NPM_PACKAGE_NAME = "@suyogsavalkar/chapter";
 
 const CLI_INSTALLER_BASE_URL = `https://raw.githubusercontent.com/${CLI_RELEASE_REPOSITORY}/main/scripts`;
