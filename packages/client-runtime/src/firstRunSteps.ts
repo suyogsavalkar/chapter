@@ -1,7 +1,7 @@
 import type { subscriptionReadiness } from "./state/subscriptionReadiness.ts";
 import type { WorkspaceState } from "./state/workspace.ts";
 
-export const FIRST_RUN_STEPS = ["connect", "name", "chat"] as const;
+const FIRST_RUN_STEPS = ["connect", "name", "chat"] as const;
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number];
 
 /** The steps a user can open. The last one is the assistant's own chat. */
