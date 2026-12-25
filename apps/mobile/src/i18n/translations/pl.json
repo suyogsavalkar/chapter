@@ -2248,6 +2248,9 @@
   "6984eaf8ef935d1e": "Przenieś wątek",
   "db44555e00604086": ["Działa od ", ["duration"]],
   "946012c2d263ccd3": "Myślenie",
+  "0e79f3cf79457ca5": "Checking browser…",
+  "4ee3e70d8ad9ef99": "Searching the web…",
+  "d27c28c794917758": "Using tools…",
   "98766e54ad2d4470": "Brak wyjścia.",
   "cebc83d08a9ca1ac": "Wyjście nie jest już dostępne.",
   "40adb5cd08074f76": "Wynik skrócony",
@@ -4237,6 +4240,7 @@
   "08a665e9d68c0120": "Nie udało się połączyć z transkrypcją na żywo.",
   "e5dd1bc7e06d05c5": "Nie udało się wysłać audio z mikrofonu.",
   "2aa7bc5b038bc9b2": "Nie udało się zakończyć transkrypcji na żywo.",
+  "97baf2c124c2d794": [["summary"], " · ", ["count", "plural", { "one": [["count"], " step failed"], "other": [["count"], " steps failed"] }]],
   "35bce3e0c031e2f9": "Kompaktowanie kontekstu nie powiodło się",
   "e6f8df86f9a695b1": "Kompaktowanie kontekstu zatrzymane",
   "652d49a870f94e28": ["Kontekst skompaktowany ", ["before"], " → ", ["after"], " tokenów"],
@@ -4268,6 +4272,8 @@
   "5a7d7ce57f3fea7a": [["count", "plural", { "few": ["Otrzymano ", ["count"], " aktualizacje"], "many": ["Otrzymano ", ["count"], " aktualizacji"], "one": ["Otrzymano ", ["count"], " aktualizację"], "other": ["Otrzymano ", ["count"], " aktualizacji"] }]],
   "55be5bf2ac6ed38e": [["first"], " i ", ["second"]],
   "645318050ff9cf71": "Myśl",
+  "be25aaf74bd255cd": [["count", "plural", { "one": [["count"], " step failed"], "other": [["count"], " steps failed"] }]],
+  "e1a1b01949320b64": "Checked browser",
   "fa44b4c161a9e427": ["Myśl (×", ["count"], ")"],
   "db156f54150910d9": [["count", "plural", { "=1": ["Użyto integracji ", ["names"]], "other": ["Użyto integracji ", ["names"]] }]],
   "46b0d70b1b7b9425": ["Użyto ", ["names"]],
@@ -5284,7 +5290,9 @@
   "2f7cc468e7ae06d8": ["Zmieniono ", ["fileName"]],
   "d4471bc42477dbff": "Przeszukano sieć",
   "9e804a6f336ca577": "Zażądano zatwierdzenia",
+  "080af17889df62a2": "Asked for permission",
   "07f0df035a3cea89": "Zażądano danych wejściowych",
+  "2f4fd2c1c3dd6a80": "Answered questions",
   "8ddb4a77c3d05bb4": "Przechwycono checkpoint",
   "e2927f34730718d0": "Zażądano przerwania",
   "bd4f319919f61b8c": "Uruchomienie przerwane",
@@ -7275,25 +7283,8 @@
   "ab6c733017464571": "Otwiera logowanie. Przytrzymaj, aby skopiować.",
   "27846e85774afe71": "Dotknij dwukrotnie, aby ukryć pełne szczegóły. Przytrzymaj, aby skopiować.",
   "cb17ac36a6e97019": "Dotknij dwukrotnie, aby pokazać pełne szczegóły. Przytrzymaj, aby skopiować.",
-  "6d105eb6d0655ea7": [
-    [
-      "count",
-      "plural",
-      { "few": ["Dotknij dwukrotnie, aby ukryć ", ["count"], " wywołania narzędzi."], "many": ["Dotknij dwukrotnie, aby ukryć ", ["count"], " wywołań narzędzi."], "one": ["Dotknij dwukrotnie, aby ukryć ", ["count"], " wywołanie narzędzia."], "other": ["Dotknij dwukrotnie, aby ukryć ", ["count"], " wywołań narzędzi."] }
-    ]
-  ],
-  "fb555d221dba261b": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Dotknij dwukrotnie, aby pokazać ", ["count"], " wywołania narzędzi."],
-        "many": ["Dotknij dwukrotnie, aby pokazać ", ["count"], " wywołań narzędzi."],
-        "one": ["Dotknij dwukrotnie, aby pokazać ", ["count"], " wywołanie narzędzia."],
-        "other": ["Dotknij dwukrotnie, aby pokazać ", ["count"], " wywołań narzędzi."]
-      }
-    ]
-  ],
+  "e38a8110f5bdbf62": [["count", "plural", { "one": ["Double tap to hide ", ["count"], " step."], "other": ["Double tap to hide ", ["count"], " steps."] }]],
+  "ab681b869bc025cf": [["count", "plural", { "one": ["Double tap to show ", ["count"], " step."], "other": ["Double tap to show ", ["count"], " steps."] }]],
   "e7588632064e0364": "Skopiowano",
   "83be7aade7ff6360": "Zalogowano",
   "ec21b232e0eacd4a": "Zaloguj się",
