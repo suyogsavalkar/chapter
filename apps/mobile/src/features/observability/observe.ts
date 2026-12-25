@@ -32,6 +32,7 @@ export async function setCrashReportsEnabled(enabled: boolean) {
   const configuration = ++latestConfiguration;
   const dispatchingEnabled = crashReportingAvailable && enabled;
   if (dispatchingEnabled) {
+    configureDispatch(false);
     await Observe.dispatchEvents();
     if (configuration !== latestConfiguration) return;
   }
@@ -45,16 +46,15 @@ function configureDispatch(dispatchingEnabled: boolean) {
   });
 }
 
-// Native dispatch starts disabled on each launch. Restoring a saved opt-in must not
-// discard the previous crash as a new opt-in would.
-configureDispatch(false);
-if (crashReportingAvailable) {
+// Until preferences resolve, native dispatch leaves queued reports untouched. An explicit
+// opt-out discards them, so don't configure it while restoring a previous opt-in.
+if (!crashReportingAvailable) {
+  configureDispatch(false);
+} else {
   void import("../../persistence/imperative")
     .then(({ loadPreferences }) => loadPreferences())
     .then((preferences) => {
-      if (latestConfiguration === 0 && preferences.crashReportsEnabled === true) {
-        configureDispatch(true);
-      }
+      if (latestConfiguration === 0) configureDispatch(preferences.crashReportsEnabled === true);
     })
     .catch((error: unknown) => {
       console.warn("[observe] could not restore the crash report setting", error);

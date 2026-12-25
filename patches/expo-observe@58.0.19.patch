@@ -26,6 +26,20 @@ diff --git a/ios/ObserveUserDefaults.swift b/ios/ObserveUserDefaults.swift
 diff --git a/ios/Observability.swift b/ios/Observability.swift
 --- a/ios/Observability.swift
 +++ b/ios/Observability.swift
+@@ -42,10 +42,10 @@
+       // `dispatchTraces` rather than here, so a backoff on one endpoint doesn't suppress the
+       // others' traffic.
+-      let config = ObserveUserDefaults.config
+-      let shouldDispatch = Self.shouldDispatch(config: config, rate: config?.sampleRate)
++      guard let config = ObserveUserDefaults.config else { return }
++      let shouldDispatch = Self.shouldDispatch(config: config, rate: config.sampleRate)
+       // Installations in-sample for `sampleRate` send all logs. Errors use the higher of the two rates.
+       let shouldDispatchErrors = Self.shouldDispatch(
+         config: config,
+-        rate: config?.errorSampleRate ?? config?.sampleRate
++        rate: config.errorSampleRate ?? config.sampleRate
+       )
+
 @@ -383,5 +383,5 @@
      isInSample: Bool
    ) -> Bool {
@@ -79,6 +93,38 @@ diff --git a/android/src/main/java/expo/modules/observe/ObservePreferences.kt b/
 diff --git a/android/src/main/java/expo/modules/observe/ObservabilityManager.kt b/android/src/main/java/expo/modules/observe/ObservabilityManager.kt
 --- a/android/src/main/java/expo/modules/observe/ObservabilityManager.kt
 +++ b/android/src/main/java/expo/modules/observe/ObservabilityManager.kt
+@@ -135,7 +135,7 @@
+     }
+
++    val config = ObservePreferences.getConfig(context) ?: return
+     repairMetricCursorIfStale(context, sessionManager)
+-    val config = ObservePreferences.getConfig(context)
+-    if (!shouldDispatch(config, config?.sampleRate)) {
++    if (!shouldDispatch(config, config.sampleRate)) {
+       val maxId = sessionManager.getMaxMetricId() ?: -1
+       if (ObservePreferences.getLastDispatchedMetricId(context) != maxId) {
+@@ -215,9 +215,9 @@
+     }
+
++    val config = ObservePreferences.getConfig(context) ?: return
+     repairLogCursorIfStale(context, sessionManager)
+-    val config = ObservePreferences.getConfig(context)
+     // Installations in-sample for `sampleRate` send all logs. Errors use the higher of the two rates.
+-    val dispatchLogsAndErrors = shouldDispatch(config, config?.sampleRate)
+-    val dispatchErrors = shouldDispatch(config, config?.errorSampleRate ?: config?.sampleRate)
++    val dispatchLogsAndErrors = shouldDispatch(config, config.sampleRate)
++    val dispatchErrors = shouldDispatch(config, config.errorSampleRate ?: config.sampleRate)
+     if (!dispatchLogsAndErrors && !dispatchErrors) {
+       val maxId = sessionManager.getMaxLogId() ?: -1
+@@ -308,6 +308,6 @@
+     }
+
+-    val config = ObservePreferences.getConfig(context)
+-    if (!shouldDispatch(config, config?.sampleRate)) {
++    val config = ObservePreferences.getConfig(context) ?: return
++    if (!shouldDispatch(config, config.sampleRate)) {
+       // Mirrors metrics/logs advancing the cursor past rows they won't send.
+       sessionManager.getMaxSpanId()?.let { sessionManager.deleteSpansUpTo(it) }
 @@ -387,5 +387,5 @@
 
    private fun shouldDispatch(config: PersistedConfig?, rate: Double?): Boolean {

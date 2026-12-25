@@ -186,6 +186,7 @@
         "expo-camera",
         "expo-video",
         "expo-network",
+        "expo-observe",
         "expo-sharing"
       ],
       "ios": {
