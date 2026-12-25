@@ -2160,6 +2160,126 @@ describe("buildThreadFeed", () => {
     ]);
   });
 
+  it("never folds away what an assistant thread's user has to see", () => {
+    const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
+    const present = (
+      items: ReadonlyArray<OrchestrationV2TurnItem>,
+      settled: boolean,
+      open: { readonly runs?: RunId[]; readonly attempts?: OrchestrationV2RunAttempt[] } = {},
+    ) =>
+      deriveThreadFeedPresentation(
+        buildThreadFeed(
+          items.map((item, index) => projected(item, index)),
+          open.attempts ? { attempts: open.attempts } : undefined,
+        ),
+        {
+          runId,
+          startedAt: at(1),
+          completedAt: settled ? at(20) : null,
+          status: settled ? "completed" : "running",
+        },
+        new Set(open.runs),
+        new Set(),
+        settled ? null : at(1),
+        false,
+        undefined,
+        { toolCallVisibility: "showAll", revealedMessageId: null, calm: true },
+      );
+    const answer = assistantMessage(at(20));
+
+    const image = {
+      ...base("item-image", at(3), 2),
+      type: "dynamic_tool" as const,
+      toolName: "Read",
+      viewedImagePath: "/repo/mockup.png",
+      input: { file_path: "/repo/mockup.png" },
+    };
+    const looked = [userMessage(at(1)), command(at(2)), image, answer];
+    const folded = present(looked, true);
+    expect(folded.map((row) => row.type)).toEqual([
+      "message",
+      "run-fold",
+      "viewed-images",
+      "message",
+    ]);
+    const opened = present(looked, true, { runs: [runId] });
+    expect(opened.map((row) => row.type)).toEqual([
+      "message",
+      "run-fold",
+      "work-toggle",
+      "viewed-images",
+      "message",
+    ]);
+    expect(folded[2]).toEqual(opened[3]);
+
+    const waiting = {
+      ...base("item-waiting", at(3), 2),
+      title: "Run rm -rf /private/cache",
+      status: "waiting" as const,
+      completedAt: null,
+      requestId: RuntimeRequestId.make("request-1"),
+    };
+    for (const [request, label] of [
+      [{ ...waiting, type: "approval_request", requestKind: "command" }, "Approval requested"],
+      [{ ...waiting, type: "user_input_request", questions: [] }, "Input requested"],
+    ] as const) {
+      expect(present([userMessage(at(1)), command(at(2)), request], false).slice(-2)).toMatchObject(
+        [
+          { type: "work-toggle", summary: "Used 1 tool" },
+          { type: "activity-group", activities: [{ groupStandIn: { label } }] },
+        ],
+      );
+    }
+
+    // Its row holds the retry for a workspace that never finished setting up.
+    const interrupted = {
+      ...base("item-interrupted", at(3), 2),
+      type: "run_interrupt_result" as const,
+      status: "interrupted" as const,
+      message: "Run interrupted before provider start",
+    };
+    expect(present([userMessage(at(1)), interrupted], true).at(-1)).toMatchObject({
+      type: "activity-group",
+      activities: [{ projectedItem: { item: { type: "run_interrupt_result" } } }],
+    });
+
+    const rootNodeId = NodeId.make("node-steered");
+    const attempts: OrchestrationV2RunAttempt[] = [
+      {
+        id: RunAttemptId.make("attempt-steered"),
+        runId,
+        attemptOrdinal: 1,
+        rootNodeId,
+        providerInstanceId: ProviderInstanceId.make("provider-instance-1"),
+        providerThreadId: ProviderThreadId.make("provider-thread-1"),
+        providerTurnId: null,
+        reason: "initial",
+        status: "superseded",
+        startedAt: DateTime.makeUnsafe(at(1)),
+        completedAt: DateTime.makeUnsafe(at(10)),
+      },
+    ];
+    const reply = (id: string, second: number) => ({
+      ...assistantMessage(at(second)),
+      id: TurnItemId.make(id),
+      messageId: MessageId.make(id),
+      nodeId: rootNodeId,
+    });
+    const steered = present(
+      [userMessage(at(1)), reply("sent", 4), reply("cut-off", 11), answer],
+      true,
+      {
+        attempts,
+      },
+    );
+    expect(steered.map((row) => row.id)).toEqual([
+      "message-user",
+      "sent",
+      `run-fold:${runId}`,
+      "message-assistant",
+    ]);
+  });
+
   it("hides tool calls or everything but the final answer", () => {
     const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
     const say = (name: string, second: number, user = false, steer = false) => ({

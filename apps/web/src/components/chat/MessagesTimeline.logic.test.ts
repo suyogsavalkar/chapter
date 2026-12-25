@@ -1259,8 +1259,9 @@ describe("deriveMessagesTimelineRows", () => {
         sourceItemId: item.id,
         item,
       }));
-    const viewedImages = (settled: boolean, expandedRunIds?: ReadonlySet<RunId>) => {
-      const rows = deriveMessagesTimelineRows({
+    const deriveRows = (settled: boolean, expandedRunIds?: ReadonlySet<RunId>, calm = false) =>
+      deriveMessagesTimelineRows({
+        calm,
         timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
           visibleTurnItems: items(settled),
           optimisticMessages: [],
@@ -1278,6 +1279,8 @@ describe("deriveMessagesTimelineRows", () => {
         turnDiffSummaries: [],
         supportsConversationRollback: false,
       });
+    const viewedImages = (...input: Parameters<typeof deriveRows>) => {
+      const rows = deriveRows(...input);
       return rows.flatMap((row, index) =>
         row.kind === "viewed-images"
           ? [{ after: rows[index - 1]?.kind, paths: row.images.map(({ path }) => path) }]
@@ -1290,6 +1293,15 @@ describe("deriveMessagesTimelineRows", () => {
     // A settled turn's fold keeps hiding its work, images included, until it is opened.
     expect(viewedImages(true)).toEqual([]);
     expect(viewedImages(true, new Set([runId]))).toEqual([{ after: "work-toggle", paths }]);
+
+    // An assistant thread shows them either way, once, and leaves the question it waits on open.
+    expect(viewedImages(true, undefined, true)).toEqual([{ after: "turn-fold", paths }]);
+    expect(viewedImages(true, new Set([runId]), true)).toEqual([{ after: "work-toggle", paths }]);
+    expect(deriveRows(false, undefined, true).slice(-3)).toMatchObject([
+      { kind: "work-toggle" },
+      { kind: "viewed-images" },
+      { kind: "work", displayLabel: "Input requested" },
+    ]);
   });
 
   it("reuses one activity row for initial thinking and the latest tool", () => {
@@ -2080,8 +2092,10 @@ describe("v2 run and attempt history", () => {
       toolCallVisibility: "showAll" | "zen" = "showAll",
       phase?: "commentary" | "partial_answer" | "final_answer",
       nativeSteer = false,
+      calm = false,
     ) =>
       deriveMessagesTimelineRows({
+        calm,
         toolCallVisibility,
         timelineEntries: (
           [
@@ -2152,6 +2166,13 @@ describe("v2 run and attempt history", () => {
           for (const visibility of ["showAll", "zen"] as const) {
             const rows = rowsFor(completedSecond, runStatus, visibility, phase);
             expect(rows.some((row) => row.id === "old-reply-entry")).toBe(retained);
+            if (visibility === "showAll") {
+              const calmRows = rowsFor(completedSecond, runStatus, visibility, phase, false, true);
+              expect(calmRows.some((row) => row.id === "old-reply-entry")).toBe(retained);
+              expect(calmRows.some((row) => row.kind === "attempt-fold")).toBe(
+                rows.some((row) => row.kind === "attempt-fold"),
+              );
+            }
             if (phase !== undefined && runStatus === "completed") {
               const nativeRows = rowsFor(completedSecond, runStatus, visibility, phase, true);
               expect(nativeRows.some((row) => row.id === "old-reply-entry")).toBe(retained);

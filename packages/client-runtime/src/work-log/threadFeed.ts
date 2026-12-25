@@ -27,8 +27,11 @@ import {
 } from "./itemDetail.ts";
 import { commandDisplayText, commandProgramName } from "./commandLabel.ts";
 import {
+  attemptSupersededAtMs,
   calmLiveWorkSummary,
+  calmStepLabel,
   calmTimelineKeepsReply,
+  calmTimelineKeepsStep,
   calmTimelineSummarizesNotice,
   calmWorkSummary,
   countFailedSteps,
@@ -188,6 +191,8 @@ export interface ThreadFeedMessage {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly projectedItem?: OrchestrationV2ProjectedTurnItem;
+  /** Set on a reply whose attempt was replaced; `null` if it is unknown when. */
+  readonly supersededAtMs?: number | null;
 }
 
 export interface LocalThreadMessage {
@@ -443,6 +448,7 @@ const projectedEntriesCache = new WeakMap<
   OrchestrationV2ProjectedTurnItem,
   {
     readonly attemptId: RunAttemptId | null;
+    readonly supersededAtMs: number | null | undefined;
     readonly locale: string | undefined;
     readonly entries: ReadonlyArray<RawThreadFeedEntry>;
   }
@@ -1568,7 +1574,7 @@ function calmReplyIds(feed: ReadonlyArray<ThreadFeedEntry>): MessageId[] {
   return feed.flatMap((entry) =>
     entry.type === "message" &&
     entry.message.role === "assistant" &&
-    calmTimelineKeepsReply(entry.message.projectedItem?.item)
+    calmTimelineKeepsReply(entry.message.projectedItem?.item, entry.message.supersededAtMs)
       ? [entry.message.id]
       : [],
   );
@@ -1842,7 +1848,7 @@ function deriveThreadFeedRunFolds(
     const hiddenEntryIds = new Set(
       group.entries
         .filter((entry, index) => {
-          if (entry === terminalEntry) return false;
+          if (entry === terminalEntry || (calm && isCalmKeptStepGroup(entry))) return false;
           if (foldAgents && isAgentGroup(entry)) return true;
           const isCompaction =
             entry.type === "activity-group" && isContextCompactionActivityGroup(entry);
@@ -1974,7 +1980,13 @@ function deriveThreadFeedRunFolds(
   );
   const earlierWork = new Map<string, Set<string>>();
   for (const entry of feed) {
-    if (entry.type !== "activity-group" || covered.has(entry.id)) continue;
+    if (
+      entry.type !== "activity-group" ||
+      covered.has(entry.id) ||
+      (calm && isCalmKeptStepGroup(entry))
+    ) {
+      continue;
+    }
     const first = entry.activities[0]!.projectedItem;
     const owner = entry.runId === activeRunId ? first.workAnchorId : undefined;
     if (owner && owner !== first.sourceItemId) {
@@ -2062,6 +2074,15 @@ function latestRunsEqual(left: ThreadFeedLatestRun | null, right: ThreadFeedLate
       // The English label stands for its message, which is a new object on every derivation.
       left.providerStartingLabel === right.providerStartingLabel &&
       left.providerStarting?.driver === right.providerStarting?.driver)
+  );
+}
+
+/** A kept step on its own, which `splitCalmActivityGroup` ensures in a calm timeline. */
+function isCalmKeptStepGroup(entry: ThreadFeedEntry): boolean {
+  return (
+    entry.type === "activity-group" &&
+    entry.activities.length === 1 &&
+    calmTimelineKeepsStep(entry.activities[0]!.workEntry)
   );
 }
 
@@ -2186,22 +2207,23 @@ function activityGroupForVisibility(
   return group;
 }
 
-const trailingActivityGroups = new WeakMap<
-  ThreadFeedActivityGroup,
-  ReadonlyArray<ThreadFeedActivityGroup>
->();
+type ActivityGroupSplits = WeakMap<ThreadFeedActivityGroup, ReadonlyArray<ThreadFeedActivityGroup>>;
 
-function splitTrailingActivityGroup(entry: ThreadFeedActivityGroup) {
-  const cached = trailingActivityGroups.get(entry);
+const trailingActivityGroups: ActivityGroupSplits = new WeakMap();
+const calmActivityGroups: ActivityGroupSplits = new WeakMap();
+
+/** Splits a group between activities that do not belong together, keeping an intact group as is. */
+function splitActivityGroup(
+  cache: ActivityGroupSplits,
+  entry: ThreadFeedActivityGroup,
+  belongsWithOthers: (activity: ThreadFeedActivity) => boolean,
+): ReadonlyArray<ThreadFeedActivityGroup> {
+  const cached = cache.get(entry);
   if (cached) return cached;
   const groups: ThreadFeedActivity[][] = [];
   for (const activity of entry.activities) {
     const group = groups.at(-1);
-    if (
-      group &&
-      workEntryIsFoldableTrailingActivity(group[0]!.workEntry) &&
-      workEntryIsFoldableTrailingActivity(activity.workEntry)
-    ) {
+    if (group && belongsWithOthers(group[0]!) && belongsWithOthers(activity)) {
       group.push(activity);
     } else {
       groups.push([activity]);
@@ -2216,8 +2238,71 @@ function splitTrailingActivityGroup(entry: ThreadFeedActivityGroup) {
           createdAt: activities[0]!.createdAt,
           activities,
         }));
-  trailingActivityGroups.set(entry, split);
+  cache.set(entry, split);
   return split;
+}
+
+function splitTrailingActivityGroup(entry: ThreadFeedActivityGroup) {
+  return splitActivityGroup(trailingActivityGroups, entry, (activity) =>
+    workEntryIsFoldableTrailingActivity(activity.workEntry),
+  );
+}
+
+function splitCalmActivityGroup(entry: ThreadFeedActivityGroup) {
+  return splitActivityGroup(
+    calmActivityGroups,
+    entry,
+    (activity) => !calmTimelineKeepsStep(activity.workEntry),
+  );
+}
+
+const hiddenImageRows = new WeakMap<
+  ThreadFeedActivityGroup,
+  {
+    readonly groups: ReadonlyArray<ThreadFeedActivityGroup>;
+    readonly live: boolean;
+    readonly rows: ReadonlyArray<ThreadFeedEntry>;
+  }
+>();
+
+/** The images of folded work, as the row its first group shows once opened. */
+function hiddenViewedImagesRows(
+  groups: ReadonlyArray<ThreadFeedActivityGroup>,
+  live: boolean,
+): ReadonlyArray<ThreadFeedEntry> {
+  const first = groups[0];
+  if (first === undefined) return [];
+  const cached = hiddenImageRows.get(first);
+  if (
+    cached?.live === live &&
+    cached.groups.length === groups.length &&
+    cached.groups.every((group, index) => group === groups[index])
+  ) {
+    return cached.rows;
+  }
+  const images = workEntriesViewedImages(
+    groups.flatMap((group) =>
+      group.activities.flatMap((activity) =>
+        threadFeedActivityIsVisible(activity) || (live && activity.lifecycleStatus === "inProgress")
+          ? [activity.workEntry]
+          : [],
+      ),
+    ),
+  );
+  const rows: ReadonlyArray<ThreadFeedEntry> =
+    images.length === 0
+      ? []
+      : [
+          {
+            type: "viewed-images",
+            id: `work-group:${first.activities[0]!.id}:viewed-images`,
+            createdAt: first.createdAt,
+            runId: first.runId,
+            images,
+          },
+        ];
+  hiddenImageRows.set(first, { groups, live, rows });
+  return rows;
 }
 
 function isSteerMessage(message: ThreadFeedMessage): boolean {
@@ -2577,14 +2662,16 @@ export function deriveThreadFeedPresentation(
       index === retainedFeed.length - 1,
     );
     const feedIndex = retainedFeedIndices[index]!;
-    if (entry.type === "activity-group" && trailingActivityGroupIds.has(entry.id)) {
-      for (const group of splitTrailingActivityGroup(entry)) {
+    const parts =
+      entry.type === "activity-group" && trailingActivityGroupIds.has(entry.id)
+        ? splitTrailingActivityGroup(entry)
+        : [entry];
+    for (const part of parts) {
+      const shown = calm && part.type === "activity-group" ? splitCalmActivityGroup(part) : [part];
+      for (const group of shown) {
         sourceFeed.push(group);
         sourceFeedIndices.push(feedIndex);
       }
-    } else {
-      sourceFeed.push(entry);
-      sourceFeedIndices.push(feedIndex);
     }
   }
   const activeTailGroup = sourceFeed.at(-1);
@@ -2693,9 +2780,34 @@ export function deriveThreadFeedPresentation(
     liveFold !== null &&
     activeRunId !== null &&
     !sourceFeed.some((entry) => isUserMessageEntry(entry) && feedEntryRunId(entry) === activeRunId);
+  // A calm timeline keeps the images of folded work where that work happened.
+  let hiddenWork: ThreadFeedActivityGroup[] = [];
+  const flushHiddenImages = () => {
+    const live = isWorking && hiddenWork[0]?.runId === activeRunId;
+    result.push(...hiddenViewedImagesRows(hiddenWork, live));
+    hiddenWork = [];
+  };
   for (let sourceIndex = 0; sourceIndex < sourceFeed.length; sourceIndex += 1) {
     const entry = sourceFeed[sourceIndex]!;
     const feedIndex = sourceFeedIndices[sourceIndex]!;
+    const fold = foldsByAnchorId.get(entry.id);
+    const hiddenByLiveFold =
+      liveFold?.agents !== undefined &&
+      !liveFold.expanded &&
+      !fold &&
+      entry.type === "activity-group" &&
+      !entry.activities[0]?.projectedItem.workAnchorId &&
+      entry.runId === activeRunId &&
+      !staysOutOfFold(entry) &&
+      !(calm && isCalmKeptStepGroup(entry)) &&
+      entry.activities.every(
+        ({ status, workEntry }) =>
+          status !== "failure" &&
+          (workEntry.itemType === "reasoning" ||
+            workEntryHiddenByToolCallVisibility(workEntry, "hideAll")),
+      );
+    const hidden = hiddenByLiveFold || collapsedEntryIds.has(entry.id);
+    if (!hidden || fold || hiddenWork[0]?.runId !== feedEntryRunId(entry)) flushHiddenImages();
     if (liveFold !== null && !liveFoldPlaced && feedEntryRunId(entry) === activeRunId) {
       if (isUserMessageEntry(entry)) {
         liveFoldReady = activeRunId !== null || entry === runlessPrompt;
@@ -2718,7 +2830,6 @@ export function deriveThreadFeedPresentation(
       activeTailGroup?.type === "activity-group" &&
       activeTailGroup.id === entry.id &&
       entry.runId === activeRunId;
-    const fold = foldsByAnchorId.get(entry.id);
     if (fold) {
       const expanded = expandedRunIds.has(fold.runId);
       const agents = agentsByRun.get(fold.runId);
@@ -2779,72 +2890,58 @@ export function deriveThreadFeedPresentation(
       }
       continue;
     }
-    if (
-      liveFold?.agents &&
-      !liveFold.expanded &&
-      !fold &&
-      entry.type === "activity-group" &&
-      !entry.activities[0]?.projectedItem.workAnchorId &&
-      entry.runId === activeRunId &&
-      !staysOutOfFold(entry) &&
-      entry.activities.every(
-        ({ status, workEntry }) =>
-          status !== "failure" &&
-          (workEntry.itemType === "reasoning" ||
-            workEntryHiddenByToolCallVisibility(workEntry, "hideAll")),
-      )
-    )
+    if (hidden) {
+      if (calm && entry.type === "activity-group") hiddenWork.push(entry);
       continue;
-    if (!collapsedEntryIds.has(entry.id)) {
-      let visibleEntry: typeof entry | null = entry;
-      if (
-        visibleEntry.type === "activity-group" &&
-        toolCallVisibility !== "showAll" &&
-        toolCallVisibility !== "zen"
-      ) {
-        const activities = visibleEntry.activities.filter(
-          (activity) =>
-            !workEntryHiddenByToolCallVisibility(activity.workEntry, toolCallVisibility),
-        );
-        visibleEntry =
-          activities.length === 0
-            ? null
-            : activities.length === visibleEntry.activities.length
-              ? visibleEntry
-              : { ...visibleEntry, activities };
-      }
-      if (visibleEntry === null) continue;
-      const card =
-        visibleEntry.type === "activity-group"
-          ? visibleEntry.activities[0]?.projectedItem
-          : undefined;
-      if (
-        card?.visibility === "local" &&
-        card.item.type === "secret_request" &&
-        card.item.secretStatus === "pending"
-      ) {
-        pendingSecrets.push(visibleEntry);
-        continue;
-      }
-      appendPresentedFeedEntry(
-        result,
-        visibleEntry,
-        expandedWorkGroupIds,
-        activeRunId,
-        isWorking,
-        isActiveTailGroup,
-        visibleEntry.type === "activity-group" &&
-          visibleEntry.runId !== null &&
-          visibleEntry.runId !== activeRunId &&
-          failedRunIds.has(visibleEntry.runId),
-        windowsHost,
-        calm,
-        resolve,
-        locale,
-      );
     }
+    let visibleEntry: typeof entry | null = entry;
+    if (
+      visibleEntry.type === "activity-group" &&
+      toolCallVisibility !== "showAll" &&
+      toolCallVisibility !== "zen"
+    ) {
+      const activities = visibleEntry.activities.filter(
+        (activity) => !workEntryHiddenByToolCallVisibility(activity.workEntry, toolCallVisibility),
+      );
+      visibleEntry =
+        activities.length === 0
+          ? null
+          : activities.length === visibleEntry.activities.length
+            ? visibleEntry
+            : { ...visibleEntry, activities };
+    }
+    if (visibleEntry === null) continue;
+    const card =
+      visibleEntry.type === "activity-group"
+        ? visibleEntry.activities[0]?.projectedItem
+        : undefined;
+    if (
+      card?.visibility === "local" &&
+      card.item.type === "secret_request" &&
+      card.item.secretStatus === "pending"
+    ) {
+      pendingSecrets.push(visibleEntry);
+      continue;
+    }
+    appendPresentedFeedEntry(
+      result,
+      visibleEntry,
+      expandedWorkGroupIds,
+      activeRunId,
+      isWorking,
+      isActiveTailGroup,
+      visibleEntry.type === "activity-group" &&
+        visibleEntry.runId !== null &&
+        visibleEntry.runId !== activeRunId &&
+        failedRunIds.has(visibleEntry.runId),
+      windowsHost,
+      calm,
+      resolve,
+      locale,
+    );
   }
   const lastContentRow = result.at(-1);
+  flushHiddenImages();
   if (liveFold !== null && !liveFoldPlaced) result.push(liveFold);
   const latestRow = result.at(-1);
   const replyIsStreaming =
@@ -3279,10 +3376,13 @@ function appendToolGroupRows(
     }
   }
   const workEntries = activities.map((activity) => activity.workEntry);
+  const keptStep = singleActivity !== null && calmTimelineKeepsStep(singleActivity.workEntry);
   const summary = calm
-    ? shimmer || active
-      ? calmLiveWorkSummary(latestActivity.workEntry, workEntries, resolve)
-      : calmWorkSummary(workEntries, resolve)
+    ? keptStep
+      ? calmStepLabel(latestActivity.workEntry, resolve)
+      : shimmer || active
+        ? calmLiveWorkSummary(latestActivity.workEntry, workEntries, resolve)
+        : calmWorkSummary(workEntries, resolve)
     : live
       ? (expanded || thought || streamingThoughtItemId !== undefined) &&
         latestActivity.workEntry.itemType === "reasoning"
@@ -3300,8 +3400,13 @@ function appendToolGroupRows(
           : summarizeToolGroup(workEntries, resolve, locale).summary;
   const id = shimmer ? LIVE_ACTIVITY_ROW_ID : `${live ? "work-live" : "work-toggle"}:${groupId}`;
   // Lone calls replace the header and disclose directly; lone thoughts retain the header to show text on expansion.
-  // A calm lone call keeps the header instead, so its command shows only once opened.
-  if (!calm && singleActivity !== null && singleActivity.workEntry.itemType !== "reasoning") {
+  // A calm lone call keeps the header instead, so its command shows only once opened. A step that
+  // needs the user stays a row of its own, with its action.
+  if (
+    (!calm || keptStep) &&
+    singleActivity !== null &&
+    singleActivity.workEntry.itemType !== "reasoning"
+  ) {
     result.push({
       type: "activity-group",
       id,
@@ -3562,6 +3667,11 @@ export function buildThreadFeed(
     }
     return null;
   };
+  const supersededAtMsByAttemptId = new Map<RunAttemptId, number | null>();
+  for (const attempt of options?.attempts ?? []) {
+    const supersededAtMs = attemptSupersededAtMs(attempt);
+    if (supersededAtMs !== undefined) supersededAtMsByAttemptId.set(attempt.id, supersededAtMs);
+  }
   // Thread-wide facts that change rows anywhere in the feed. A cached prefix
   // is reused only while these match the build that produced it.
   // An answer that started a later run stays a normal message at that run's position.
@@ -3645,7 +3755,15 @@ export function buildThreadFeed(
     }
     const attemptId = resolveAttemptId(item);
     const cached = projectedEntriesCache.get(row);
-    if (cached?.attemptId === attemptId && cached.locale === locale) {
+    const supersededAtMs =
+      item.type === "assistant_message" && attemptId !== null
+        ? supersededAtMsByAttemptId.get(attemptId)
+        : undefined;
+    if (
+      cached?.attemptId === attemptId &&
+      cached.supersededAtMs === supersededAtMs &&
+      cached.locale === locale
+    ) {
       for (const entry of cached.entries) {
         entries.push(entry);
         entryRows.push(index);
@@ -3666,7 +3784,7 @@ export function buildThreadFeed(
         runId: item.runId,
         render,
       };
-      projectedEntriesCache.set(row, { attemptId, locale, entries: [entry] });
+      projectedEntriesCache.set(row, { attemptId, supersededAtMs, locale, entries: [entry] });
       entries.push(entry);
       entryRows.push(index);
       continue;
@@ -3684,7 +3802,7 @@ export function buildThreadFeed(
         runId: item.runId,
         widgetId: homeWidgetId,
       };
-      projectedEntriesCache.set(row, { attemptId, locale, entries: [entry] });
+      projectedEntriesCache.set(row, { attemptId, supersededAtMs, locale, entries: [entry] });
       entries.push(entry);
       entryRows.push(index);
       continue;
@@ -3703,7 +3821,7 @@ export function buildThreadFeed(
         itemId: item.id,
         text: sentMessage,
       };
-      projectedEntriesCache.set(row, { attemptId, locale, entries: [entry] });
+      projectedEntriesCache.set(row, { attemptId, supersededAtMs, locale, entries: [entry] });
       entries.push(entry);
       entryRows.push(index);
       continue;
@@ -3741,9 +3859,10 @@ export function buildThreadFeed(
           createdAt,
           updatedAt,
           projectedItem: row,
+          ...(supersededAtMs === undefined ? {} : { supersededAtMs }),
         },
       };
-      projectedEntriesCache.set(row, { attemptId, locale, entries: [entry] });
+      projectedEntriesCache.set(row, { attemptId, supersededAtMs, locale, entries: [entry] });
       entries.push(entry);
       entryRows.push(index);
       continue;
@@ -3767,7 +3886,7 @@ export function buildThreadFeed(
         app,
       });
     }
-    projectedEntriesCache.set(row, { attemptId, locale, entries: rowEntries });
+    projectedEntriesCache.set(row, { attemptId, supersededAtMs, locale, entries: rowEntries });
     for (const entry of rowEntries) {
       entries.push(entry);
       entryRows.push(index);

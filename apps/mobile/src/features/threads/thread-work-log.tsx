@@ -1802,15 +1802,15 @@ export function ThreadWorkGroupToggle(props: {
                 ? gt`${plural(
                     { count: props.hiddenCount },
                     {
-                      one: part`Double tap to hide ${{ count: props.hiddenCount }} tool call.`,
-                      other: part`Double tap to hide ${{ count: props.hiddenCount }} tool calls.`,
+                      one: part`Double tap to hide ${{ count: props.hiddenCount }} step.`,
+                      other: part`Double tap to hide ${{ count: props.hiddenCount }} steps.`,
                     },
                   )}`
                 : gt`${plural(
                     { count: props.hiddenCount },
                     {
-                      one: part`Double tap to show ${{ count: props.hiddenCount }} tool call.`,
-                      other: part`Double tap to show ${{ count: props.hiddenCount }} tool calls.`,
+                      one: part`Double tap to show ${{ count: props.hiddenCount }} step.`,
+                      other: part`Double tap to show ${{ count: props.hiddenCount }} steps.`,
                     },
                   )}`
             }
