@@ -3837,6 +3837,42 @@ it.effect("a new settlement of a worktree thread queues its settle script in the
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("SQL and memory shells keep the assistant role and its explicit reversal", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const now = yield* DateTime.now;
+    const threadId = ThreadId.make("thread:assistant-role");
+    const expectRole = Effect.fnUntraced(function* (role: "assistant" | "standard" | undefined) {
+      const projection = yield* store.getThreadProjection(threadId);
+      const snapshot = yield* store.getShellSnapshot();
+      assert.deepEqual(
+        [
+          projection.thread.threadRole,
+          ProjectionStore.threadShellFromProjection(projection).threadRole,
+          (yield* store.getThreadShell(threadId))?.threadRole,
+          snapshot.threads.find((thread) => thread.id === threadId)?.threadRole,
+        ],
+        [role, role, role, role],
+      );
+    });
+    yield* store.apply(
+      threadCreatedEvent("event:assistant-role:created", makeThread(threadId, now)),
+    );
+    yield* expectRole(undefined);
+    for (const threadRole of ["assistant", "standard"] as const) {
+      const thread = yield* store.getThread(threadId);
+      yield* store.apply({
+        id: EventId.make(`event:assistant-role:${threadRole}`),
+        type: "thread.metadata-updated",
+        threadId,
+        occurredAt: now,
+        payload: { ...thread, threadRole },
+      });
+      yield* expectRole(threadRole);
+    }
+  }).pipe(Effect.provide(layerTest)),
+);
+
 // regression: #25806 pending request cards outlive the history window that drops their turn
 it.effect("SQL snapshot windows keep cards for requests still pending", () =>
   Effect.gen(function* () {
