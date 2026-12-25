@@ -94,7 +94,7 @@ export function parseActiveThreadPath(pathname: string): {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 } | null {
-  const match = /^\/threads\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
+  const match = /^\/threads\/([^/?#]+)\/([^/?#]+)(?:[/?#]|$)/.exec(pathname);
   if (!match?.[1] || !match[2]) return null;
   try {
     return {
@@ -104,6 +104,23 @@ export function parseActiveThreadPath(pathname: string): {
   } catch {
     return null;
   }
+}
+
+const CODING_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
+  "terminal",
+  "review",
+  "review-comment",
+  "git",
+  "git-confirm",
+  "devices",
+  "pull-requests",
+]);
+
+/** Whether a thread path shows a screen or sheet that hides with an assistant's coding tools. */
+export function isCodingToolsPath(pathname: string): boolean {
+  const [route = ""] = pathname.split(/[?#]/u, 1);
+  const [, root, , , screen = ""] = route.split("/");
+  return root === "threads" && CODING_ROUTE_SEGMENTS.has(screen);
 }
 
 export function nextEnvironmentId<T extends { readonly environmentId: string }>(

@@ -20,6 +20,19 @@ export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolea
   );
 }
 
+const MODEL_TUNING_OPTION_IDS = ["contextWindow", "serviceTier", "speed", "fastMode", "ultracode"];
+
+/**
+ * How hard, fast or wide a model runs. Anything else counts as an agent's own option, because an
+ * agent's session mode can skip approvals and must never be hidden with these.
+ */
+export function isModelTuningOption(descriptor: ProviderOptionDescriptor): boolean {
+  return (
+    descriptor.role !== "mode" &&
+    (isReasoningControl(descriptor) || MODEL_TUNING_OPTION_IDS.includes(descriptor.id))
+  );
+}
+
 export function isReasoningSelect(
   descriptor: ProviderOptionDescriptor,
 ): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> {

@@ -55,6 +55,21 @@ describe("buildThreadActionMenuItems", () => {
     }
   });
 
+  it("offers an assistant one coding tools action, also to read-only clients", () => {
+    const codingActions = (state: Partial<ThreadActionMenuState>) =>
+      buildThreadActionMenuItems({ ...baseState, ...state })
+        .filter((item) => item.id === "show-coding-tools" || item.id === "hide-coding-tools")
+        .map((item) => [item.id, item.disabled === true]);
+
+    expect(codingActions({ isAssistant: true, showCodingTools: false, canOperate: false })).toEqual(
+      [["show-coding-tools", false]],
+    );
+    expect(codingActions({ isAssistant: true, showCodingTools: true })).toEqual([
+      ["hide-coding-tools", false],
+    ]);
+    expect(codingActions({ isAssistant: false, showCodingTools: true })).toEqual([]);
+  });
+
   it.each([false, true])(
     "disables both lifecycle directions without permission (reversed: %s)",
     (reversed) => {

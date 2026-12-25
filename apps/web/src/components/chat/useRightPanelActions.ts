@@ -23,6 +23,8 @@ import {
 import { useDiffPanelStore } from "../../diffPanelStore";
 import { type ThreadPanelPresentation } from "../../rightPanelLayout";
 import {
+  isCodingSurface,
+  isConversationSurface,
   selectSelectedRightPanelSurface,
   selectThreadPanelOpen,
   selectThreadRightPanelState,
@@ -57,6 +59,7 @@ interface RightPanelActionsInput {
   readonly isServerThread: boolean;
   /** A side chat pane; the main view already answers preview bus actions. */
   readonly embedded: boolean;
+  readonly showCodingTools: boolean;
   /** The thread has a diff to show: a Git folder, or turns that changed tracked repositories. */
   readonly diffAvailable: boolean;
   readonly browserAvailable: boolean;
@@ -98,6 +101,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     threadPanelPresentation,
     isServerThread,
     embedded,
+    showCodingTools,
     diffAvailable,
     browserAvailable,
     canOperatePreview,
@@ -118,7 +122,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const view = useOwnerWindow();
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
   const onToggleDiff = () => {
-    if (!activeThreadRef) return false;
+    if (!activeThreadRef || !showCodingTools) return false;
     const { byThreadKey, open, close } = useRightPanelStore.getState();
     const { surfaces } = selectThreadRightPanelState(byThreadKey, activeThreadRef);
     // Without a Git diff, only a retained tool-call diff still has something to show.
@@ -161,7 +165,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const duplicateBrowserSurfaceStable = useStableCallback(duplicateBrowserSurface);
   const createBrowserSurfaceStable = useStableCallback(createBrowserSurface);
   const addDiffSurface = () => {
-    if (!activeThreadRef || !diffAvailable) return;
+    if (!activeThreadRef || !diffAvailable || !showCodingTools) return;
     useDiffPanelStore.getState().selectDefaultScope(activeThreadRef);
     useRightPanelStore.getState().open(activeThreadRef, "diff");
     onDiffPanelOpen?.();
@@ -276,7 +280,14 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       closePreviewPanel();
       return;
     }
-    useRightPanelStore.getState().toggleVisibility(activeThreadRef, view !== window);
+    useRightPanelStore
+      .getState()
+      .toggleVisibility(
+        activeThreadRef,
+        (surface) =>
+          (view !== window && isConversationSurface(surface)) ||
+          (!showCodingTools && isCodingSurface(surface)),
+      );
     dockFloatingPreviewInPanel(activeThreadRef);
     focusActivePanelTerminal(activeThreadRef);
   };

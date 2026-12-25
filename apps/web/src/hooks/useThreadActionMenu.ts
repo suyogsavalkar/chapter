@@ -36,6 +36,7 @@ import {
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
+import { readShowCodingTools, setShowCodingTools } from "../assistantCodingToolsStore";
 import { popOutThread } from "../threadPopoutActions";
 import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
 import { buildThreadRouteParams } from "../threadRoutes";
@@ -152,6 +153,7 @@ export function useThreadActionMenu(input: {
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
     const wasPoppedOut = isThreadPoppedOut(threadRef);
+    const showCodingTools = readShowCodingTools(threadRef);
     const items = buildThreadActionMenuItems(
       {
         canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
@@ -162,7 +164,7 @@ export function useThreadActionMenu(input: {
         isPoppedOut: wasPoppedOut,
         canRename: onStartRename !== undefined,
         ...(groups ? { grouped: !!thread.group, groups } : {}),
-        branch: thread.branch ?? null,
+        branch: showCodingTools ? (thread.branch ?? null) : null,
         isPinned: thread.pinnedAt != null,
         isSettled: supports.settlement && thread.settledOverride === "settled",
         autoSettleEnabled: thread.autoSettleDisabledAt == null,
@@ -170,6 +172,7 @@ export function useThreadActionMenu(input: {
         canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
         isRegeneratingTitle,
         isAssistant: isAssistantThread(thread),
+        showCodingTools,
         canChangeRole:
           readEnvironmentSupportsAssistantThreads(threadRef.environmentId) &&
           canChangeThreadRole(
@@ -355,6 +358,12 @@ export function useThreadActionMenu(input: {
           return;
         case "convert-to-regular-thread":
           await changeThreadRole(threadRef, "standard");
+          return;
+        case "show-coding-tools":
+          setShowCodingTools(threadRef, true);
+          return;
+        case "hide-coding-tools":
+          setShowCodingTools(threadRef, false);
           return;
         case "mark-unread":
           markThreadUnread(threadRef);

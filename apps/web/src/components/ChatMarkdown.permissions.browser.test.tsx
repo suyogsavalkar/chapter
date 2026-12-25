@@ -7,6 +7,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../test/render";
+import { ShowCodingToolsContext } from "../assistantCodingToolsStore";
 import { useRightPanelStore } from "../rightPanelStore";
 
 const state = vi.hoisted(() => ({
@@ -188,8 +189,12 @@ function setup() {
   return stack.move();
 }
 
-async function renderMarkdown(text: string) {
-  const screen = await render(<ChatMarkdown cwd="/work" threadRef={threadRef} text={text} />);
+async function renderMarkdown(text: string, showCodingTools = true) {
+  const screen = await render(
+    <ShowCodingToolsContext value={showCodingTools}>
+      <ChatMarkdown cwd="/work" threadRef={threadRef} text={text} />
+    </ShowCodingToolsContext>,
+  );
   const anchor = () => screen.container.querySelector("a")!;
   return Object.assign(screen, {
     anchor,
@@ -235,6 +240,17 @@ it("removes host actions after revocation while keeping file preview and copying
   await act(async () => screen.anchor().click());
   expect(state.openFile).toHaveBeenCalledWith(threadRef, "docs/readme.md", undefined);
   expect(state.openEditor).not.toHaveBeenCalled();
+});
+
+it("offers no editor for a file link where coding tools are hidden", async () => {
+  using _setup = setup();
+  await using screen = await renderMarkdown("[Readme](docs/readme.md)", false);
+  await screen.openContextMenu();
+  expect(offeredActions()).toEqual(["reveal", "download", "copy-relative", "copy-full"]);
+  await userEvent.click(screen.anchor(), { modifiers: ["ControlOrMeta"] });
+  expect(state.openEditor).not.toHaveBeenCalled();
+  await act(async () => screen.anchor().click());
+  expect(state.openFile).toHaveBeenCalledWith(threadRef, "docs/readme.md", undefined);
 });
 
 it("copies a file link path over plain http, which has no async clipboard", async () => {

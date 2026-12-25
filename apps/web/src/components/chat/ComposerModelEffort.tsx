@@ -1,6 +1,7 @@
 import {
   buildTraitsTriggerDisplay,
   getDescriptorStringValue,
+  isModelTuningOption,
   isReasoningControl,
   selectableProviderOptionChoices,
   serviceTierSpeed,
@@ -64,6 +65,16 @@ type ColumnControl =
   | { kind: "select"; descriptor: SelectDescriptor }
   | { kind: "boolean"; descriptor: BooleanDescriptor };
 
+function toColumnControls(
+  selects: ReadonlyArray<SelectDescriptor>,
+  toggles: ReadonlyArray<BooleanDescriptor>,
+): ReadonlyArray<ColumnControl> {
+  return [
+    ...selects.map((descriptor) => ({ kind: "select" as const, descriptor })),
+    ...toggles.map((descriptor) => ({ kind: "boolean" as const, descriptor })),
+  ];
+}
+
 /**
  * The column lists the model's reasoning levels under the header that names it. Other options,
  * such as an agent's session mode, sit below as one row each.
@@ -73,12 +84,31 @@ function columnControls(
   toggles: ReadonlyArray<BooleanDescriptor>,
 ) {
   const { columnSelects, columnToggles } = splitSpeed(selects, toggles);
-  const controls: ReadonlyArray<ColumnControl> = [
-    ...columnSelects.map((descriptor) => ({ kind: "select" as const, descriptor })),
-    ...columnToggles.map((descriptor) => ({ kind: "boolean" as const, descriptor })),
-  ];
+  const controls = toColumnControls(columnSelects, columnToggles);
   const effort = controls.find((control) => isReasoningControl(control.descriptor)) ?? null;
   return { effort, others: controls.filter((control) => control !== effort) };
+}
+
+/** The column without coding tools: only the agent's own options, such as its session mode. */
+function agentOptionControls(
+  selects: ReadonlyArray<SelectDescriptor>,
+  toggles: ReadonlyArray<BooleanDescriptor>,
+) {
+  return {
+    effort: null,
+    others: toColumnControls(selects, toggles).filter(
+      (control) => !isModelTuningOption(control.descriptor),
+    ),
+  };
+}
+
+export function hasAgentOptions(traits: TraitsSelectionInput | null): boolean {
+  return (
+    traits !== null &&
+    getTraitsSectionVisibility(traits).descriptors.some(
+      (descriptor) => !isModelTuningOption(descriptor),
+    )
+  );
 }
 
 /**
@@ -278,13 +308,17 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
   next.scrollIntoView({ block: "nearest" });
 }
 
-function EffortLevels(props: { traits: TraitsSelectionInput }) {
+function EffortLevels(props: { traits: TraitsSelectionInput; agentOptionsOnly: boolean }) {
   const traits = useTraitsSelection(props.traits);
-  const { effort, others } = columnControls(traits.selectDescriptors, traits.booleanDescriptors);
+  const { effort, others } = (props.agentOptionsOnly ? agentOptionControls : columnControls)(
+    traits.selectDescriptors,
+    traits.booleanDescriptors,
+  );
   if (traits.modelIsUnavailable) {
     return (
       <>
         {traits.descriptors.map((descriptor) => {
+          if (props.agentOptionsOnly && isModelTuningOption(descriptor)) return null;
           const value = traits.currentLabel(descriptor);
           return value ? (
             <div key={descriptor.id}>
@@ -552,7 +586,11 @@ function NoEffortRow() {
 }
 
 /** The model picker's effort column: the selected model's levels and its other options. */
-export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | null }) {
+export function ComposerEffortColumn(props: {
+  traits: TraitsSelectionInput | null;
+  /** Leaves out the effort levels and lists only the agent's own options. */
+  agentOptionsOnly?: boolean;
+}) {
   const gt = useGT();
   const messages = useMessages();
   const picker = use(DockedPickerContext);
@@ -561,7 +599,10 @@ export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | nul
     : null;
   const controls =
     props.traits && visibility
-      ? columnControls(visibility.selectDescriptors, visibility.booleanDescriptors)
+      ? (props.agentOptionsOnly ? agentOptionControls : columnControls)(
+          visibility.selectDescriptors,
+          visibility.booleanDescriptors,
+        )
       : null;
   return (
     <>
@@ -587,7 +628,11 @@ export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | nul
         // Capture, so Up and Down on an option row move rows instead of opening its menu.
         onKeyDownCapture={moveBetweenRows}
       >
-        {props.traits ? <EffortLevels traits={props.traits} /> : <NoEffortRow />}
+        {props.traits ? (
+          <EffortLevels traits={props.traits} agentOptionsOnly={props.agentOptionsOnly === true} />
+        ) : (
+          <NoEffortRow />
+        )}
       </div>
     </>
   );

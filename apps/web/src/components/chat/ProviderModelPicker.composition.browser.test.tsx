@@ -1,6 +1,6 @@
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -13,7 +13,14 @@ import { ProviderModelPicker } from "./ProviderModelPicker";
 
 const instanceId = ProviderInstanceId.make("codex");
 
-function Picker({ keybindings = [] }: { keybindings?: ResolvedKeybindingsConfig }) {
+function Picker({
+  keybindings = [],
+  ...docked
+}: {
+  keybindings?: ResolvedKeybindingsConfig;
+  effortColumn?: ReactNode;
+  footer?: ReactNode;
+}) {
   const [model, setModel] = useState("original");
   return (
     <>
@@ -52,6 +59,7 @@ function Picker({ keybindings = [] }: { keybindings?: ResolvedKeybindingsConfig 
         }
         triggerAriaLabel="Choose model"
         onInstanceModelChange={(_, selected) => setModel(selected)}
+        {...docked}
       />
     </>
   );
@@ -90,6 +98,23 @@ it("keeps composition keys out of model selection and dismissal", async () => {
   await expect.element(search).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(search).not.toBeInTheDocument();
+});
+
+it("keeps the permissions footer when the effort column is left out", async () => {
+  await using screen = await render(
+    <Picker effortColumn={null} footer={<button type="button">Permissions</button>} />,
+  );
+  await page.getByRole("button", { name: "Choose model" }).click();
+  await expect.element(page.getByRole("button", { name: "Permissions" })).toBeVisible();
+  expect(document.querySelector("[data-model-picker-effort]")).toBeNull();
+
+  await page.getByPlaceholder("Search models...").fill("Target");
+  await expect.element(page.getByRole("option", { name: /Target model/ })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .element(screen.getByRole("status", { name: "Selected model" }))
+    .toHaveTextContent("target");
+  await expect.element(page.getByPlaceholder("Search models...")).not.toBeInTheDocument();
 });
 
 it("locks background scroll on the owning pop-out window instead of the main window", async () => {

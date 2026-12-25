@@ -49,6 +49,7 @@ export function DraftThreadHeader(props: {
     Dialog.alert(gt`Available after the first message`, gt`This action needs a saved thread.`);
   return (
     <ThreadHeader
+      showCodingTools
       draft
       title={gt`New thread`}
       subtitle=""

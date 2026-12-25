@@ -25,7 +25,9 @@ import {
   useEnvironmentScope,
   useEnvironmentScopeDenied,
 } from "../../state/session";
+import { useSetShowCodingTools } from "../../state/assistant-coding-tools";
 import { useNowAfter } from "../../lib/clock";
+import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { setThreadRole } from "./assistantThreads";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
@@ -58,6 +60,7 @@ export function ThreadHeader(props: {
   readonly hasThreadCwd: boolean;
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
+  readonly showCodingTools: boolean;
   readonly onOpenFilesInspector: () => void;
 }) {
   const gt = useGT();
@@ -65,8 +68,10 @@ export function ThreadHeader(props: {
   const goBack = useWorkspaceBackNavigation();
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
-  const gitMenu = useThreadGitMenuDefinition(props.gitControls);
-  const terminalMenu = threadTerminalMenu(props.gitControls, m);
+  const allGitMenu = useThreadGitMenuDefinition(props.gitControls);
+  const gitMenu = props.showCodingTools ? allGitMenu : null;
+  const terminalMenu = props.showCodingTools ? threadTerminalMenu(props.gitControls, m) : null;
+  const setShowCodingTools = useSetShowCodingTools();
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const denied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
@@ -156,6 +161,24 @@ export function ThreadHeader(props: {
       );
     }
   }
+  if (props.thread && isAssistantThread(props.thread)) {
+    const assistant = props.thread;
+    titleMenu.push({
+      id: "coding-tools",
+      title: props.showCodingTools ? gt`Hide coding tools` : gt`Show coding tools`,
+      icon: "chevron.left.forwardslash.chevron.right",
+      onPress: () => setShowCodingTools(assistant, !props.showCodingTools),
+    });
+  }
+  // The git menu holds this action while it shows.
+  if (!props.showCodingTools && props.gitControls.onMergeBack) {
+    titleMenu.push({
+      id: "merge-back",
+      title: gt`Merge back to source`,
+      icon: PullRequestGlyph.merged,
+      onPress: props.gitControls.onMergeBack,
+    });
+  }
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
@@ -169,7 +192,7 @@ export function ThreadHeader(props: {
       onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
     });
   }
-  if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
+  if (props.showCodingTools && props.cwd && serverConfig?.availableEditors.includes("devin")) {
     actions.push({
       accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,
       icon: "desktopcomputer",

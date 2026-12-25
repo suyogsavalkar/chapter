@@ -6,6 +6,7 @@ import {
 } from "../lib/pullRequestNavigation";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { useShowCodingTools } from "../state/assistant-coding-tools";
 import { useProjects, useThreadShell } from "../state/entities";
 import { tryOpenWebLink } from "../lib/openExternalUrl";
 import { appAtomRegistry } from "../state/atom-registry";
@@ -28,10 +29,15 @@ function takeLatestPress(): () => boolean {
 type PullRequestContext = { readonly environmentId: string; readonly projectId: string };
 
 // Avoid useRoute so layouts without route context can open any thread's pull requests.
-export function useNavigateToPullRequest(options?: { readonly replace?: boolean }) {
+export function useNavigateToPullRequest(options?: {
+  readonly replace?: boolean | undefined;
+  /** Leaves pull requests to the browser; issues still open in the app. */
+  readonly externalPullRequests?: boolean;
+}) {
   const navigation = useNavigation();
   const projects = useProjects();
   const replace = options?.replace;
+  const externalPullRequests = options?.externalPullRequests === true;
   const readPreview = useAtomQueryRunner(composerPullRequests.preview, {
     reportFailure: false,
     reportDefect: false,
@@ -74,6 +80,7 @@ export function useNavigateToPullRequest(options?: { readonly replace?: boolean 
         const preview = await readPreview({ environmentId, input: candidate.target });
         if (!isLatestPress()) return true;
         if (preview._tag === "Success") {
+          if (externalPullRequests) return tryOpenWebLink(url, "pull-request");
           const params = withKnownPullRequestSummary({
             ...candidate.target,
             environmentId,
@@ -101,6 +108,7 @@ export function useNavigateToPullRequest(options?: { readonly replace?: boolean 
       else navigation.dispatch(StackActions.push("Issue", issueParams));
       return true;
     }
+    if (externalPullRequests) return tryOpenWebLink(url, "pull-request");
     const params = withKnownPullRequestSummary({
       ...destination,
       ...(destination.navigationUrl ? { navigationId: nextLinkNavigationId() } : {}),
@@ -136,7 +144,11 @@ export function useOpenPullRequest(options?: {
   );
   const projectId =
     options?.context?.projectId ?? first(routeContext?.projectId) ?? thread?.projectId;
-  const navigateToPullRequest = useNavigateToPullRequest({ replace: options?.replace });
+  const externalPullRequests = !useShowCodingTools(thread);
+  const navigateToPullRequest = useNavigateToPullRequest({
+    replace: options?.replace,
+    externalPullRequests,
+  });
   return (url: string) =>
     navigateToPullRequest(
       url,

@@ -69,6 +69,21 @@ export function resolveThreadDetailsVisibility(
   ) as Record<ThreadDetailsItemId, boolean>;
 }
 
+/** What the card shows for an assistant with its coding tools hidden. */
+export function withoutCodingDetails(visibility: ThreadDetailsVisibility): ThreadDetailsVisibility {
+  return {
+    ...visibility,
+    workspace: false,
+    openIn: false,
+    scripts: false,
+    branch: false,
+    gitActions: false,
+    repositories: false,
+    changes: false,
+    context: false,
+  };
+}
+
 /** Stores only choices that differ from the default, so a later default change reaches everyone else. */
 export function setThreadDetailsItem(
   settings: ThreadDetailsItemSettings,

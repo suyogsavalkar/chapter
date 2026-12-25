@@ -200,6 +200,7 @@ import {
   selectActiveRightPanel,
   useRightPanelStore,
 } from "../rightPanelStore";
+import { readShowCodingTools } from "../assistantCodingToolsStore";
 import { getLatestThreadForProject, sortThreads } from "@t3tools/client-runtime/state/thread-sort";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
@@ -1881,7 +1882,9 @@ function OpenCommandPaletteDialog(props: {
 
   if (
     activeThread !== null &&
-    threadPullRequestLinkMode(activeThreadServerConfig?.environment.capabilities) !== "unsupported"
+    threadPullRequestLinkMode(activeThreadServerConfig?.environment.capabilities) !==
+      "unsupported" &&
+    readShowCodingTools(scopeThreadRef(activeThread.environmentId, activeThread.id))
   ) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
     actionItems.push({

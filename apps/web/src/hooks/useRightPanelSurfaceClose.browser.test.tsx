@@ -99,8 +99,12 @@ function setup(mode: "single" | "all") {
   });
   fixture.confirm = () => confirmation;
   function Harness({ threadRef }: { threadRef: ScopedThreadRef }) {
+    const { surfaces } = useRightPanelStore((state) =>
+      selectThreadRightPanelState(state.byThreadKey, threadRef),
+    );
     const { closeSurface, closeAllSurfaces } = useRightPanelSurfaceClose({
       threadRef,
+      surfaces,
       terminalLabelsById: new Map(),
     });
     return (
@@ -157,5 +161,43 @@ it.each([
     expect(
       useRightPanelStore.getState().byThreadKey[scopedThreadKey(other)]?.surfaces,
     ).toHaveLength(1);
+  },
+);
+
+it.each(["all", "others", "right"] as const)(
+  "leaves a terminal tab the panel hides alone when closing %s",
+  async (mode) => {
+    const { original } = setup("all");
+    const store = useRightPanelStore.getState();
+    store.openFile(original, "notes.md");
+    store.openBrowser(original, "tab-1");
+    const readPanel = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, original);
+    const drawn = readPanel().surfaces.filter((surface) => surface.kind !== "terminal");
+    expect(drawn).toHaveLength(2);
+    function Harness() {
+      const close = useRightPanelSurfaceClose({
+        threadRef: original,
+        surfaces: drawn,
+        terminalLabelsById: new Map(),
+      });
+      const run = {
+        all: close.closeAllSurfaces,
+        others: () => close.closeOtherSurfaces(drawn[0]!),
+        right: () => close.closeSurfacesToRight(drawn[0]!),
+      }[mode];
+      return <button onClick={run}>Close tabs</button>;
+    }
+    await using screen = await render(<Harness />);
+    await screen.getByRole("button").click();
+
+    const panel = readPanel();
+    expect(panel.surfaces.map((surface) => surface.kind)).toEqual(
+      mode === "all" ? ["terminal"] : ["terminal", drawn[0]!.kind],
+    );
+    expect(fixture.sessions.size).toBe(2);
+    // The hidden terminal never takes over from the tab that closed.
+    if (mode === "all") expect(panel.isOpen).toBe(false);
+    else expect(panel.activeSurfaceId).toBe(drawn[0]!.id);
   },
 );

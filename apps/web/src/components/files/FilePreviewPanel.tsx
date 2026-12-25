@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
+import { useShowCodingTools } from "~/assistantCodingToolsStore";
+import { type FileTabMode, rightPanelHostRef, useRightPanelStore } from "~/rightPanelStore";
 import {
   DownloadIcon,
   CopyIcon,
@@ -1630,6 +1631,7 @@ function FilePreviewPanelContent({
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
   const remoteOpenState = useRemoteOpenState(environmentId);
+  const showCodingTools = useShowCodingTools(rightPanelHostRef(threadRef));
   const canRevealInFileManager = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.shellRevealInFileManager === true,
@@ -2020,7 +2022,8 @@ function FilePreviewPanelContent({
               />
             </div>
           </ScrollArea>
-          {absolutePath &&
+          {showCodingTools &&
+          absolutePath &&
           (environmentId === primaryEnvironmentId ||
             environmentId === hostEnvironmentId ||
             remoteOpenState.mode !== "local-exec") ? (

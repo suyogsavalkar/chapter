@@ -4,7 +4,9 @@ import { useMessages, useGT, select } from "gt-react-native";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { useNavigateToPullRequest } from "../../native/useOpenPullRequest";
+import { readShowCodingTools } from "../../state/assistant-coding-tools";
 import {
   resolveThreadPrBadgeAction,
   type ThreadPrPresentation,
@@ -17,17 +19,21 @@ export function useOpenThreadPullRequests() {
   const navigation = useNavigation();
   const navigateToPullRequest = useNavigateToPullRequest();
   return (thread: EnvironmentThreadShell, pr: ThreadPrPresentation) => {
-    if (resolveThreadPrBadgeAction(pr, m).kind === "list") {
+    const showCodingTools = readShowCodingTools(thread);
+    if (showCodingTools && resolveThreadPrBadgeAction(pr, m).kind === "list") {
       navigation.navigate("ThreadPullRequests", {
         environmentId: String(thread.environmentId),
         threadId: String(thread.id),
       });
       return;
     }
-    void navigateToPullRequest(pr.url, {
-      environmentId: String(thread.environmentId),
-      projectId: String(thread.projectId),
-    }).then((opened) => {
+    const opening = showCodingTools
+      ? navigateToPullRequest(pr.url, {
+          environmentId: String(thread.environmentId),
+          projectId: String(thread.projectId),
+        })
+      : tryOpenWebLink(pr.url, "pull-request");
+    void opening.then((opened) => {
       if (!opened)
         Dialog.alert(
           gt`${select(

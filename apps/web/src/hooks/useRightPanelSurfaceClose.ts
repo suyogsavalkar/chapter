@@ -37,10 +37,12 @@ import { useStableCallback } from "./useStableCallback";
  */
 export function useRightPanelSurfaceClose(input: {
   readonly threadRef: ScopedThreadRef | null;
+  /** The tabs the panel draws. Closing several at once leaves any stored tab it hides alone. */
+  readonly surfaces: readonly RightPanelSurface[];
   readonly terminalLabelsById: ReadonlyMap<string, string>;
 }) {
   const m = useMessages();
-  const { threadRef, terminalLabelsById } = input;
+  const { threadRef, surfaces, terminalLabelsById } = input;
   const view = useOwnerWindow();
   const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
   const deleteThread = useAtomCommand(threadEnvironment.delete, "side chat delete");
@@ -50,9 +52,6 @@ export function useRightPanelSurfaceClose(input: {
   );
   const terminalActions = useThreadTerminalActions(threadRef);
   const storeCloseTerminal = useTerminalUiStateStore((state) => state.closeTerminal);
-  const surfaces = useRightPanelStore(
-    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
-  );
 
   const releaseSurfaceResources = (ref: ScopedThreadRef, surface: RightPanelSurface) => {
     // Without preview access, server state remains until an authorized close or restart.
@@ -119,15 +118,34 @@ export function useRightPanelSurfaceClose(input: {
   const finishClose = (toClose: readonly RightPanelSurface[]) => {
     if (!threadRef) return;
     const store = useRightPanelStore.getState();
-    const { activeSurfaceId, surfaces } = selectThreadRightPanelState(store.byThreadKey, threadRef);
-    const openIds = new Set(surfaces.map((surface) => surface.id));
+    const { activeSurfaceId, surfaces: stored } = selectThreadRightPanelState(
+      store.byThreadKey,
+      threadRef,
+    );
+    const openIds = new Set(stored.map((surface) => surface.id));
     const closingSurfaces = toClose.filter((surface) => openIds.has(surface.id));
     if (closingSurfaces.length === 0) return;
     // Close the tabs before releasing sessions, which can prune the tabs during reconciliation.
+    const closingIds = new Set<string>(closingSurfaces.map((surface) => surface.id));
     store.closeSurfaces(
       threadRef,
       closingSurfaces.map((surface) => surface.id),
     );
+    // The store can fall back to a tab the panel hides; show a drawn one, or close the panel.
+    const fallbackId = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      threadRef,
+    ).activeSurfaceId;
+    if (
+      activeSurfaceId !== null &&
+      closingIds.has(activeSurfaceId) &&
+      stored.some((surface) => surface.id === fallbackId) &&
+      !surfaces.some((surface) => surface.id === fallbackId)
+    ) {
+      const drawn = surfaces.find((surface) => !closingIds.has(surface.id));
+      if (drawn) store.activateSurface(threadRef, drawn.id);
+      else store.close(threadRef);
+    }
     // The active tab's session closes last so reopening restores it first.
     const releaseOrder = closingSurfaces.toSorted(
       (left, right) => Number(left.id === activeSurfaceId) - Number(right.id === activeSurfaceId),
