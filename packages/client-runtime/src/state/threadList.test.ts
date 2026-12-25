@@ -42,4 +42,58 @@ describe("partitionThreadList", () => {
       "late",
     ]);
   });
+
+  it("lists every assistant once, above the threads, in an order its activity cannot change", () => {
+    const assistant = (id: string, patch: Partial<EnvironmentThreadShell> = {}) => ({
+      ...shell(id, null),
+      createdAt: "2026-04-01T00:00:00.000Z",
+      threadRole: "assistant" as const,
+      ...patch,
+    });
+    const chat = (id: string, patch: Partial<EnvironmentThreadShell> = {}) => ({
+      ...shell(id, null),
+      createdAt: "2026-04-01T00:00:00.000Z",
+      ...patch,
+    });
+    const listing = (workingId: string) => {
+      const partition = partitionThreadList({
+        threads: [
+          chat("chat"),
+          assistant("second", { activeOrderKey: "n" }),
+          assistant("settled-before", {
+            settledOverride: "settled",
+            settledAt: "2026-04-02T00:00:00.000Z",
+          }),
+          assistant("first", { activeOrderKey: "g" }),
+          assistant("pinned", { pinnedAt: "2026-04-02T00:00:00.000Z", pinOrderKey: "g" }),
+          assistant("archived", { archivedAt: "2026-04-02T00:00:00.000Z" }),
+          chat("pinned-chat", { pinnedAt: "2026-04-02T00:00:00.000Z", pinOrderKey: "a" }),
+        ],
+        now: "2026-04-10T12:00:00.000Z",
+        workingShelfEnabled: true,
+        isWorking: (thread) => thread.id === workingId,
+        inboxReturnAt: () => undefined,
+        // A drop's optimistic section must not list an assistant twice.
+        overrideThread: (thread) => (thread.id === "first" ? { section: "active", thread } : null),
+      });
+      return {
+        assistants: partition.assistantThreads.map((thread) => thread.id),
+        others: [
+          ...partition.pinnedThreads,
+          ...partition.activeThreads,
+          ...partition.workingThreads,
+          ...partition.settledThreads,
+        ].map((thread) => thread.id),
+        searchable: partition.searchableThreads.length,
+      };
+    };
+
+    const idle = listing("nobody");
+    expect(idle).toEqual({
+      assistants: ["pinned", "first", "second", "settled-before"],
+      others: ["pinned-chat", "chat"],
+      searchable: 6,
+    });
+    expect(listing("second")).toEqual(idle);
+  });
 });

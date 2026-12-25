@@ -11,6 +11,13 @@ import {
   pinnedThreadsByGroup,
   threadGroupPinTargets,
 } from "./threadGroups.ts";
+import {
+  assistantListState,
+  assistantOrderSection,
+  threadListRole,
+  type AssistantListState,
+  type ThreadListRole,
+} from "./assistantList.ts";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import {
@@ -429,6 +436,8 @@ let sortSectionsReusingLast:
 export function getThreadListOrderedSection(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly section: "pinned" | "active";
+  /** Orders one part of the list alone, so a move steps over the rows shown beside it. */
+  readonly role?: ThreadListRole | undefined;
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly now: string;
   readonly delegatedUnderParent?: ReadonlySet<string>;
@@ -439,6 +448,7 @@ export function getThreadListOrderedSection(input: {
     delegatedUnderParent: input.delegatedUnderParent,
   });
   const threads = visible.filter((thread) => {
+    if (input.role !== undefined && threadListRole(thread) !== input.role) return false;
     const snoozed = effectiveSnoozed(thread, { now: input.now });
     const settled =
       thread.settledOverride === "settled" &&
@@ -448,11 +458,13 @@ export function getThreadListOrderedSection(input: {
       input.section
     );
   });
-  sortSectionsReusingLast ??= createMemoizedSectionThreadSorters<EnvironmentThreadShell>();
+  // Only the ordinary threads share a sort with the layout; the assistants would evict it.
+  const sorters =
+    input.role === "assistant"
+      ? createMemoizedSectionThreadSorters<EnvironmentThreadShell>()
+      : (sortSectionsReusingLast ??= createMemoizedSectionThreadSorters<EnvironmentThreadShell>());
   const ordered =
-    input.section === "pinned"
-      ? sortSectionsReusingLast.pinned(threads)
-      : sortSectionsReusingLast.active(threads, visible);
+    input.section === "pinned" ? sorters.pinned(threads) : sorters.active(threads, visible);
   const pending =
     input.pendingOrder?.section === input.section
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
@@ -796,6 +808,8 @@ export interface ThreadListItem {
 
 export interface ThreadListLayout {
   readonly items: ThreadListItem[];
+  /** The Assistants section, whose rows lead `items`. Null in search results. */
+  readonly assistants: { readonly count: number; readonly state: AssistantListState } | null;
   readonly projectFolders?: ReadonlyArray<ThreadListProjectFolder> | null;
   readonly hiddenSettledCount: number;
   /** The settled rows the shelf may list, before its visible limit. */
@@ -833,6 +847,18 @@ export interface ThreadListThreadRow {
   readonly reorderSupported: boolean;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
+}
+
+export interface ThreadListAssistantsListItem {
+  readonly type: "list-assistants";
+  readonly key: "list-assistants";
+  readonly state: AssistantListState;
+}
+
+/** Names the ordinary threads, which would otherwise read as more assistants. */
+export interface ThreadListThreadsLabelListItem {
+  readonly type: "list-threads-label";
+  readonly key: "list-threads-label";
 }
 
 export interface ThreadListPendingListItem<
@@ -888,6 +914,8 @@ export interface ThreadListProjectFolderMoreListItem {
 }
 
 export type ThreadListRowItem<P extends ThreadListPendingTask = ThreadListPendingTask> =
+  | ThreadListAssistantsListItem
+  | ThreadListThreadsLabelListItem
   | ThreadListThreadRow
   | ThreadListGroupListItem
   | ThreadListPendingListItem<P>
@@ -983,6 +1011,10 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
   item: ThreadListRowItem<P>,
 ): boolean {
   switch (item.type) {
+    case "list-assistants":
+      return previous.type === "list-assistants" && previous.state === item.state;
+    case "list-threads-label":
+      return previous.type === "list-threads-label";
     case "list-thread":
       return (
         previous.type === "list-thread" &&
@@ -1098,6 +1130,8 @@ function createThreadListTimeLabelResolver(resolve: M) {
 
 export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: {
   readonly items: ReadonlyArray<ThreadListItem>;
+  /** Heads the list with the Assistants section; without it the rows list on their own. */
+  readonly assistants?: ThreadListLayout["assistants"];
   readonly pendingTasks: ReadonlyArray<P>;
   readonly projectFolders?: ThreadListLayout["projectFolders"];
   readonly workingCount?: number;
@@ -1191,17 +1225,30 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   const folders = input.projectFolders;
   // Folders list only the active section, whose rows have no headings.
   const pinnedEnd = folders?.[0]?.startIndex ?? activeEnd;
-  const result: ThreadListRowItem<P>[] = [
+  const assistantEnd = input.assistants?.count ?? 0;
+  const threadRows: ThreadListRowItem<P>[] = [
     ...pendingItems,
     ...(folders != null
       ? [
-          ...section(0, pinnedEnd, ["pinned"]),
+          ...section(assistantEnd, pinnedEnd, ["pinned"]),
           ...spliceProjectFolderListItems(threadItems, activeEnd, folders, shelfDisabled).slice(
             pinnedEnd,
           ),
         ]
-      : section(0, activeEnd, ["pinned", "active"])),
+      : section(assistantEnd, activeEnd, ["pinned", "active"])),
   ];
+  const labelsThreads = threadRows[0] !== undefined && threadRows[0].type !== "list-project-folder";
+  const result: ThreadListRowItem<P>[] =
+    input.assistants == null
+      ? threadRows
+      : [
+          { type: "list-assistants", key: "list-assistants", state: input.assistants.state },
+          ...threadItems.slice(0, assistantEnd),
+          ...(labelsThreads
+            ? [{ type: "list-threads-label", key: "list-threads-label" } as const]
+            : []),
+          ...threadRows,
+        ];
   if (workingShelfHeaderIndex !== null && workingCount > 0) {
     result.push({
       type: "list-working-shelf",
@@ -1292,6 +1339,7 @@ export function buildThreadListItems(input: {
           getThreadListOrderedSection({
             ...input,
             section: input.pendingOrder.section,
+            role: input.pendingOrder.role,
             pendingOrder: null,
           }),
         );
@@ -1346,9 +1394,16 @@ export function buildThreadListItems(input: {
         threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
       ),
     );
-    const slim = new Set([...partition.snoozedThreads, ...partition.settledThreads]);
+    const slim = new Set([
+      ...partition.assistantThreads.filter((thread) => assistantOrderSection(thread) === "settled"),
+      ...partition.snoozedThreads,
+      ...partition.settledThreads,
+    ]);
     const snoozedThreads = new Set(partition.snoozedThreads);
-    const pinnedThreads = new Set(partition.pinnedThreads);
+    const pinnedThreads = new Set([
+      ...partition.assistantThreads.filter((thread) => assistantOrderSection(thread) === "pinned"),
+      ...partition.pinnedThreads,
+    ]);
     return {
       items: results.map((thread, index) => ({
         thread,
@@ -1358,6 +1413,7 @@ export function buildThreadListItems(input: {
         wokeAt: slim.has(thread) ? null : resolveThreadListWokeAt(thread, { now }),
         isLast: index === results.length - 1,
       })),
+      assistants: null,
       hiddenSettledCount: 0,
       listedSettledThreads: [],
       workingCount: 0,
@@ -1434,6 +1490,25 @@ export function buildThreadListItems(input: {
       });
     }
   };
+  for (const section of ["pinned", "active", "settled"] as const) {
+    const rows = partition.assistantThreads.filter(
+      (thread) => assistantOrderSection(thread) === section,
+    );
+    const variant = section === "settled" ? "slim" : "card";
+    for (const thread of section === "settled"
+      ? rows
+      : applyPendingThreadOrder(rows, section, pending)) {
+      items.push({
+        thread,
+        variant,
+        snoozed: false,
+        pinned: section === "pinned",
+        wokeAt: variant === "card" ? resolveThreadListWokeAt(thread, { now }) : null,
+        isLast: false,
+      });
+    }
+  }
+  const assistantCount = items.length;
   push("pinned", orderedPinned, { variant: "card", snoozed: false, pinned: true });
   let folders: ThreadListProjectFolder[] | null = null;
   if (projectFolders !== null) {
@@ -1475,6 +1550,10 @@ export function buildThreadListItems(input: {
   }
   return {
     items,
+    assistants: {
+      count: assistantCount,
+      state: assistantListState(assistantCount, input.threads),
+    },
     projectFolders: folders,
     hiddenSettledCount: shelves.hiddenSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,

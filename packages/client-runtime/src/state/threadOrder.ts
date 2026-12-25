@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { mSource, msg, type M } from "gt-i18n";
 
+import type { ThreadListRole } from "./assistantList.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import {
@@ -112,6 +113,8 @@ function resolveStep(
 
 export interface PendingThreadOrder {
   readonly section: "pinned" | "active";
+  /** The part of the list the move ran in; unset when it ran over the whole section. */
+  readonly role?: ThreadListRole | undefined;
   readonly orderedIds: readonly string[];
   readonly before: ReadonlyMap<string, ReturnType<typeof savedOrder>>;
   readonly assignments: ReadonlyMap<string, string>;
@@ -311,6 +314,7 @@ export function computeThreadMoveAvailability(input: {
 
 export function createPendingThreadOrder(input: {
   readonly section: PendingThreadOrder["section"];
+  readonly role?: PendingThreadOrder["role"];
   readonly ordered: readonly OrderRow[];
   readonly movedId: string;
   readonly direction: ThreadMoveDestination;
@@ -322,6 +326,7 @@ export function createPendingThreadOrder(input: {
   if (!orderedIds) throw new Error("Cannot begin an invalid thread move");
   return {
     section: input.section,
+    role: input.role,
     orderedIds,
     // Grouped rows' sort keys move when another member saves, so the hold tracks saved keys.
     before: new Map(input.ordered.map((row) => [rowId(row), savedOrder(row, input.section)])),

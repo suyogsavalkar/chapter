@@ -8,6 +8,7 @@ import {
 } from "@t3tools/shared/paletteSearch";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/scoped.ts";
+import { sortAssistantThreads, threadListRole } from "./assistantList.ts";
 import { threadKey as threadEntityKey } from "./entities.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { OlderSettledScope } from "./olderSettledThreads.ts";
@@ -193,6 +194,7 @@ export type PartitionableThread = Pick<
   | "settledOverride"
   | "snoozedAt"
   | "snoozedUntil"
+  | "threadRole"
   | "unsettledAt"
   | "updatedAt"
   | "activeOrderKey"
@@ -225,6 +227,8 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
 
 export interface ThreadListPartition<T> {
   readonly visibleThreads: readonly T[];
+  /** The user's assistants. They list here only, whatever they are doing. */
+  readonly assistantThreads: readonly T[];
   readonly pinnedThreads: readonly T[];
   readonly activeThreads: readonly T[];
   readonly workingThreads: readonly T[];
@@ -245,6 +249,7 @@ export function partitionThreadList<T extends PartitionableThread>(
   const workingShelfEnabled = input.workingShelfEnabled === true;
   const checkWorking = input.isWorking ?? isThreadWorking;
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
+  const assistants: T[] = [];
   const pinned: T[] = [];
   const active: T[] = [];
   const working: T[] = [];
@@ -254,6 +259,10 @@ export function partitionThreadList<T extends PartitionableThread>(
   for (const thread of visibleThreads) {
     const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
     const overridden = input.overrideThread?.(thread, key) ?? null;
+    if (threadListRole(thread) === "assistant") {
+      assistants.push(overridden?.thread ?? thread);
+      continue;
+    }
     if (overridden !== null) {
       pushToSection(
         overridden.section,
@@ -285,6 +294,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     pushToSection(section, thread, pinned, active, working, snoozed, settled);
   }
 
+  const assistantThreads = sortAssistantThreads(assistants, visibleThreads);
   placePinnedGroups(pinned, active);
   const pinnedThreads = adjacentGroupMembers(
     input.sortSections?.pinned(pinned) ?? sortPinnedThreadsByOrderKey(pinned),
@@ -310,12 +320,14 @@ export function partitionThreadList<T extends PartitionableThread>(
 
   return {
     visibleThreads,
+    assistantThreads,
     pinnedThreads,
     activeThreads,
     workingThreads,
     snoozedThreads,
     settledThreads,
     searchableThreads: [
+      ...assistantThreads,
       ...pinnedThreads,
       ...activeThreads,
       ...workingThreads,
