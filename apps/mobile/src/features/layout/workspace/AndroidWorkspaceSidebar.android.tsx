@@ -16,7 +16,7 @@ import { selectedIssueKey } from "../../issues/issueParams";
 import { selectedPullRequestKey } from "../../pull-requests/pullRequestSelection";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
-import { useAndroidWorkspaceRoot } from "./AndroidWorkspaceTabsProvider";
+import { useAndroidWorkspaceRoot } from "./RootWorkspaceTabsProvider";
 import {
   WorkspaceTabsContext,
   useWorkspaceTabControls,

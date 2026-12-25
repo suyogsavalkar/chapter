@@ -294,7 +294,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     pushToSection(section, thread, pinned, active, working, snoozed, settled);
   }
 
-  const assistantThreads = sortAssistantThreads(assistants, visibleThreads);
+  const assistantThreads = sortAssistantThreads(assistants);
   placePinnedGroups(pinned, active);
   const pinnedThreads = adjacentGroupMembers(
     input.sortSections?.pinned(pinned) ?? sortPinnedThreadsByOrderKey(pinned),

@@ -56,6 +56,7 @@ import {
   assistantListState,
   assistantOrderSection,
 } from "@t3tools/client-runtime/state/assistant-list";
+import { newAssistantProblemCopy } from "@t3tools/client-runtime/state/new-assistant-target";
 import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
   pinnedThreadsByGroup,
@@ -1626,8 +1627,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const assistantsState = assistantListState(assistantThreads.length, allThreads);
   const handleNewAssistant = useStableCallback(() => {
     if (isMobile) setOpenMobile(false);
-    const started = startNewAssistant({
+    const problem = startNewAssistant({
       projects,
+      inFilter:
+        excludedEnvironmentIds.size === 0 && scopedProjectKeys === null
+          ? null
+          : (project) =>
+              !excludedEnvironmentIds.has(project.environmentId) &&
+              scopedProjectKeys?.has(`${project.environmentId}:${project.id}`) !== false,
       preferred: [
         ...scopedProjectGroups.map(readProjectFolderTarget),
         resolveThreadActionProjectRef({
@@ -1636,13 +1643,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }),
       ],
     });
-    if (!started)
+    if (problem !== null)
       toastManager.add(
-        stackedThreadToast({
-          type: "info",
-          title: gt`Can't create an assistant right now`,
-          description: gt`Chapter needs a connected computer that is up to date and lets you start work.`,
-        }),
+        stackedThreadToast({ type: "info", ...newAssistantProblemCopy(problem, messages) }),
       );
   });
 

@@ -23,8 +23,12 @@ export function useAndroidWorkspaceRoot() {
   return use(AndroidWorkspaceRootContext);
 }
 
-/** Android keeps one tab controller above the root navigator and split sidebar. */
-export function AndroidWorkspaceTabsProvider(props: {
+/**
+ * The one tab controller, above the root navigator, so the command palette and the split sidebar
+ * switch the same tabs as the workspace. iOS reads Settings from its navigator, which knows what
+ * is presented over the workspace.
+ */
+export function RootWorkspaceTabsProvider(props: {
   readonly state: NavigationState;
   readonly children: ReactNode;
 }) {
@@ -35,14 +39,20 @@ export function AndroidWorkspaceTabsProvider(props: {
   const settingsPage =
     settingsIndex < 0 ? null : (props.state.routes[settingsIndex + 1]?.name ?? null);
   const root = { key, settingsOpen, settingsRoute, settingsPage };
-  return Platform.OS === "android" ? (
-    // A cold-start link lands on a page with no list selection; start on that page's list.
+  return (
     <WorkspaceTabsProvider
-      initialTab={workspaceTabOf(props.state.routes.find((route) => route.name !== "Home")?.name)}
+      // A cold-start link lands on a page with no list selection; Android starts on that page's list.
+      initialTab={
+        Platform.OS === "android"
+          ? workspaceTabOf(props.state.routes.find((route) => route.name !== "Home")?.name)
+          : undefined
+      }
     >
-      <AndroidWorkspaceRootContext value={root}>{props.children}</AndroidWorkspaceRootContext>
+      {Platform.OS === "android" ? (
+        <AndroidWorkspaceRootContext value={root}>{props.children}</AndroidWorkspaceRootContext>
+      ) : (
+        props.children
+      )}
     </WorkspaceTabsProvider>
-  ) : (
-    props.children
   );
 }

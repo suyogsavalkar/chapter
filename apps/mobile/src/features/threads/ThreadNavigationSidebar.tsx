@@ -551,6 +551,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     threadSwipes,
     listedThreadGroups,
     selectedProjectKey,
+    selectedEnvironmentId: options.selectedEnvironmentId,
   };
   const sidebarItemsAreEqual = (previous: SidebarListItem, item: SidebarListItem): boolean => {
     if (previous.type === "list-shelf-spacer" && item.type === "list-shelf-spacer") {
@@ -584,6 +585,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           <ThreadListAssistantsHeader
             state={item.state}
             pane="sidebar"
+            environmentId={options.selectedEnvironmentId}
             projectRefs={selectedProjectScope?.projectRefs ?? null}
             selectedThreadKey={selectedThreadKey}
           />

@@ -123,27 +123,66 @@ const findNode = Effect.fn("metrics.findNode")(function* (
   return yield* new CaseFailure({ message: `No ${description} on screen.` });
 });
 
-/** Opens the More menu that ends the chat list and returns the selector of one of its items. */
-const findInMore = Effect.fn("metrics.findInMore")(function* (ctx: CaseContext, item: string) {
-  yield* ctx.device.press(yield* findNode(ctx, "More menu", (label) => label === "More"));
-  return yield* findNode(ctx, `${item} menu item`, (label) => label === item);
-});
+/** The screen's rect. Android's first node is not the window, so take the largest there. */
+const inboxViewport = (ctx: CaseContext, nodes: ReadonlyArray<AxNode>) =>
+  ctx.platform === "android"
+    ? nodes.reduce<AxNode["rect"]>(
+        (largest, { rect }) =>
+          rect && (!largest || rect.width * rect.height > largest.width * largest.height)
+            ? rect
+            : largest,
+        undefined,
+      )
+    : nodes[0]?.rect;
 
-/** Taps the shared PR/issues list switcher by the centre of its labelled view. */
-const pressSwitcher = Effect.fn("metrics.pressSwitcher")(function* (
+/** Enough to pass the scroll cases' 60 seeded threads. */
+const MAX_MORE_SWIPES = 24;
+
+/**
+ * Opens the More menu that ends the chat list and runs `use` with the selector of one of its items.
+ * Then scrolls the list back, also after a failure, since later cases look for rows near its top.
+ */
+const throughMore = <A, E>(
   ctx: CaseContext,
-  label: string,
-) {
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const node = (yield* ctx.device.nodes).find((entry) => entry.label === label && entry.rect);
-    if (node) {
-      const { x, y } = ctx.device.center(node);
-      return yield* ctx.device.pressAt(x, y);
+  item: string,
+  use: (selector: string) => Effect.Effect<A, E, SecureRandom.SecureRandom>,
+) => {
+  let drag = { x: 0, top: 0, bottom: 0 };
+  let swipes = 0;
+  const openMenu = Effect.gen(function* () {
+    while (true) {
+      const nodes = yield* ctx.device.nodes;
+      const root = inboxViewport(ctx, nodes);
+      if (!root) return yield* new CaseFailure({ message: "Could not locate the inbox viewport." });
+      const shown = nodes.some(({ label, kind, rect }) => {
+        if (label !== "More" || kind === "scroll-area" || !rect) return false;
+        const center = rect.y + rect.height / 2;
+        // The tab bar covers the bottom of the list.
+        return center > root.y + root.height * 0.1 && center < root.y + root.height * 0.88;
+      });
+      if (shown) break;
+      if (swipes === MAX_MORE_SWIPES)
+        return yield* new CaseFailure({ message: `No More menu after ${swipes} swipes.` });
+      drag = {
+        x: Math.round(root.x + root.width / 2),
+        top: Math.round(root.y + root.height * 0.3),
+        bottom: Math.round(root.y + root.height * 0.8),
+      };
+      swipes += 1;
+      yield* ctx.device.swipe(drag.x, drag.bottom, drag.top);
+      yield* Effect.sleep("500 millis");
     }
-    yield* Effect.sleep("500 millis");
-  }
-  return yield* new CaseFailure({ message: `No "${label}" on screen.` });
-});
+    yield* ctx.device.press(yield* findNode(ctx, "More menu", (label) => label === "More"));
+    return yield* findNode(ctx, `${item} menu item`, (label) => label === item);
+  });
+  const restore = Effect.gen(function* () {
+    if (swipes === 0) return;
+    yield* toHome(ctx);
+    for (let index = 0; index < swipes; index++)
+      yield* ctx.device.swipe(drag.x, drag.top, drag.bottom);
+  });
+  return openMenu.pipe(Effect.flatMap(use), Effect.ensuring(restore.pipe(Effect.ignore)));
+};
 
 /** A Home row's label is its title and status, e.g. "Bench short, Done". */
 const isRow = (label: string | undefined, title: string) =>
@@ -238,16 +277,7 @@ const scrollHome = (name: "scroll-home" | "fling-home") =>
       15_000,
     );
     const nodes = yield* ctx.device.nodes;
-    const viewport =
-      ctx.platform === "android"
-        ? nodes.reduce<AxNode["rect"]>(
-            (largest, { rect }) =>
-              rect && (!largest || rect.width * rect.height > largest.width * largest.height)
-                ? rect
-                : largest,
-            undefined,
-          )
-        : nodes[0]?.rect;
+    const viewport = inboxViewport(ctx, nodes);
     if (!viewport)
       return yield* new CaseFailure({ message: "Could not locate the inbox viewport." });
     const root = viewport;
@@ -369,45 +399,51 @@ export const CASES = {
   "pull-request": Effect.fn("metrics.pullRequest")(function* (ctx: CaseContext) {
     yield* toHome(ctx);
     const steps: Step[] = [];
-    const list = yield* findInMore(ctx, "Pull requests");
-    steps.push(
-      yield* measure(
-        ctx,
-        { case: "pull-request", step: "list", visit: "step" },
-        ctx.device.press(list),
-      ),
+    yield* throughMore(
+      ctx,
+      "Pull requests",
+      Effect.fnUntraced(function* (list) {
+        steps.push(
+          yield* measure(
+            ctx,
+            { case: "pull-request", step: "list", visit: "step" },
+            ctx.device.press(list),
+          ),
+        );
+        const row = yield* findNode(ctx, "pull request row", (label) =>
+          label.includes("Bench change 1"),
+        );
+        steps.push(
+          yield* measure(
+            ctx,
+            { case: "pull-request", step: "details", visit: "step" },
+            ctx.device.press(row),
+          ),
+        );
+        yield* ctx.device.back;
+        yield* Effect.sleep("800 millis");
+        yield* ctx.device.press('role=button label="Chats"');
+      }),
     );
-    const row = yield* findNode(ctx, "pull request row", (label) =>
-      label.includes("Bench change 1"),
-    );
-    steps.push(
-      yield* measure(
-        ctx,
-        { case: "pull-request", step: "details", visit: "step" },
-        ctx.device.press(row),
-      ),
-    );
-    yield* ctx.device.back;
-    yield* Effect.sleep("800 millis");
-    yield* ctx.device.press('role=button label="Chats"');
     return steps;
   }),
 
-  /** The issues list, reached from pull requests through the list switcher. */
+  /** The issues list, from the More menu. */
   issues: Effect.fn("metrics.issues")(function* (ctx: CaseContext) {
     yield* toHome(ctx);
-    yield* ctx.device.press(yield* findInMore(ctx, "Pull requests"));
-    // The header title (SharedSlotTitle) is a menu trigger whose whole area belongs to its child
-    // views, so agent-device will not tap it by ref; tap its centre instead.
-    yield* pressSwitcher(ctx, "Pull requests, switch list");
-    const target = yield* findNode(ctx, "Issues menu item", (label) => label === "Issues");
-    const step = yield* measure(
+    return yield* throughMore(
       ctx,
-      { case: "issues", step: "list", visit: "step" },
-      ctx.device.press(target),
+      "Issues",
+      Effect.fnUntraced(function* (list) {
+        const step = yield* measure(
+          ctx,
+          { case: "issues", step: "list", visit: "step" },
+          ctx.device.press(list),
+        );
+        yield* ctx.device.press('role=button label="Chats"');
+        return [step];
+      }),
     );
-    yield* ctx.device.press('role=button label="Chats"');
-    return [step];
   }),
 
   /** The thread on the 40-file branch: its git menu, then Review changes. */

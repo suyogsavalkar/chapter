@@ -18,6 +18,7 @@ export function SidebarAssistantsHeader(props: {
       className="mx-0.5 flex list-none flex-col"
     >
       <CollapsibleSectionHeader
+        heading
         tone="emphasized"
         accessory={
           <Button size="xs" variant="outline" onClick={props.onNewAssistant}>
@@ -49,7 +50,7 @@ export function SidebarThreadsLabel() {
   const gt = useGT();
   return (
     <li data-thread-selection-safe className="mx-0.5 mt-2 list-none">
-      <CollapsibleSectionHeader>
+      <CollapsibleSectionHeader heading>
         {gt({ context: "sidebar section" })`Threads`}
       </CollapsibleSectionHeader>
     </li>

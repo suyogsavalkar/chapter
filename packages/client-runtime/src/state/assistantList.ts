@@ -1,5 +1,4 @@
 import type { EnvironmentThreadShell } from "./models.ts";
-import { adjacentGroupMembers } from "./threadGroups.ts";
 import {
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
@@ -8,6 +7,9 @@ import {
 
 /** Which part of the thread list a thread belongs to: Assistants, or the ordinary threads below. */
 export type ThreadListRole = "assistant" | "thread";
+
+/** The rows a move steps over: one part of the list, or a surface that lists both parts together. */
+export type ThreadMoveScope = ThreadListRole | "all";
 
 /** Why the Assistants section has no rows: the user has none, or a filter hides them. */
 export type AssistantListState = "listed" | "filtered" | "none";
@@ -44,26 +46,21 @@ export function assistantOrderSection(
 type SortableAssistant = Parameters<typeof sortPinnedThreadsByOrderKey>[0][number] &
   Parameters<typeof sortActiveThreadsByOrderKey>[0][number] &
   Parameters<typeof sortSettledThreads>[0][number] &
-  Pick<EnvironmentThreadShell, "pinnedAt" | "settledOverride" | "group">;
+  Pick<EnvironmentThreadShell, "pinnedAt" | "settledOverride">;
 
 /**
- * Pinned assistants, then the rest in their saved order. Activity never reorders them, so each
- * assistant stays where the user expects it. `context` holds every visible thread, which the
- * saved order of grouped threads depends on.
+ * Pinned assistants, then the rest in their saved order. Neither activity nor a thread group
+ * reorders them, so each assistant stays where the user put it.
  */
 export function sortAssistantThreads<T extends SortableAssistant>(
   assistants: readonly T[],
-  context: readonly T[],
 ): readonly T[] {
   if (assistants.length < 2) return assistants;
   const bySection = { pinned: [] as T[], active: [] as T[], settled: [] as T[] };
   for (const thread of assistants) bySection[assistantOrderSection(thread)].push(thread);
   return [
-    ...adjacentGroupMembers(sortPinnedThreadsByOrderKey(bySection.pinned)),
-    ...adjacentGroupMembers(
-      sortActiveThreadsByOrderKey(bySection.active, undefined, context),
-      true,
-    ),
+    ...sortPinnedThreadsByOrderKey(bySection.pinned),
+    ...sortActiveThreadsByOrderKey(bySection.active),
     ...sortSettledThreads(bySection.settled),
   ];
 }

@@ -13,6 +13,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { RecentSearchList } from "./RecentSearchList";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import type { ThreadMoveScope } from "@t3tools/client-runtime/state/assistant-list";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { LegendListRef, LegendListState } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
@@ -196,6 +197,7 @@ interface HomeScreenProps {
   readonly onMoveThread: (
     thread: EnvironmentThreadShell,
     direction: ThreadMoveDestination,
+    options: { readonly scope: ThreadMoveScope },
   ) => Promise<boolean>;
   readonly onRenameThread: (thread: EnvironmentThreadShell) => void;
   readonly onRegenerateThreadTitle: (thread: EnvironmentThreadShell) => Promise<boolean>;
@@ -711,6 +713,7 @@ export function HomeScreen(props: HomeScreenProps) {
         <ThreadListAssistantsHeader
           state={item.state}
           pane={sidebarSurface ? "sidebar" : "screen"}
+          environmentId={props.selectedEnvironmentId}
           projectRefs={scopedProjectGroup?.projectRefs ?? null}
           selectedThreadKey={selectedThreadKey}
         />
@@ -955,6 +958,7 @@ export function HomeScreen(props: HomeScreenProps) {
     preferredFolderProjectKey,
     folderScopeByKey,
     scopedProjectKey: scopedProjectGroup?.key,
+    selectedEnvironmentId: props.selectedEnvironmentId,
     threadSearchMatchByKey,
     rowLayout,
     threadSwipes,
@@ -1042,6 +1046,11 @@ export function HomeScreen(props: HomeScreenProps) {
                     <AppActivityIndicator colorClassName="accent-icon-muted" />
                   </View>
                 ) : null}
+                {hasSearchQuery ? null : (
+                  <View className="mt-4 items-center">
+                    <ThreadListMoreRow pane={sidebarSurface ? "sidebar" : "screen"} />
+                  </View>
+                )}
               </View>
             </View>
             {recentSearchesOverlay}

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { msg } from "gt-react-native";
 
+import { issuesSupportedAtom, pullRequestsSupportedAtom } from "../../../state/presentation";
 import { environmentServerConfigsAtom } from "../../../state/server";
 import type { WorkspaceTab } from "./workspace-tabs-state";
 
@@ -12,15 +13,11 @@ export const DEVELOPER_DESTINATION_TITLES = {
 
 export type DeveloperDestination = keyof typeof DEVELOPER_DESTINATION_TITLES;
 
-/** The developer lists some connected server can fill, whether or not the tab bar shows them. */
+/** The developer lists some known server can fill, whether or not the tab bar shows them. */
 export function useDeveloperDestinations(): readonly DeveloperDestination[] {
-  // Selected one by one, so a provider status push does not re-render the callers.
-  const pullRequests = useAtomValue(environmentServerConfigsAtom, (configs) =>
-    [...configs.values()].some((config) => config.environment.capabilities.pullRequests === true),
-  );
-  const issues = useAtomValue(environmentServerConfigsAtom, (configs) =>
-    [...configs.values()].some((config) => config.environment.capabilities.issues === true),
-  );
+  const pullRequests = useAtomValue(pullRequestsSupportedAtom);
+  const issues = useAtomValue(issuesSupportedAtom);
+  // Selected here, so a provider status push does not re-render the callers.
   const workflows = useAtomValue(environmentServerConfigsAtom, (configs) =>
     [...configs.values()].some((config) => config.settings.workflowsEnabled === true),
   );

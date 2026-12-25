@@ -240,17 +240,22 @@ describe("buildThreadListItems", () => {
     ]);
   });
 
-  it("moves an assistant past the assistant above it, not the thread between them", () => {
+  // A group shared by the outer assistants must not pull them together: the section shows no groups.
+  it.each([
+    ["ungrouped", null],
+    ["grouped", { id: "group-a", name: "Alpha" }],
+  ] as const)("moves %s assistants past the row shown above them", (_name, group) => {
     const row = (id: string, activeOrderKey: string, threadRole: "assistant" | "standard") => ({
       ...active!,
       id: ThreadId.make(id),
-      group: null,
+      group: id === "cy" ? null : group,
       threadRole,
       activeOrderKey,
     });
     const threads = [
       row("ada", "c", "assistant"),
       row("chat", "g", "standard"),
+      row("cy", "k", "assistant"),
       row("bo", "n", "assistant"),
     ];
     const { environmentId } = active!;
@@ -283,15 +288,21 @@ describe("buildThreadListItems", () => {
         searchQuery: "",
         now: NOW,
       }).items.map((item) => item.thread.id);
-    expect(listed(threads, null)).toEqual(["ada", "bo", "chat"]);
-    expect(listed(threads, pendingOrder)).toEqual(["bo", "ada", "chat"]);
+    expect(listed(threads, null)).toEqual(["ada", "cy", "bo", "chat"]);
+    expect(listed(threads, pendingOrder)).toEqual(["ada", "bo", "cy", "chat"]);
     const saved = threads.map((thread) => ({
       ...thread,
       activeOrderKey:
         assignments.find(({ id }) => id === `${environmentId}:${thread.id}`)?.orderKey ??
         thread.activeOrderKey,
     }));
-    expect(listed(saved, null)).toEqual(["bo", "ada", "chat"]);
+    expect(listed(saved, null)).toEqual(["ada", "bo", "cy", "chat"]);
+    // A list of both parts, like the arrange sheet, keeps the assistants in the same order.
+    expect(
+      getThreadListOrderedSection({ threads: saved, section: "active", now: NOW })
+        .map((thread) => thread.id)
+        .filter((id) => id !== "chat"),
+    ).toEqual(["ada", "bo", "cy"]);
   });
 
   it("sorts pinned and active threads once per shell update for move order and layout", () => {

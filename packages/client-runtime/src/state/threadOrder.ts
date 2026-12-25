@@ -3,6 +3,7 @@ import { mSource, msg, type M } from "gt-i18n";
 
 import type { ThreadListRole } from "./assistantList.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
+import { listedGroup } from "./threadGroups.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import {
   activeOrderKeyAt,
@@ -62,7 +63,7 @@ export type OrderRow = Pick<
 > &
   // A group member's move is dated, so it does not drag members created before it.
   Partial<Pick<EnvironmentThreadShell, "activeOrderAt">> &
-  Partial<Pick<EnvironmentThreadShell, "group">>;
+  Partial<Pick<EnvironmentThreadShell, "group" | "threadRole">>;
 
 /**
  * The list keeps a group's members together at its first member's place, so
@@ -76,7 +77,10 @@ function resolveStep(
 ): { readonly movedId: string; readonly destination: ThreadMoveDestination } | null {
   if (typeof direction !== "string") return { movedId, destination: direction };
   if (index < 0) return null;
-  const groupAt = (at: number) => ordered[at]?.group?.id;
+  const groupAt = (at: number) => {
+    const row = ordered[at];
+    return row && listedGroup(row)?.id;
+  };
   const lead = (at: number) => {
     let start = at;
     while (groupAt(start) !== undefined && groupAt(start - 1) === groupAt(start)) start -= 1;
@@ -135,7 +139,7 @@ function savedOrder(row: OrderRow, section: PendingThreadOrder["section"]) {
   return {
     key: storedKey(row, section),
     anchor: section === "pinned" ? (row.pinnedAt ?? "") : (row.unsettledAt ?? row.createdAt),
-    group: row.group?.id ?? null,
+    group: listedGroup(row)?.id ?? null,
   };
 }
 

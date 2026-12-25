@@ -34,7 +34,6 @@ import { PullRequestsScreen } from "../../pull-requests/PullRequestsScreen";
 import { IssuesScreen } from "../../issues/IssuesScreen";
 import {
   WorkspaceTabsContext,
-  WorkspaceTabsProvider,
   useWorkspaceTabControls,
   useWorkspaceTabs,
 } from "./WorkspaceTabsContext";
@@ -91,7 +90,7 @@ function WorkspaceRootTitle(props: {
   );
 }
 
-function WorkspaceRootContent() {
+export function WorkspaceRootScreen() {
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
@@ -222,16 +221,5 @@ function WorkspaceRootContent() {
         )}
       </View>
     </WorkspaceTabsContext>
-  );
-}
-
-export function WorkspaceRootScreen() {
-  const workspace = useWorkspaceTabControls();
-  return workspace ? (
-    <WorkspaceRootContent />
-  ) : (
-    <WorkspaceTabsProvider>
-      <WorkspaceRootContent />
-    </WorkspaceTabsProvider>
   );
 }

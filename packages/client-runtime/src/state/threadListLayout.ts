@@ -14,6 +14,7 @@ import {
 import {
   assistantListState,
   assistantOrderSection,
+  sortAssistantThreads,
   threadListRole,
   type AssistantListState,
   type ThreadListRole,
@@ -433,47 +434,100 @@ let sortSectionsReusingLast:
   | ReturnType<typeof createMemoizedSectionThreadSorters<EnvironmentThreadShell>>
   | undefined;
 
-export function getThreadListOrderedSection(input: {
+interface OrderedSectionInput {
   readonly threads: readonly EnvironmentThreadShell[];
-  readonly section: "pinned" | "active";
-  /** Orders one part of the list alone, so a move steps over the rows shown beside it. */
-  readonly role?: ThreadListRole | undefined;
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly now: string;
   readonly delegatedUnderParent?: ReadonlySet<string>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
-}): EnvironmentThreadShell[] {
-  const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
+}
+
+export function getThreadListOrderedSection(
+  input: OrderedSectionInput & {
+    readonly section: "pinned" | "active";
+    /** Orders one part of the list alone, so a move steps over the rows shown beside it. */
+    readonly role?: ThreadListRole | undefined;
+  },
+): EnvironmentThreadShell[] {
   const visible = filterVisibleThreadListThreads(input.threads, {
     delegatedUnderParent: input.delegatedUnderParent,
   });
-  const threads = visible.filter((thread) => {
-    if (input.role !== undefined && threadListRole(thread) !== input.role) return false;
-    const snoozed = effectiveSnoozed(thread, { now: input.now });
-    const settled =
-      thread.settledOverride === "settled" &&
-      queuedThreadKeys?.has(`${thread.environmentId}:${thread.id}`) !== true;
-    return (
-      resolveThreadListSection({ snoozed, settled, pinned: thread.pinnedAt != null }) ===
-      input.section
-    );
+  const threads = visible.filter(
+    (thread) =>
+      (input.role === undefined || threadListRole(thread) === input.role) &&
+      movableSection(thread, input) === input.section,
+  );
+  return orderSection(input, input.section, input.role, threads, visible);
+}
+
+/** A run of rows that a move stays within. */
+export interface ThreadListMoveRun {
+  readonly section: "pinned" | "active";
+  readonly role: ThreadListRole;
+  readonly ordered: readonly EnvironmentThreadShell[];
+}
+
+/** Every run that has rows, from one pass over the threads. */
+export function getThreadListMoveRuns(
+  input: OrderedSectionInput & { readonly includeActive: boolean },
+): readonly ThreadListMoveRun[] {
+  const visible = filterVisibleThreadListThreads(input.threads, {
+    delegatedUnderParent: input.delegatedUnderParent,
   });
-  // Only the ordinary threads share a sort with the layout; the assistants would evict it.
-  const sorters =
-    input.role === "assistant"
-      ? createMemoizedSectionThreadSorters<EnvironmentThreadShell>()
-      : (sortSectionsReusingLast ??= createMemoizedSectionThreadSorters<EnvironmentThreadShell>());
+  const rows = {
+    assistant: { pinned: [] as EnvironmentThreadShell[], active: [] as EnvironmentThreadShell[] },
+    thread: { pinned: [] as EnvironmentThreadShell[], active: [] as EnvironmentThreadShell[] },
+  };
+  for (const thread of visible) {
+    const section = movableSection(thread, input);
+    if (section === "pinned" || (section === "active" && input.includeActive))
+      rows[threadListRole(thread)][section].push(thread);
+  }
+  return (["assistant", "thread"] as const).flatMap((role) =>
+    (["pinned", "active"] as const).flatMap((section) => {
+      const threads = rows[role][section];
+      return threads.length === 0
+        ? []
+        : [{ section, role, ordered: orderSection(input, section, role, threads, visible) }];
+    }),
+  );
+}
+
+function movableSection(thread: EnvironmentThreadShell, input: OrderedSectionInput) {
+  if (threadListRole(thread) === "assistant") return assistantOrderSection(thread);
+  return resolveThreadListSection({
+    snoozed: effectiveSnoozed(thread, { now: input.now }),
+    settled:
+      thread.settledOverride === "settled" &&
+      input.queuedThreadKeys?.has(`${thread.environmentId}:${thread.id}`) !== true,
+    pinned: thread.pinnedAt != null,
+  });
+}
+
+function orderSection(
+  input: OrderedSectionInput,
+  section: "pinned" | "active",
+  role: ThreadListRole | undefined,
+  threads: readonly EnvironmentThreadShell[],
+  visible: readonly EnvironmentThreadShell[],
+): EnvironmentThreadShell[] {
+  // Only the ordinary threads share a sort with the layout; the few assistants would evict it.
+  sortSectionsReusingLast ??= createMemoizedSectionThreadSorters<EnvironmentThreadShell>();
   const ordered =
-    input.section === "pinned" ? sorters.pinned(threads) : sorters.active(threads, visible);
+    role === "assistant"
+      ? sortAssistantThreads(threads)
+      : section === "pinned"
+        ? sortSectionsReusingLast.pinned(threads)
+        : sortSectionsReusingLast.active(threads, visible);
   const pending =
-    input.pendingOrder?.section === input.section
+    input.pendingOrder?.section === section
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
       : null;
   // Moves plan against the visible order, which keeps group members together.
   return [
     ...adjacentGroupMembers(
-      applyPendingThreadOrder(ordered, input.section, pending),
-      input.section !== "pinned",
+      applyPendingThreadOrder(ordered, section, pending),
+      section !== "pinned",
     ),
   ];
 }

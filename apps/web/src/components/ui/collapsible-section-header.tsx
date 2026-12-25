@@ -11,12 +11,15 @@ const tones = {
 export function CollapsibleSectionHeader({
   children,
   expanded,
+  heading = false,
   tone = "muted",
   variant = "default",
   accessory,
   ...buttonProps
 }: Omit<ComponentProps<"button">, "className" | "style" | "aria-expanded"> & {
   expanded?: boolean | undefined;
+  /** Marks the label, without the accessory, as a heading. For headers that do not expand. */
+  heading?: boolean;
   tone?: keyof typeof tones;
   variant?: "default" | "panel";
   accessory?: ReactNode;
@@ -29,9 +32,10 @@ export function CollapsibleSectionHeader({
     variant === "panel" ? "ps-2 pe-2.5" : "px-2",
     tones[tone].label,
   );
+  const Label = heading ? "h2" : "span";
   const content = (
     <>
-      <span className="min-w-0 truncate">{children}</span>
+      <Label className="min-w-0 truncate">{children}</Label>
       <span
         aria-hidden
         // A header with a trailing count drops its rule so it doesn't read as a leader.

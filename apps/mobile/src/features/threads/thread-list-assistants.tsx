@@ -1,4 +1,5 @@
 import type { AssistantListState } from "@t3tools/client-runtime/state/assistant-list";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { useNavigation } from "@react-navigation/native";
 import { T, useGT } from "gt-react-native";
@@ -26,7 +27,8 @@ function openThreadProject(selectedThreadKey: string | null) {
 export const ThreadListAssistantsHeader = memo(function ThreadListAssistantsHeader(props: {
   readonly state: AssistantListState;
   readonly pane: "screen" | "sidebar";
-  /** The projects the list is filtered to, which a new assistant should work in. */
+  /** What the list is filtered to. A new assistant works in one of the projects it shows. */
+  readonly environmentId: EnvironmentId | null;
   readonly projectRefs: readonly ScopedProjectRef[] | null;
   readonly selectedThreadKey: string | null;
 }) {
@@ -52,6 +54,8 @@ export const ThreadListAssistantsHeader = memo(function ThreadListAssistantsHead
           label={gt`New assistant`}
           onPress={() =>
             void startNewAssistant({
+              environmentId: props.environmentId,
+              projectRefs: props.projectRefs,
               preferred: [...(props.projectRefs ?? []), openThreadProject(props.selectedThreadKey)],
               addProject: () => navigation.navigate("AddProject"),
               openThread: selectDetail,
