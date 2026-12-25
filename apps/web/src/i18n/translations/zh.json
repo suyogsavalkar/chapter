@@ -3527,6 +3527,7 @@
   "9589508432b3f913": "请再次点击引用重试。",
   "6d81f52fa8882a54": "引用的原文已变化",
   "e6314752a98ebf43": "正在显示原回复，已保存的引用内容不变。",
+  "a87015e9c4164aac": "Could not save cover",
   "fb3981dd2dc3ce4a": "Rename assistant",
   "41b0854544ece37e": [["count", "plural", { "one": [["count"], " task running"], "other": [["count"], " tasks running"] }]],
   "5e74e5a59bb96fee": "View tasks",

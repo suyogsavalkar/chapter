@@ -109,6 +109,8 @@ import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./T
 import { draftRouteIdentity } from "./thread-route-state";
 import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTaskDraftRouteScreen";
 import { GitOverviewSheet } from "./git/GitOverviewSheet";
+import { resolveAssistantCover } from "@t3tools/client-runtime/assistant-cover";
+import { AssistantCoverAvatar } from "../assistants/AssistantCoverAvatar";
 import { AssistantDetailsInspector } from "./AssistantDetailsInspector";
 import { ThreadAgentsSheet, useThreadHasSubagents } from "./ThreadAgentsSheet";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
@@ -1684,6 +1686,18 @@ function ThreadRouteContent(
           props.inspectorPresentation ? null : (
             <ThreadRouteHeader
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
+              {...(selectedThreadListed && isAssistantThread(selectedThread)
+                ? {
+                    avatar: (
+                      <AssistantCoverAvatar
+                        cover={resolveAssistantCover(selectedThread)}
+                        name={selectedThread.title}
+                        size={24}
+                      />
+                    ),
+                    onOpenAssistantDetails: handleOpenAssistantInspector,
+                  }
+                : {})}
               title={selectedThread.title}
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
@@ -1701,6 +1715,17 @@ function ThreadRouteContent(
             />
           )
         }
+        {...(selectedThreadListed && isAssistantThread(selectedThread)
+          ? {
+              liveAvatar: (
+                <AssistantCoverAvatar
+                  cover={resolveAssistantCover(selectedThread)}
+                  name={selectedThread.title}
+                  size={24}
+                />
+              ),
+            }
+          : {})}
         canOperateThread={canOperateThread}
         selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
         selectedThreadDetailRef={selectedThreadDetailRef}

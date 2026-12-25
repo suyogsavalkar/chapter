@@ -1,8 +1,10 @@
+import { resolveAssistantCover } from "@t3tools/client-runtime/assistant-cover";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { BriefcaseBusinessIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import { useQuietThreadShell } from "~/state/entities";
+import { AssistantCoverAvatar } from "./assistant/AssistantCoverAvatar";
 import { SkipMark } from "./SkipMark";
 
 export type AssistantAvatarProps =
@@ -19,21 +21,39 @@ export type AssistantAvatarProps =
       readonly children?: ReactNode;
     };
 
+function AssistantCoverTile(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly size: "row" | "panel";
+}) {
+  const shell = useQuietThreadShell(props.threadRef);
+  const pixelSize = props.size === "row" ? 36 : 120;
+  return (
+    <span
+      aria-hidden
+      data-assistant-avatar={props.threadRef.threadId}
+      className={cn(
+        "flex shrink-0 items-center justify-center overflow-hidden bg-muted text-icon-muted",
+        props.size === "row" ? "size-9 rounded-xl" : "size-30 rounded-2xl",
+      )}
+    >
+      {shell ? (
+        <AssistantCoverAvatar
+          cover={resolveAssistantCover(shell)}
+          name={shell.title}
+          size={pixelSize}
+          className="rounded-none"
+        />
+      ) : (
+        <SkipMark className={props.size === "row" ? "size-5" : "size-12"} />
+      )}
+    </span>
+  );
+}
+
 /** An assistant's picture. The name always stands beside it, so it is decorative. */
 export function AssistantAvatar(props: AssistantAvatarProps) {
   if (props.size !== undefined) {
-    return (
-      <span
-        aria-hidden
-        data-assistant-avatar={props.threadRef.threadId}
-        className={cn(
-          "flex shrink-0 items-center justify-center overflow-hidden border border-border/60 bg-muted text-icon-muted",
-          props.size === "row" ? "size-9 rounded-xl" : "size-30 rounded-2xl",
-        )}
-      >
-        <BriefcaseBusinessIcon className={props.size === "row" ? "size-4" : "size-10"} />
-      </span>
-    );
+    return <AssistantCoverTile threadRef={props.threadRef} size={props.size} />;
   }
   return (
     <span

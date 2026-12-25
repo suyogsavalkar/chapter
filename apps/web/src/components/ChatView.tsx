@@ -402,6 +402,8 @@ import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
+import { resolveAssistantCover } from "@t3tools/client-runtime/assistant-cover";
+import { AssistantCoverAvatar } from "./assistant/AssistantCoverAvatar";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
@@ -4250,6 +4252,22 @@ export default function ChatView(props: ChatViewProps) {
               isAssistant={isAssistantChat}
               {...(isAssistantChat
                 ? {
+                    avatar: (
+                      <AssistantCoverAvatar
+                        cover={resolveAssistantCover(activeThreadShell)}
+                        name={activeThreadShell.title}
+                        size={24}
+                        className="rounded-none"
+                      />
+                    ),
+                    ...(isServerThread && activeThreadRef !== null
+                      ? {
+                          onOpenAssistantDetails: () =>
+                            useRightPanelStore
+                              .getState()
+                              .toggleAssistantDetailsSurface(activeThreadRef),
+                        }
+                      : {}),
                     assistantSubtitle: assistantModelLabel(
                       providerStatuses.find(
                         ({ instanceId }) => instanceId === activeThread.modelSelection.instanceId,
@@ -4333,6 +4351,18 @@ export default function ChatView(props: ChatViewProps) {
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
                   turnNavigationRef={turnNavigationRef}
+                  {...(isAssistantChat
+                    ? {
+                        liveAvatar: (
+                          <AssistantCoverAvatar
+                            cover={resolveAssistantCover(activeThreadShell)}
+                            name={activeThreadShell.title}
+                            size={24}
+                            className="rounded-none"
+                          />
+                        ),
+                      }
+                    : {})}
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
                   respondingRequestIds={respondingRequestIds}
