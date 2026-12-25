@@ -21,6 +21,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -253,6 +254,7 @@ const withHarness = <A, E>(
     | Providers.ProviderRegistry
     | ProjectionStore.ProjectionStoreV2
   >,
+  environment: NodeJS.ProcessEnv = { CHAPTER_TELEMETRY_HOST: "https://telemetry.chapter.test" },
 ) =>
   Effect.gen(function* () {
     const telemetry = yield* Ref.make(true);
@@ -358,6 +360,7 @@ const withHarness = <A, E>(
       layerAnalytics,
       NodeCrypto.layerSecureRandom,
       ToolFailures.layer,
+      Layer.succeed(HostProcess.Environment, environment),
     );
     const layerStore = Layer.fresh(Store.layer).pipe(Layer.provideMerge(layerBase));
     const layerFeedback = Feedback.layer(() => ["t3_thread_read", "t3_feedback"]).pipe(
@@ -593,6 +596,23 @@ it.effect("stores nothing and fails when agent feedback is off", () =>
   ),
 );
 
+it.effect("shows and stores nothing without a destination, and still lists local reports", () =>
+  withHarness(
+    ({ events, shownCards }) =>
+      Effect.gen(function* () {
+        const feedback = yield* Feedback.FeedbackService;
+        for (const report of [input, requested]) {
+          const error = yield* Effect.flip(feedback.submit(report, fromThread));
+          expect(error._tag).toBe("FeedbackOffError");
+        }
+        expect(yield* shownCards).toEqual([]);
+        expect(yield* listFeedbackReports).toEqual([]);
+        expect(yield* Ref.get(events)).toEqual([]);
+      }),
+    { T3CODE_TELEMETRY_HOST: "https://ingest.t3.codes" },
+  ),
+);
+
 it.effect("scrubs the caller's private values and sends only the event contract", () =>
   withHarness(({ telemetry, events, cards }) =>
     Effect.gen(function* () {
@@ -634,14 +654,14 @@ it.effect("scrubs the caller's private values and sends only the event contract"
       expect(closed.conversationTrace).toBeUndefined();
 
       yield* Ref.set(telemetry, true);
-      const sent = yield* feedback.submit({ ...input, subject: "t3 thread show" }, fromThread);
+      const sent = yield* feedback.submit({ ...input, subject: "chapter thread show" }, fromThread);
       expect("sent" in sent && sent.sent).toBe(true);
       expect(yield* Ref.get(events)).toEqual([
         [
           "agent.feedback",
           {
             kind: "bug",
-            subject: "t3 thread show",
+            subject: "chapter thread show",
             userRequested: false,
             trace: null,
             source: "mcp",
@@ -650,7 +670,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
           },
         ],
       ]);
-      // Not a T3 tool or command, so filed under general: the agent's word for it is not sent.
+      // Not a Chapter tool or command, so filed under general: the agent's word for it is not sent.
       yield* feedback.submit({ ...input, subject: "agent-device" }, { source: "cli" });
       expect((yield* Ref.get(events))[1]).toEqual([
         "agent.feedback",
@@ -663,7 +683,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
         },
       ]);
       yield* feedback.submit({ ...input, subject: "mcp__t3_code__t3_thread_read" }, fromThread);
-      // Codex's second server, for T3 tools kept out of Code Mode, in both of its forms.
+      // Codex's second server, for Chapter tools kept out of Code Mode, in both of its forms.
       for (const subject of [
         "t3-code-direct.t3_thread_read",
         "mcp__t3-code-direct__t3_thread_read",
@@ -682,7 +702,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
         { subject: "t3_thread_read", userRequested: false, sent: false, threadId: null },
         { subject: "t3_thread_read", userRequested: false, sent: true, threadId },
         { subject: "general", userRequested: false, sent: true, threadId: null },
-        { subject: "t3 thread show", userRequested: false, sent: true, threadId },
+        { subject: "chapter thread show", userRequested: false, sent: true, threadId },
         { subject: "t3_thread_read", userRequested: true, sent: false, threadId },
       ]);
     }),
@@ -776,7 +796,7 @@ it.effect(
         expect((yield* Effect.flip(feedback.submit(input, fromThread))).message).toBe(
           "This turn already sent 3 agent feedback reports; nothing was sent.",
         );
-        // Outside a turn, such as `t3 feedback`, 10 an hour.
+        // Outside a turn, such as `chapter feedback`, 10 an hour.
         const fromCli = { source: "cli" as const };
         yield* Effect.replicateEffect(feedback.submit(input, fromCli), 10, { discard: true });
         expect((yield* Effect.flip(feedback.submit(input, fromCli))).message).toBe(

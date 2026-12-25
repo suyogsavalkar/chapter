@@ -83,7 +83,7 @@ const layerCapabilities = Layer.effectContext(
             return yield* new ConnectionBlockedError({
               reason: "authentication",
               ...translatableDetail(
-                msg`Sign in to ${{ product: "T3 Connect" }} to connect this environment.`,
+                msg`Sign in to ${{ product: "Chapter Connect" }} to connect this environment.`,
               ),
             });
           }
@@ -99,7 +99,9 @@ const layerCapabilities = Layer.effectContext(
           if (token === null) {
             return yield* new ConnectionBlockedError({
               reason: "authentication",
-              ...translatableDetail(msg`The ${{ product: "T3 Connect" }} session is unavailable.`),
+              ...translatableDetail(
+                msg`The ${{ product: "Chapter Connect" }} session is unavailable.`,
+              ),
             });
           }
           return token;
@@ -113,6 +115,9 @@ const layerCapabilities = Layer.effectContext(
         }),
       ),
       Context.add(ClientCapabilities.AnalyticsDevice, {
+        // An upstream host may forward analytics, so a build without its own
+        // destination gives hosts no analytics fields.
+        enabled: () => Constants.expoConfig?.extra?.observability?.clientAnalytics === true,
         id: storage.loadOrCreateAnalyticsDeviceId.pipe(Effect.option),
       }),
       Context.add(

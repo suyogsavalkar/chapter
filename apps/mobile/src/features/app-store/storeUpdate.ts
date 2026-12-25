@@ -1,8 +1,4 @@
-import {
-  createHourlyCheck,
-  fetchAppStoreUpdate,
-  storePageUrl,
-} from "@t3tools/client-runtime/app-store";
+import { createHourlyCheck, fetchAppStoreUpdate } from "@t3tools/client-runtime/app-store";
 import * as Atom from "effect/reactivity/Atom";
 import { requireNativeModule } from "expo";
 import * as Application from "expo-application";
@@ -13,7 +9,7 @@ import { whenLaunchSettled } from "../../lib/launchSettled";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { appAtomRegistry } from "../../state/atom-registry";
 
-export const storePlatform = Platform.OS === "ios" ? "ios" : "android";
+const iosStoreId = process.env.EXPO_PUBLIC_CHAPTER_APP_STORE_ID?.trim();
 
 /** The newer store release this device can install, or null. */
 export const storeUpdateAtom = Atom.make<string | null>(null).pipe(
@@ -31,6 +27,7 @@ async function readStoreUpdate(): Promise<string | null> {
   }
   // The binary's own version: an over-the-air update can change the one in the Expo config.
   const { applicationId, nativeApplicationVersion } = Application;
+  if (!iosStoreId || !/^\d+$/u.test(iosStoreId)) return null;
   if (applicationId === null || nativeApplicationVersion === null) return null;
   return fetchAppStoreUpdate({
     bundleId: applicationId,
@@ -48,5 +45,11 @@ export function installStoreUpdateChecks(): () => void {
 }
 
 export function openStorePage(): void {
-  void tryOpenExternalUrl(storePageUrl(storePlatform));
+  const id = Application.applicationId;
+  if (id === null || (Platform.OS === "ios" && !iosStoreId)) return;
+  void tryOpenExternalUrl(
+    Platform.OS === "ios"
+      ? `https://apps.apple.com/app/id${iosStoreId}`
+      : `https://play.google.com/store/apps/details?id=${encodeURIComponent(id)}`,
+  );
 }

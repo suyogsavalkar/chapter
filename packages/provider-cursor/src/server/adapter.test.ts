@@ -713,9 +713,9 @@ describe("CursorAdapter", () => {
         notices = harness.turnItems(turn).filter((item) => item.type === "system_notice").length;
         const sent = sentMessages.at(-1)!;
         return [
-          sent.includes("## T3 Code orchestration"),
-          sent.includes("## T3 Code devices"),
-          sent.includes("## T3 Code browser"),
+          sent.includes("## Chapter orchestration"),
+          sent.includes("## Chapter devices"),
+          sent.includes("## Chapter browser"),
           sent.includes("<runtime_info>"),
         ] as const;
       });
@@ -822,7 +822,7 @@ describe("CursorAdapter", () => {
         told(true, true, true),
       );
 
-      // A team MCP policy blocks T3's server; an outage retry leaves the block to be found next turn.
+      // A team MCP policy blocks Chapter's server; an outage retry leaves the block to be found next turn.
       teamBlocksT3 = true;
       outage = true;
       yield* Effect.flip(send(false, false));

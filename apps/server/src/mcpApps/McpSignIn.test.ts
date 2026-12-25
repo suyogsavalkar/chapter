@@ -222,7 +222,7 @@ const gatewayOffPolicy = {
 const withHarness = <A, E>(
   options: {
     readonly enabled: boolean;
-    /** T3's discovery finds no OAuth sign-in for the server. */
+    /** Chapter's discovery finds no OAuth sign-in for the server. */
     readonly t3CantSignIn?: boolean;
     /** T3 refused where the server sends its sign-in. */
     readonly untrusted?: boolean;
@@ -447,7 +447,7 @@ it.effect(
 );
 
 it.effect("finishes a sign-in only with the owner that started it", () =>
-  // Without an active start, a pasted address goes to neither T3's OAuth nor the agent.
+  // Without an active start, a pasted address goes to neither Chapter's OAuth nor the agent.
   withHarness({ enabled: true }, ({ service, calls }) =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(service.complete({ ...input, callbackUrl }));
@@ -544,7 +544,7 @@ const withToolsHarness = <A, E, R = never>(
     readonly readNotices: Effect.Effect<ReadonlyArray<string>>;
   }) => Effect.Effect<A, E, R>,
 ) => {
-  // `old` is switched off in settings but still holds T3's sign-in.
+  // `old` is switched off in settings but still holds Chapter's sign-in.
   // Grants by server name and configured client, as the real store matches them.
   const grantOf = (server: ResolvedMcpServer) =>
     `${server.name}\n${server.transport.type === "http" ? (server.transport.oauth?.clientId ?? "") : ""}`;

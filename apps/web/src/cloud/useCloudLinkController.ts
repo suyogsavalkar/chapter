@@ -54,14 +54,15 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
   const [tunnelLimit, setTunnelLimit] = useState<number | null>(null);
 
   const reportUpdateFailure = (cause: unknown, reason?: string) => {
-    const message = thrownErrorMessage(cause, m) ?? m(msg("Could not update T3 Connect access."));
+    const message =
+      thrownErrorMessage(cause, m) ?? m(msg("Could not update Chapter Connect access."));
     const traceId = findErrorTraceId(cause);
-    console.error("[t3-connect] Could not update T3 Connect", { message, traceId, cause });
+    console.error("[t3-connect] Could not update Chapter Connect", { message, traceId, cause });
     setOperationError(traceId ? m(msg`${{ message }} Trace ID: ${{ traceId }}`) : message);
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: m(msg("Could not update T3 Connect")),
+        title: m(msg("Could not update Chapter Connect")),
         description: reason ?? relayFailureReason(cause, m) ?? message,
         ...(traceId
           ? {
@@ -119,7 +120,7 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
         onTunnelsChanged: refreshManagedTunnelUsage,
       },
     );
-    // The caller shows an upgrade prompt instead of an error.
+    // The caller shows a tunnel limit alert instead of an error.
     if (change.kind === "tunnel-limit") setTunnelLimit(change.maxTunnels);
     else if (change.kind === "failed") {
       reportUpdateFailure(change.cause, change.reason === undefined ? undefined : m(change.reason));

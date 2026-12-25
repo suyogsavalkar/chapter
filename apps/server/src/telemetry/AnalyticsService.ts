@@ -1,6 +1,6 @@
-// T3 ingest retains events and deduplicates retries by UUID.
+// The ingest service deduplicates retries by event UUID.
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveTelemetryStatus } from "@t3tools/shared/otelEnvironment";
+import { resolveTelemetryStatus, telemetryDestination } from "@t3tools/shared/otelEnvironment";
 import { hashTelemetryId } from "@t3tools/shared/telemetryId";
 import { scrubErrorTag, scrubModelId } from "@t3tools/shared/telemetryScrub";
 import type { ClientOs } from "@t3tools/contracts/baseSchemas";
@@ -114,9 +114,6 @@ function retryDelayMs(failures: number, random: number): number {
 }
 
 const TelemetryEnvConfig = Config.all({
-  ingestHost: Config.String("T3CODE_TELEMETRY_HOST").pipe(
-    Config.withDefault("https://ingest.t3.codes"),
-  ),
   flushBatchSize: Config.Number("T3CODE_TELEMETRY_FLUSH_BATCH_SIZE").pipe(Config.withDefault(20)),
   maxBufferedEvents: Config.Number("T3CODE_TELEMETRY_MAX_BUFFERED_EVENTS").pipe(
     Config.withDefault(1_000),
@@ -356,9 +353,13 @@ export const make = Effect.gen(function* () {
     yield* Stream.runForEach(changes, () => applySavedTier).pipe(Effect.forkScoped);
   }
 
-  const postEvents = (tier: SendingTier, events: ReadonlyArray<BufferedAnalyticsEvent>) => {
+  const postEvents = (
+    destination: string,
+    tier: SendingTier,
+    events: ReadonlyArray<BufferedAnalyticsEvent>,
+  ) => {
     const installId = events[0]?.installId ?? null;
-    return HttpClientRequest.post(`${telemetryConfig.ingestHost}/v2/events`).pipe(
+    return HttpClientRequest.post(`${destination}/v2/events`).pipe(
       HttpClientRequest.bodyJson({
         schemaVersion: 2,
         tier,
@@ -396,14 +397,15 @@ export const make = Effect.gen(function* () {
   // Back off even after dropping rejected batches so a bad payload cannot drain the queue in a tight loop.
   const flush: AnalyticsService["Service"]["flush"] = Effect.gen(function* () {
     while (true) {
-      if ((yield* sendingTier) === "off") return;
+      const destination = telemetryDestination(hostEnvironment);
+      if (destination === undefined || (yield* sendingTier) === "off") return;
       const delivery = yield* Ref.get(deliveryRef);
       const batch = delivery.failedBatch.length > 0 ? delivery.failedBatch : yield* takeBatch;
       const first = batch[0];
       if (first === undefined) return;
 
       const before = { ...revoked };
-      const sent = yield* Effect.result(postEvents(first.tier, batch));
+      const sent = yield* Effect.result(postEvents(destination, first.tier, batch));
       if (Result.isSuccess(sent)) {
         yield* Ref.set(deliveryRef, IDLE_DELIVERY);
         continue;

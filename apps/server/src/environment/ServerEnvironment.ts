@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts/environment";
 import { findVoiceDecoder } from "@t3tools/shared/m4a";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { telemetryDestination } from "@t3tools/shared/otelEnvironment";
 import { MAX_SOCKET_ACK_WINDOW } from "@t3tools/shared/socketFrameParts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -333,7 +334,9 @@ export const make = Effect.gen(function* () {
       shellThreadFamilies: true,
       shellOlderSettled: true,
       htmlPreviewTheme: true,
-      agentFeedback: true,
+      ...(telemetryDestination(yield* HostProcess.Environment) === undefined
+        ? {}
+        : { agentFeedback: true }),
       cloudMintKeyManifests: true,
       telemetryTiers: true,
       wsAckWindow: MAX_SOCKET_ACK_WINDOW,

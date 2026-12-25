@@ -207,7 +207,7 @@ export class DevRunnerT3CodeHomeError extends Schema.TaggedError<DevRunnerT3Code
   { home: Schema.String },
 ) {
   override get message(): string {
-    return `${this.home} is T3 Code's data directory. Pass a different --home-dir, or leave it out to use Chapter's own.`;
+    return `${this.home} is a live application data directory. Pass a different --home-dir, or leave it out to use Chapter's own.`;
   }
 }
 
@@ -307,7 +307,7 @@ const resolveBaseDir = Effect.fn("dev-runner.resolveBaseDir")(function* (
   return yield* DEFAULT_T3_HOME;
 });
 
-/** A dev server would open and migrate T3 Code's live database there. A symlink can name it too. */
+/** A dev server would open and migrate Chapter's live database there. A symlink can name it too. */
 const refuseT3CodeHome = Effect.fn("dev-runner.refuseT3CodeHome")(function* (
   configured: string | undefined,
 ) {
@@ -374,10 +374,10 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   } else {
     delete output[APP_HOME_ENV];
   }
-  // A T3 Code shell or profile can export it, and it names T3 Code's home.
+  // An inherited value may name the upstream application's home.
   delete output.T3CODE_HOME;
 
-  // Managed T3 service shells leak launcher variables that make dev servers fail version checks.
+  // Managed Chapter service shells leak launcher variables that make dev servers fail version checks.
   // Dev-runner servers are never launcher-managed (serviceLauncherClient.ts resolveStartup).
   delete output.T3_SERVICE_LAUNCHER_CONTEXT;
   delete output.T3_BOOT_SERVICE_UNIT;
@@ -421,7 +421,7 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
     delete output.T3CODE_DEV_AUTH_TOKEN;
   }
 
-  // Agent shells inherit the parent T3 server's bind settings; only --host widens the dev server.
+  // Agent shells inherit the parent Chapter server's bind settings; only --host widens the dev server.
   delete output.T3CODE_LAN;
   if (!isDesktopMode && host !== undefined) {
     output.T3CODE_HOST = host;
@@ -1073,7 +1073,7 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   host: Flag.String("host").pipe(
     Flag.withDescription(
-      "Server host/interface override (forwards to T3CODE_HOST). Ambient T3CODE_HOST is ignored: agent shells inherit it from the T3 server that spawned them.",
+      "Server host/interface override (forwards to T3CODE_HOST). Ambient T3CODE_HOST is ignored: agent shells inherit it from the Chapter server that spawned them.",
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),
@@ -1081,7 +1081,7 @@ const devRunnerCli = Command.make("dev-runner", {
   port: Flag.Int("port").pipe(
     Flag.withSchema(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }))),
     Flag.withDescription(
-      "Server port override (forwards to T3CODE_PORT). Ambient T3CODE_PORT is ignored: agent shells inherit it from the T3 server that spawned them.",
+      "Server port override (forwards to T3CODE_PORT). Ambient T3CODE_PORT is ignored: agent shells inherit it from the Chapter server that spawned them.",
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),

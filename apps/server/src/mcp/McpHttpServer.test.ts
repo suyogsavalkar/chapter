@@ -9,6 +9,7 @@ import { PreviewTabId } from "@t3tools/contracts/preview";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as Context from "effect/Context";
@@ -1368,6 +1369,7 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
         capabilities: new Set(["orchestration"]),
       });
       const agentToken = agentIssued.config.authorizationHeader.slice("Bearer ".length);
+      const environment: NodeJS.ProcessEnv = {};
       // Any OAuth client can register under the label `t3 feedback` signs in with.
       const cliScope: McpInvocationContext.McpInvocationScope = {
         environmentId,
@@ -1386,6 +1388,7 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
         ),
       ).pipe(
         Layer.provide(Layer.succeedContext(settingsContext)),
+        Layer.provide(Layer.succeed(HostProcess.Environment, environment)),
         Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
         Layer.provide(
           Layer.succeed(
@@ -1468,6 +1471,9 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
         });
 
       expect((yield* settings.getSettings).agentFeedback.mode).toBe("on-request");
+      // No report can be delivered without a destination, whatever the setting says.
+      expect(yield* listed(agentToken)).toEqual([]);
+      environment.CHAPTER_TELEMETRY_HOST = "https://telemetry.chapter.test";
       expect(yield* found).toEqual(expect.arrayContaining(["t3_feedback"]));
       for (const token of [agentToken, "cliToken"]) {
         expect(yield* listed(token)).toEqual(["t3_feedback"]);
@@ -1693,7 +1699,7 @@ it.effect(
           environmentId,
           requestNamespace: "client:linked",
           thread: undefined,
-          client: { sessionId: "linked", label: "T3 Code · laptop", access: "auto" },
+          client: { sessionId: "linked", label: "Chapter · laptop", access: "auto" },
           capabilities: new Set(["orchestration"]),
           issuedAt: 1,
         };
@@ -1857,7 +1863,7 @@ it.effect("tool_search for pull_request finds the tools that create and merge on
   }),
 );
 
-// regression: #64624 Qwen Code's own tool_search answers for T3's and only finds listed tools.
+// regression: #64624 Qwen Code's own tool_search answers for Chapter's and only finds listed tools.
 it("lists t3_submit_output to a proxying client before any search", () => {
   const exposure = McpToolExposure.make(
     () => [],

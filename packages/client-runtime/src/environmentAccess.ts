@@ -42,7 +42,7 @@ import {
   T3_CONNECT_NAME,
 } from "./connection/routes.ts";
 
-// Sessions T3 Connect minted for a device signed in to the linked account.
+// Sessions Chapter Connect minted for a device signed in to the linked account.
 const CLOUD_CONNECT_SESSION_SUBJECT = "cloud-connect";
 
 export interface AccessPairingLink {
@@ -116,7 +116,7 @@ function toAccessClientSession(clientSession: AuthClientSession): AccessClientSe
 
 export interface EnvironmentAccessLists {
   readonly pairingLinks: ReadonlyArray<AccessPairingLink>;
-  /** T3 Connect devices waiting for approval, which are listed apart from pairing links. */
+  /** Chapter Connect devices waiting for approval, which are listed apart from pairing links. */
   readonly connectDeviceRequests: ReadonlyArray<AccessPairingLink>;
   readonly clientSessions: ReadonlyArray<AccessClientSession>;
   /** Null on older servers, which cannot hold devices for approval. */
@@ -182,7 +182,7 @@ export const isClientSessionLive = (
 ): boolean => session.current || session.connected;
 
 /**
- * Whether "revoke all others" has anything to revoke: another session, or an approved T3 Connect
+ * Whether "revoke all others" has anything to revoke: another session, or an approved Chapter Connect
  * device, which can sign in again without one. The server spares only the device whose key signed
  * the asking session. Null lists, or a null key, are unknown, and then a revoke is offered.
  */
@@ -200,7 +200,7 @@ export const isConnectClientSession = (session: Pick<AccessClientSession, "subje
   session.subject === CLOUD_CONNECT_SESSION_SUBJECT;
 
 /**
- * Whether "revoke all others" cuts off T3 Connect devices, which may sign straight back in. While
+ * Whether "revoke all others" cuts off Chapter Connect devices, which may sign straight back in. While
  * the lists are unknown, it may.
  */
 export function revokesConnectDevices(
@@ -241,7 +241,7 @@ export function revokeClientConsequence(
     ? msg("It needs a new pairing link to connect again.")
     : approvalRequired === true
       ? msg("It needs approval to connect again.")
-      : msg("It can sign back in through T3 Connect, because approval is off.");
+      : msg("It can sign back in through Chapter Connect, because approval is off.");
   return [...scope, resolve(returns)].join(" ");
 }
 
@@ -599,7 +599,7 @@ export function selectPairingShareOption<
 /**
  * Where another device can reach an environment this client is only connected to, for clients that
  * do not run on its machine. The address in use comes first, since it answers right now; then what
- * the server reports, what the user paired, and its T3 Connect address. Addresses that would name
+ * the server reports, what the user paired, and its Chapter Connect address. Addresses that would name
  * the other device itself are left out, so the list can be empty.
  */
 export function connectedPairingEndpoints(

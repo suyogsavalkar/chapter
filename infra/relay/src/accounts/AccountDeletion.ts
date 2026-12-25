@@ -256,7 +256,7 @@ const make = Effect.gen(function* () {
       );
 
     if (t3Chat.available) {
-      // T3 Chat owns the link; only ask it to drop one that exists.
+      // The external service owns the link; only ask it to drop one that exists.
       yield* t3Chat.getLink({ userId }).pipe(
         Effect.flatMap((link) => (link === null ? Effect.void : t3Chat.unlink({ userId }))),
         Effect.mapError(fail("unlink-t3chat")),

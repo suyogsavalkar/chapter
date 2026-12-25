@@ -3514,6 +3514,9 @@ it.effect("ProviderSessionManagerV2 sends the feedback mode with every turn it s
   Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);
     const feedbackModes: Array<string | undefined> = [];
+    const environment: NodeJS.ProcessEnv = {
+      CHAPTER_TELEMETRY_HOST: "https://telemetry.chapter.test",
+    };
     yield* Effect.gen(function* () {
       const eventSink = yield* EventSink.EventSinkV2;
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -3557,14 +3560,17 @@ it.effect("ProviderSessionManagerV2 sends the feedback mode with every turn it s
       yield* runtime.startTurn({ ...turn, message });
       yield* runtime.resumeTurn!({ ...turn, messageId });
       yield* runtime.compactThread!({ ...turn, message });
-      assert.deepEqual(feedbackModes, ["auto", "auto", "auto"]);
+      // Without a destination a report cannot be delivered, so agents are not asked for one.
+      delete environment.CHAPTER_TELEMETRY_HOST;
+      yield* runtime.startTurn({ ...turn, message });
+      assert.deepEqual(feedbackModes, ["auto", "auto", "auto", "off"]);
     }).pipe(
       Effect.provide(
         layerTest({
           state,
           feedbackModes,
           serverSettingsLayer: ServerSettings.layerTest({ agentFeedback: { mode: "auto" } }),
-        }),
+        }).pipe(Layer.provide(Layer.succeed(HostProcess.Environment, environment))),
       ),
       Effect.scoped,
     );

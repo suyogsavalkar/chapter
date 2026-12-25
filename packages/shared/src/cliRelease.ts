@@ -3,9 +3,21 @@ import * as Schema from "effect/Schema";
 
 import { compareSemverVersions } from "./semver.ts";
 
-/** T3 Code's archives share these file names and versions, and would replace Chapter with T3 Code. */
+/** Chapter's archives share these file names and versions, and would replace Chapter with Chapter. */
 export const CLI_RELEASE_REPOSITORY = "suyogsavalkar/chapter";
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
+/** The npm launcher's name. It is private and unpublished: npm's `t3` is Chapter, so no command may name it. */
+export const CLI_NPM_PACKAGE_NAME = "@suyogsavalkar/chapter";
+
+const CLI_INSTALLER_BASE_URL = `https://raw.githubusercontent.com/${CLI_RELEASE_REPOSITORY}/main/scripts`;
+export const CLI_INSTALL_POWERSHELL_COMMAND = `irm ${CLI_INSTALLER_BASE_URL}/install.ps1 | iex`;
+
+/** The macOS and Linux installer, optionally for one exact version. */
+export function cliInstallShellCommand(version?: string): string {
+  const shell = version === undefined ? "sh" : `T3CODE_VERSION=${version} sh`;
+  return `curl -fsSL ${CLI_INSTALLER_BASE_URL}/install.sh | ${shell}`;
+}
+
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
 

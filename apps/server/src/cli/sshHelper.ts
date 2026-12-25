@@ -219,7 +219,7 @@ const ownerElsewhereCommand = Command.make("owner-elsewhere", {
   ),
 );
 
-/** Tells an SSH client this is Chapter: T3 Code prints the same `--version` and lacks this command. */
+/** Tells an SSH client this is Chapter: the upstream application prints the same `--version` and lacks this command. */
 const identity = Command.make("identity").pipe(
   Command.withHandler(() =>
     Effect.sync(() => {

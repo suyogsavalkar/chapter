@@ -667,7 +667,7 @@ t3_acquire_lock() {
 }`;
 
 // Resolves the home as the server does (resolveBaseDir in apps/server/src/os-jank.ts). T3CODE_HOME
-// names T3 Code's home, so it is not read.
+// names the upstream application's home, so it is not read.
 const REMOTE_HOME_SCRIPT = `DEFAULT_SERVER_HOME="$(printf '%s' "\${${APP_HOME_ENV}:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 case "$DEFAULT_SERVER_HOME" in
   "") DEFAULT_SERVER_HOME="$HOME/${APP_HOME_DIRNAME}" ;;
@@ -685,7 +685,7 @@ done
 ${APP_HOME_ENV}="$DEFAULT_SERVER_HOME"
 export ${APP_HOME_ENV}`;
 
-// T3 Code's server prints the same --version text for the same version. Only Chapter's answers this.
+// the upstream application's server prints the same --version text for the same version. Only Chapter's answers this.
 const REMOTE_IS_CHAPTER_SCRIPT = `is_chapter() {
   [ "$("$1" __ssh-helper identity 2>/dev/null </dev/null || true)" = "${APP_ID} $2" ]
 }`;
@@ -799,7 +799,7 @@ exec "$T3_RUNTIME_DIR/t3" "$@"
 // kill -0 also passes for a zombie, a thread ID, and for root any account's process, so a PID
 // counts only while both its real and effective uid are this account's: ps, else /proc
 // (BusyBox ps has no -p), else not at all. A managed server must also run the serve
-// command on this home: T3 Code launches the same command on its own.
+// command on this home: the upstream application launches the same command on its own.
 const REMOTE_MANAGED_SERVER_RUNNING_SCRIPT = `pid_ours() {
   [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
   OWN_UID="$(id -u 2>/dev/null || true)"

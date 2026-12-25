@@ -270,11 +270,12 @@ describe("toLocalBackendPath", () => {
 describe("installRelayTelemetryEnabled", () => {
   // The renderer reads this over sync IPC, so the answer must not wait on the filesystem.
   const relayTelemetryEnabled = (
-    env: NodeJS.ProcessEnv,
+    hostEnv: NodeJS.ProcessEnv,
     policy?: Parameters<typeof DesktopManagedPolicy.layerTest>[0],
     loginShellEnv: NodeJS.ProcessEnv = {},
   ) =>
     Effect.gen(function* () {
+      const env = { CHAPTER_TELEMETRY_HOST: "https://telemetry.chapter.test", ...hostEnv };
       const listeners = new Map<string, DesktopIpc.DesktopIpcSyncListener>();
       const ipcMain: DesktopIpc.DesktopIpcMain = {
         removeHandler: () => undefined,
@@ -310,6 +311,10 @@ describe("installRelayTelemetryEnabled", () => {
 
   it.effect("reads the desktop host opt-out before returning the renderer policy", () =>
     Effect.gen(function* () {
+      assert.deepEqual(yield* relayTelemetryEnabled({ CHAPTER_TELEMETRY_HOST: "" }), {
+        beforeDiscovery: false,
+        afterDiscovery: false,
+      });
       assert.deepEqual(yield* relayTelemetryEnabled({ T3CODE_TELEMETRY_ENABLED: "false" }), {
         beforeDiscovery: false,
         afterDiscovery: false,

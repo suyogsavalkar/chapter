@@ -12,7 +12,7 @@ import { makeComponentLogger } from "./DesktopObservability.ts";
 // AppImage mounts change each run; the launcher must mount the image itself.
 const { logInfo, logWarning } = makeComponentLogger("desktop-cli-shim");
 
-// Proves a file is ours to replace or remove. T3 Code's launcher has its own marker.
+// Proves a file is ours to replace or remove. Chapter's launcher has its own marker.
 export const MARKER = "Written by Chapter: runs the desktop app's bundled CLI.";
 
 const SERVER_ENTRY = "apps/server/dist/bin.mjs";

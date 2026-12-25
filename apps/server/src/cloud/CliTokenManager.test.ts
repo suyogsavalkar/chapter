@@ -130,6 +130,7 @@ const layerSeededSecretStore = ServerSecretStore.layer.pipe(
 const provideRefreshManager = (
   httpClient: HttpClient.HttpClient,
   secrets: Layer.Layer<ServerSecretStore.ServerSecretStore> = layerSeededSecretStore,
+  env: Record<string, string> = TEST_ENV,
 ) =>
   Effect.provide(
     CliTokenManager.layer.pipe(
@@ -142,9 +143,25 @@ const provideRefreshManager = (
           NodeCrypto.layer,
         ),
       ),
-      Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnv({ env: TEST_ENV }))),
+      Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
     ),
   );
+
+it.effect("asks for device-code sign-in when no hosted app is configured", () => {
+  const { T3CODE_HOSTED_APP_URL: _, ...env } = TEST_ENV;
+  return Effect.gen(function* () {
+    const tokens = yield* CliTokenManager.CloudCliTokenManager;
+    assert.deepEqual(yield* tokens.get, { _tag: "HeadlessRequested" });
+  }).pipe(
+    provideRefreshManager(
+      HttpClient.make((request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status: 400 }))),
+      ),
+      layerSeededSecretStore,
+      env,
+    ),
+  );
+});
 
 it.effect(
   "persists rotated credentials under the lock despite shutdown, while queued callers can cancel",
@@ -252,7 +269,7 @@ it.effect.each([
       const error = yield* manager.getExisting.pipe(Effect.flip);
       assert.instanceOf(error, CliTokenManager.CloudCliCredentialRefreshError);
       assert.equal(error.requiresLogin, requiresLogin);
-      assert.equal(error.message.includes("t3 connect login"), requiresLogin);
+      assert.equal(error.message.includes("chapter connect login"), requiresLogin);
       assert.equal(error.message.includes("OAuth error: invalid_grant"), diagnostic);
       assert.notInclude(error.message, "private");
       assert.equal(error.message.includes("OAuth error:"), diagnostic);

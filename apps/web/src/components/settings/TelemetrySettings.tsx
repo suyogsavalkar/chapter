@@ -63,19 +63,6 @@ function useHostNote() {
   };
 }
 
-/**
- * What to say when an environment variable or a managed policy holds this device's own computer
- * at Off, such as "Telemetry is off on this computer. Locked by DO_NOT_TRACK."
- */
-export function useTelemetryLockedOffMessage(): string | undefined {
-  const gt = useGT();
-  const note = useHostNote();
-  const lock = useAtomValue(primaryTelemetryLockAtom);
-  return lock?.status.effectiveTier === "off"
-    ? `${gt`Telemetry is off on this computer.`} ${note(lock)}.`
-    : undefined;
-}
-
 function HostList({ hosts }: { readonly hosts: ReadonlyArray<TelemetryHost> }) {
   const m = useMessages();
   const note = useHostNote();

@@ -114,7 +114,7 @@ const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
 const launchStateKey = (command: ChildProcess.Command) =>
   /exec sh -s -- ([^"]+)"/u.exec(commandArgs(command).join(" "))?.[1];
 
-// T3 Code's executable at the same version: the same --version text, and no identity.
+// the upstream application's executable at the same version: the same --version text, and no identity.
 const UPSTREAM_T3 = `case "$1" in
   --version) echo "t3 v${ARCHIVE.archiveVersion}" ;;
   __ssh-helper) exit 1 ;;
@@ -177,8 +177,12 @@ describe("ssh tunnel scripts", () => {
   });
 
   it.each([
-    { host: "T3 Code's t3 at the same version", command: "t3", identity: null },
-    { host: "a chapter command that runs T3 Code", command: "chapter", identity: null },
+    { host: "the upstream application's t3 at the same version", command: "t3", identity: null },
+    {
+      host: "a chapter command that runs the upstream application",
+      command: "chapter",
+      identity: null,
+    },
     { host: "another Chapter version", command: "chapter", identity: `${APP_ID} 9.9.9` },
     {
       host: "Chapter at the same version",
@@ -187,7 +191,7 @@ describe("ssh tunnel scripts", () => {
       reused: true,
     },
   ])(
-    "runs only this Chapter version, never T3 Code from the host or a download: $host",
+    "runs only this Chapter version, never the upstream application from the host or a download: $host",
     ({ command, identity, reused = false }) => {
       const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
       try {
@@ -203,7 +207,7 @@ describe("ssh tunnel scripts", () => {
           NodePath.join(upstreamRuntime, ".install-complete"),
           ARCHIVE.archiveVersion,
         );
-        // T3 Code's archive at this version, as a mirror could serve it, checksum included.
+        // the upstream application's archive at this version, as a mirror could serve it, checksum included.
         const archive = `t3-${ARCHIVE.archiveVersion}-linux-x64.tar.gz`;
         NodeFS.mkdirSync(NodePath.join(root, "release/t3-cli"), { recursive: true });
         executable(NodePath.join(root, "release/t3-cli/t3"), UPSTREAM_T3);

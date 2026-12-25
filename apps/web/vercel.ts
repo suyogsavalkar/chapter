@@ -1,9 +1,10 @@
 import { matchers, routes, type Transform, type VercelConfig } from "@vercel/config/v1";
 
-const ROUTER_HOST = "app.t3.codes";
+const ROUTER_HOST = new URL(process.env.T3CODE_WEB_ROUTER_URL ?? "https://chapter.invalid")
+  .hostname;
 const HOSTED_WEB_CHANNEL_COOKIE = "t3code_web_channel";
-const LATEST_ORIGIN = "https://latest.app.t3.codes";
-const NIGHTLY_ORIGIN = "https://nightly.app.t3.codes";
+const LATEST_ORIGIN = `https://${process.env.T3CODE_WEB_LATEST_DOMAIN ?? "latest.chapter.invalid"}`;
+const NIGHTLY_ORIGIN = `https://${process.env.T3CODE_WEB_NIGHTLY_DOMAIN ?? "nightly.chapter.invalid"}`;
 const CLEAN_CHANNEL_QUERY_TRANSFORMS = [
   {
     type: "request.query",

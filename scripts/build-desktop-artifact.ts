@@ -2881,7 +2881,7 @@ export class UpstreamUpdateRepositoryError extends Schema.TaggedError<UpstreamUp
   { repository: Schema.String },
 ) {
   override get message(): string {
-    return `${this.repository} publishes T3 Code, and its updates would replace ${DESKTOP_APP_NAME}. Set T3CODE_DESKTOP_UPDATE_REPOSITORY to the repository that publishes ${DESKTOP_APP_NAME}.`;
+    return `${this.repository} publishes Chapter, and its updates would replace ${DESKTOP_APP_NAME}. Set T3CODE_DESKTOP_UPDATE_REPOSITORY to the repository that publishes ${DESKTOP_APP_NAME}.`;
   }
 }
 

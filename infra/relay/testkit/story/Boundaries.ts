@@ -737,7 +737,7 @@ const makeFakeExternalHttp = (
               : reply;
         return HttpClientResponse.fromWeb(request, res);
       }
-      if (parsed.hostname === "t3.chat") {
+      if (parsed.hostname === "plans.example.com") {
         logBoundaryCall(`t3chat ${request.method} ${parsed.pathname}`);
         const parsedBody = decodeJsonOrText(bodyText || "{}") as { readonly clerkUserId?: string };
         if (parsed.pathname === "/api/t3code/link") {

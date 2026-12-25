@@ -26,7 +26,7 @@ export const DESKTOP_DATA_DIRNAME = DESKTOP_APP_ID;
 /** Installed executable, Linux package and .desktop entry. */
 export const DESKTOP_EXECUTABLE_NAME = "chapter";
 
-/** The shell command that runs the app's bundled CLI. T3 Code's command is `t3`. */
+/** The shell command that runs the app's bundled CLI. */
 export const DESKTOP_CLI_COMMAND = "chapter";
 
 /** Where Chapter's desktop releases are published. */
@@ -34,8 +34,8 @@ export const RELEASE_REPOSITORY = { owner: "suyogsavalkar", repo: "chapter" } as
 export const RELEASES_URL = `https://github.com/${RELEASE_REPOSITORY.owner}/${RELEASE_REPOSITORY.repo}/releases`;
 
 /**
- * T3 Code's own releases would pass every other update check: Chapter keeps its version numbers,
- * and installing one replaces Chapter with T3 Code. Neither the build nor the updater accepts it.
+ * Upstream releases would pass every other update check: Chapter keeps its version numbers,
+ * and installing one replaces Chapter with the upstream app. Neither the build nor the updater accepts it.
  */
 export const isUpstreamReleaseRepository = (feed: {
   readonly owner?: string | undefined;

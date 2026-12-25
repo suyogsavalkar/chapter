@@ -35,7 +35,7 @@ Lots of apps have gotten bogged down with bad tech decisions and "slop". We regu
 
 ### 3. Remote ready
 
-Chapter's WebSocket layer lets users manage work on another machine. Support direct connections over the local network, Tailscale, and tunnels through T3 Connect.
+Chapter's WebSocket layer lets users manage work on another machine. Support direct connections over the local network, Tailscale, and tunnels through Chapter Connect.
 
 ### 4. Desktop and mobile
 
@@ -163,7 +163,7 @@ Read the matching doc before changing code in that area; code review enforces th
 | Providers & ACP                            | [03_providers.md](docs/internals/03_providers.md)                                                                                                                                                 |
 | Auth, MCP, guest links, assets, security   | [04_environment-auth.md](docs/internals/04_environment-auth.md), [SECURITY.md](SECURITY.md)                                                                                                       |
 | Remote routes, peer links, previews        | [05_remote.md](docs/internals/05_remote.md)                                                                                                                                                       |
-| T3 Connect & relay                         | [06_t3-connect.md](docs/internals/06_t3-connect.md)                                                                                                                                               |
+| Chapter Connect & relay                    | [06_t3-connect.md](docs/internals/06_t3-connect.md)                                                                                                                                               |
 | Server updates & crash recovery            | [07_server-updates.md](docs/internals/07_server-updates.md)                                                                                                                                       |
 | Telemetry & analytics                      | [08_product-analytics.md](docs/internals/08_product-analytics.md)                                                                                                                                 |
 | Client connection & sync runtime           | [09_connection-runtime.md](docs/internals/09_connection-runtime.md)                                                                                                                               |

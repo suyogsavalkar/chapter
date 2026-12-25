@@ -251,13 +251,22 @@ function AgentActivity(
   // dropped), so we size it via a container frame the resizable image fills and
   // tint it through the container's foreground style, which the template image
   // inherits.
-  const renderLogo = (height: number, color: Foreground, modifiers: typeof linkModifiers = []) => (
+  const renderMark = (size: number, color: Foreground, modifiers: typeof linkModifiers = []) => (
     <HStack
-      modifiers={[frame({ width: height * 1.5, height }), foregroundStyle(color), ...modifiers]}
+      modifiers={[frame({ width: size, height: size }), foregroundStyle(color), ...modifiers]}
     >
-      <Image assetName="T3Mark" modifiers={[resizable()]} />
+      <Image assetName="SkipMark" modifiers={[resizable()]} />
     </HStack>
   );
+  // System tints keep only an image's alpha, which would flatten the full-color logo.
+  const renderLogo = (height: number) =>
+    monochrome ? (
+      renderMark(height, primaryForeground)
+    ) : (
+      <HStack modifiers={[frame({ width: height * 1.07, height })]}>
+        <Image assetName="Skip" modifiers={[resizable()]} />
+      </HStack>
+    );
 
   return {
     banner: (
@@ -273,7 +282,7 @@ function AgentActivity(
       >
         <ZStack>
           <HStack spacing={0} alignment="center">
-            {renderLogo(13, primaryForeground)}
+            {renderLogo(17)}
             <Spacer minLength={0} />
           </HStack>
           <HStack spacing={6} alignment="center">
@@ -314,7 +323,7 @@ function AgentActivity(
     bannerSmall: (
       <VStack alignment="leading" spacing={5} modifiers={[padding({ all: 10 })]}>
         <HStack spacing={7} alignment="center">
-          {renderLogo(14, primaryForeground)}
+          {renderLogo(17)}
           <Text
             modifiers={[
               font({ weight: "bold", size: 13 }),
@@ -345,7 +354,7 @@ function AgentActivity(
         ) : null}
       </VStack>
     ),
-    compactLeading: renderLogo(14, tint, linkModifiers),
+    compactLeading: renderMark(17, tint, linkModifiers),
     // While agents are only working, stay quiet: the thread list's Working
     // glyph marks the activity without a count. Labels appear only for
     // attention or outcomes.
@@ -383,10 +392,10 @@ function AgentActivity(
     ),
     minimal: heroRow
       ? renderGlyph(phaseSymbol(heroRow.phase), 13, phaseTint(heroRow.phase), linkModifiers)
-      : renderLogo(11, tint, linkModifiers),
+      : renderMark(16, tint, linkModifiers),
     expandedLeading: (
       <HStack spacing={5} alignment="center" modifiers={[padding({ leading: 4, vertical: 4 })]}>
-        {renderLogo(15, tint)}
+        {renderMark(17, tint)}
         <Text modifiers={[font({ weight: "bold", size: 13 }), foregroundStyle(tint)]}>
           {allDone || environment.isStale ? activeLabel : `${props.activeCount}`}
         </Text>

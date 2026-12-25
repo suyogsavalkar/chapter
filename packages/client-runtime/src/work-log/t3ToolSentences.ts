@@ -1,7 +1,7 @@
 import { msg, select, part, type Msg } from "gt-i18n";
 
 /**
- * Whole sentences for each T3 MCP tool row, keyed by the tool's labels from
+ * Whole sentences for each Chapter MCP tool row, keyed by the tool's labels from
  * `@t3tools/shared/t3McpToolPresentation`.
  */
 export interface T3ToolSentence {
@@ -604,29 +604,29 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
         msg`${select(
           { status },
           {
-            inProgress: "Creating T3 threads",
-            completed: "Created T3 threads",
-            failed: "Failed to create T3 threads",
-            declined: "Declined to create T3 threads",
-            stopped: "Stopped creating T3 threads",
-            other: "Creating T3 threads",
+            inProgress: "Creating Chapter threads",
+            completed: "Created Chapter threads",
+            failed: "Failed to create Chapter threads",
+            declined: "Declined to create Chapter threads",
+            stopped: "Stopped creating Chapter threads",
+            other: "Creating Chapter threads",
           },
         )}`,
     },
   ],
   [
-    "Start\nStarting\nStarted\na T3 thread",
+    "Start\nStarting\nStarted\na Chapter thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Starting a T3 thread",
-            completed: "Started a T3 thread",
-            failed: "Failed to start a T3 thread",
-            declined: "Declined to start a T3 thread",
-            stopped: "Stopped starting a T3 thread",
-            other: "Starting a T3 thread",
+            inProgress: "Starting a Chapter thread",
+            completed: "Started a Chapter thread",
+            failed: "Failed to start a Chapter thread",
+            declined: "Declined to start a Chapter thread",
+            stopped: "Stopped starting a Chapter thread",
+            other: "Starting a Chapter thread",
           },
         )}`,
     },
@@ -638,63 +638,63 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
         msg`${select(
           { status },
           {
-            inProgress: "Listing T3 threads",
-            completed: "Listed T3 threads",
-            failed: "Failed to list T3 threads",
-            declined: "Declined to list T3 threads",
-            stopped: "Stopped listing T3 threads",
-            other: "Listing T3 threads",
+            inProgress: "Listing Chapter threads",
+            completed: "Listed Chapter threads",
+            failed: "Failed to list Chapter threads",
+            declined: "Declined to list Chapter threads",
+            stopped: "Stopped listing Chapter threads",
+            other: "Listing Chapter threads",
           },
         )}`,
     },
   ],
   [
-    "Read\nReading\nRead\na T3 thread",
+    "Read\nReading\nRead\na Chapter thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Reading a T3 thread",
-            completed: "Read a T3 thread",
-            failed: "Failed to read a T3 thread",
-            declined: "Declined to read a T3 thread",
-            stopped: "Stopped reading a T3 thread",
-            other: "Reading a T3 thread",
+            inProgress: "Reading a Chapter thread",
+            completed: "Read a Chapter thread",
+            failed: "Failed to read a Chapter thread",
+            declined: "Declined to read a Chapter thread",
+            stopped: "Stopped reading a Chapter thread",
+            other: "Reading a Chapter thread",
           },
         )}`,
     },
   ],
   [
-    "Send\nSending\nSent\nto a T3 thread",
+    "Send\nSending\nSent\nto a Chapter thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Sending to a T3 thread",
-            completed: "Sent to a T3 thread",
-            failed: "Failed to send to a T3 thread",
-            declined: "Declined to send to a T3 thread",
-            stopped: "Stopped sending to a T3 thread",
-            other: "Sending to a T3 thread",
+            inProgress: "Sending to a Chapter thread",
+            completed: "Sent to a Chapter thread",
+            failed: "Failed to send to a Chapter thread",
+            declined: "Declined to send to a Chapter thread",
+            stopped: "Stopped sending to a Chapter thread",
+            other: "Sending to a Chapter thread",
           },
         )}`,
     },
   ],
   [
-    "Wait\nWaiting\nWaited\nfor a T3 thread",
+    "Wait\nWaiting\nWaited\nfor a Chapter thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Waiting for a T3 thread",
-            completed: "Waited for a T3 thread",
-            failed: "Failed to wait for a T3 thread",
-            declined: "Declined to wait for a T3 thread",
-            stopped: "Stopped waiting for a T3 thread",
-            other: "Waiting for a T3 thread",
+            inProgress: "Waiting for a Chapter thread",
+            completed: "Waited for a Chapter thread",
+            failed: "Failed to wait for a Chapter thread",
+            declined: "Declined to wait for a Chapter thread",
+            stopped: "Stopped waiting for a Chapter thread",
+            other: "Waiting for a Chapter thread",
           },
         )}`,
     },
@@ -734,18 +734,18 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Interrupt\nInterrupting\nRequested an interrupt of\na T3 thread",
+    "Interrupt\nInterrupting\nRequested an interrupt of\na Chapter thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Interrupting a T3 thread",
-            completed: "Requested an interrupt of a T3 thread",
-            failed: "Failed to interrupt a T3 thread",
-            declined: "Declined to interrupt a T3 thread",
-            stopped: "Stopped interrupting a T3 thread",
-            other: "Interrupting a T3 thread",
+            inProgress: "Interrupting a Chapter thread",
+            completed: "Requested an interrupt of a Chapter thread",
+            failed: "Failed to interrupt a Chapter thread",
+            declined: "Declined to interrupt a Chapter thread",
+            stopped: "Stopped interrupting a Chapter thread",
+            other: "Interrupting a Chapter thread",
           },
         )}`,
     },
@@ -1539,12 +1539,12 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
         msg`${select(
           { status },
           {
-            inProgress: "Updating T3 thread metadata",
-            completed: "Updated T3 thread metadata",
-            failed: "Failed to update T3 thread metadata",
-            declined: "Declined to update T3 thread metadata",
-            stopped: "Stopped updating T3 thread metadata",
-            other: "Updating T3 thread metadata",
+            inProgress: "Updating Chapter thread metadata",
+            completed: "Updated Chapter thread metadata",
+            failed: "Failed to update Chapter thread metadata",
+            declined: "Declined to update Chapter thread metadata",
+            stopped: "Stopped updating Chapter thread metadata",
+            other: "Updating Chapter thread metadata",
           },
         )}`,
     },
@@ -1998,12 +1998,12 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
         msg`${select(
           { status },
           {
-            inProgress: "Writing T3 feedback",
-            completed: "Wrote T3 feedback",
-            failed: "Failed to write T3 feedback",
-            declined: "Declined to write T3 feedback",
-            stopped: "Stopped writing T3 feedback",
-            other: "Writing T3 feedback",
+            inProgress: "Writing Chapter feedback",
+            completed: "Wrote Chapter feedback",
+            failed: "Failed to write Chapter feedback",
+            declined: "Declined to write Chapter feedback",
+            stopped: "Stopped writing Chapter feedback",
+            other: "Writing Chapter feedback",
           },
         )}`,
     },
@@ -2015,12 +2015,12 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
         msg`${select(
           { status },
           {
-            inProgress: "Searching T3 tools",
-            completed: "Searched T3 tools",
-            failed: "Failed to search T3 tools",
-            declined: "Declined to search T3 tools",
-            stopped: "Stopped searching T3 tools",
-            other: "Searching T3 tools",
+            inProgress: "Searching Chapter tools",
+            completed: "Searched Chapter tools",
+            failed: "Failed to search Chapter tools",
+            declined: "Declined to search Chapter tools",
+            stopped: "Stopped searching Chapter tools",
+            other: "Searching Chapter tools",
           },
         )}`,
     },

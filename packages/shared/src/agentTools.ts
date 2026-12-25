@@ -25,7 +25,7 @@ export function isT3McpServer(
 }
 
 /**
- * Whether T3's agent sessions skip the agent's own server `name`. A server T3 gives agents has its
+ * Whether Chapter's agent sessions skip the agent's own server `name`. A server T3 gives agents has its
  * own switch in `mcpServers`, so the list never reaches it.
  */
 export function isAgentMcpServerOff(
