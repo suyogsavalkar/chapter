@@ -137,49 +137,62 @@ export const SETTINGS_NAV_LABELS: Readonly<Record<SettingsPath, string | Msg>> =
 };
 
 type SettingsNavGroup = {
-  readonly heading: string;
-  readonly headingHidden?: true;
+  readonly id: string;
+  readonly heading: string | Msg;
+  /** Starts folded, and opens when one of its pages does. */
+  readonly collapsible?: true;
   readonly paths: ReadonlyArray<SettingsPath>;
 };
 
-/** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
+/**
+ * Sidebar order, matching mobile's `settings-groups.ts`. Mobile's Account group has no page here:
+ * the sidebar footer holds the account.
+ */
 const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
+    id: "ai-connections",
+    heading: msg("AI connections"),
+    paths: ["/settings/providers"],
+  },
+  {
+    id: "apps-and-computers",
+    heading: msg("Apps & computers"),
+    paths: ["/settings/tools", "/settings/connections", "/settings/browser", "/settings/devices"],
+  },
+  {
+    id: "privacy-and-permissions",
+    heading: msg("Privacy & permissions"),
+    paths: ["/settings/access", "/settings/secrets"],
+  },
+  {
+    id: "preferences",
     heading: msg("Preferences"),
-    headingHidden: true,
     paths: [
       "/settings/general",
       "/settings/appearance",
       "/settings/chat",
-      "/settings/diffs",
-      "/settings/keybindings",
       "/settings/voice",
-      "/settings/snap-shot",
+      "/settings/keybindings",
+      "/settings/archived",
     ],
   },
   {
-    heading: msg("Agents"),
+    id: "advanced",
+    heading: msg({ context: "settings section" })`Advanced`,
+    collapsible: true,
     paths: [
-      "/settings/providers",
-      "/settings/tools",
+      "/settings/projects",
+      "/settings/source-control",
+      "/settings/worktrees",
+      "/settings/diffs",
       "/settings/threads",
-      "/settings/browser",
-      "/settings/devices",
       "/settings/scheduled-tasks",
+      "/settings/snap-shot",
+      "/settings/diagnostics",
+      "/settings/maintenance",
+      "/settings/labs",
+      "/settings/about",
     ],
-  },
-  {
-    heading: msg("Code"),
-    paths: ["/settings/projects", "/settings/source-control", "/settings/worktrees"],
-  },
-  {
-    heading: msg("Connections"),
-    paths: ["/settings/connections", "/settings/access", "/settings/secrets"],
-  },
-  {
-    heading: msg("More"),
-    headingHidden: true,
-    paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
   },
 ];
 

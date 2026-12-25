@@ -10,6 +10,7 @@ import type { SettingsPageTarget } from "./components/settings-page-targets";
 /** What each page holds besides its row's label, so search finds a setting by its own name. */
 const SETTINGS_SEARCH_TERMS = {
   account: [
+    msg({ context: "settings search keyword" })`connections`,
     msg({ context: "settings search keyword" })`sign in`,
     msg({ context: "settings search keyword" })`sign out`,
     msg({ context: "settings search keyword" })`login`,
@@ -27,6 +28,7 @@ const SETTINGS_SEARCH_TERMS = {
     "tailscale",
   ],
   SettingsAccess: [
+    msg({ context: "settings search keyword" })`connections`,
     msg({ context: "settings search keyword" })`pair`,
     msg({ context: "settings search keyword" })`pairing link`,
     msg({ context: "settings search keyword" })`QR code`,
@@ -36,6 +38,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`permissions`,
   ],
   SettingsNotifications: [
+    msg({ context: "settings search keyword" })`connections`,
     msg({ context: "settings search keyword" })`push`,
     msg({ context: "settings search keyword" })`alerts`,
     msg({ context: "settings search keyword" })`live activity`,
@@ -135,6 +138,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("Speech API key"),
   ],
   SettingsTools: [
+    msg({ context: "settings search keyword" })`agents`,
     "mcp",
     msg({ context: "settings search keyword" })`MCP servers`,
     msg({ context: "settings search keyword" })`sign in`,
@@ -144,6 +148,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`connector`,
   ],
   SettingsScheduledTasks: [
+    msg({ context: "settings search keyword" })`agents`,
     msg({ context: "settings search keyword" })`automations`,
     msg({ context: "settings search keyword" })`schedule`,
     "cron",
@@ -151,6 +156,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`webhook`,
   ],
   SettingsProjectOverview: [
+    msg({ context: "settings search keyword" })`code`,
     msg({ context: "settings search keyword" })`project`,
     msg({ context: "settings search keyword" })`overview`,
     msg({ context: "settings search keyword" })`checkouts`,
@@ -173,6 +179,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`last project`,
   ],
   SettingsThreads: [
+    msg({ context: "settings search keyword" })`agents`,
     msg({ context: "settings search keyword" })`new threads`,
     msg({ context: "settings search keyword" })`default workspace`,
     msg({ context: "settings search keyword" })`default permissions`,
@@ -216,6 +223,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`unarchive`,
   ],
   SettingsProviderAccounts: [
+    msg({ context: "settings search keyword" })`agents`,
     msg({ context: "settings search keyword" })`provider accounts`,
     "codex",
     "claude",
@@ -230,6 +238,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`models`,
   ],
   SettingsEnvironmentSourceControl: [
+    msg({ context: "settings search keyword" })`code`,
     msg("Source control providers"),
     "git",
     msg({ context: "settings search keyword" })`pull requests`,
@@ -241,6 +250,7 @@ const SETTINGS_SEARCH_TERMS = {
     "ghq",
   ],
   SettingsWorktrees: [
+    msg({ context: "settings search keyword" })`code`,
     msg({ context: "settings search keyword" })`worktree`,
     msg({ context: "settings search keyword" })`branch naming`,
     msg({ context: "settings search keyword" })`branch prefix`,

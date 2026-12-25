@@ -13,6 +13,7 @@ import {
   ArchiveIcon,
   FlaskConicalIcon,
   BotIcon,
+  ChevronRightIcon,
   PlugIcon,
   createLucideIcon,
   CalendarClockIcon,
@@ -33,6 +34,7 @@ import {
   Settings2Icon,
   ShieldCheckIcon,
   SmartphoneIcon,
+  StethoscopeIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
@@ -101,7 +103,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   Record<SettingsPath, ComponentType<{ className?: string }>>
 > = {
   "/settings/general": Settings2Icon,
-  "/settings/diagnostics": WrenchIcon,
+  "/settings/diagnostics": StethoscopeIcon,
   "/settings/voice": MicIcon,
   "/settings/appearance": PaletteIcon,
   "/settings/chat": MessageSquareTextIcon,
@@ -128,11 +130,10 @@ const SETTINGS_SECTION_ICONS: Readonly<
 
 // Detail pages without a nav entry highlight the page that links to them.
 const SETTINGS_DETAIL_PAGE_PARENTS: Readonly<Record<string, SettingsPath>> = {
-  "/settings/diagnostics": "/settings/maintenance",
   "/settings/open-source-licenses": "/settings/about",
 };
 
-function scrollResultIntoView(row: HTMLElement | null) {
+function scrollRowIntoView(row: HTMLElement | null) {
   row?.scrollIntoView({ block: "nearest" });
 }
 
@@ -160,6 +161,16 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const mcpIssues = useAtomValue(mcpFailuresByEnvironmentAtom);
   const searchableItems = useAvailableSettingsSearchItems();
   const navGroups = settingsNavGroups(useHasSecretProvidersEnvironment());
+  const isActivePath = (to: SettingsPath) => activePath === to || activePath.startsWith(`${to}/`);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  // Opening a page inside the folded group unfolds it; the user can still fold it again.
+  const [seenActivePath, setSeenActivePath] = useState<string | null>(null);
+  if (seenActivePath !== activePath) {
+    setSeenActivePath(activePath);
+    if (navGroups.some((group) => group.collapsible && group.paths.some(isActivePath))) {
+      setAdvancedOpen(true);
+    }
+  }
   const results = searchSettings(query, searchableItems, m);
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;
@@ -403,7 +414,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                     role="presentation"
                     ref={
                       scrollActiveResult && index === activeResultIndex
-                        ? scrollResultIntoView
+                        ? scrollRowIntoView
                         : undefined
                     }
                   >
@@ -454,7 +465,10 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                     </SidebarMenuItem>
                   </SidebarMenu>
                 )}
-                <div onKeyDown={handleSettingsSectionKeyDown} className="flex flex-col gap-4">
+                <div
+                  onKeyDown={handleSettingsSectionKeyDown}
+                  className="flex flex-col gap-4 md:pt-2"
+                >
                   {mcpIssues.map(({ environmentId, label, failures }) => {
                     const count = new Set(
                       failures.map(({ definedBy, projectId, name }) =>
@@ -506,51 +520,78 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       </SidebarMenu>
                     );
                   })}
-                  {navGroups.map((group, index) => (
+                  {navGroups.map((group) => (
                     <div
-                      key={group.heading}
+                      key={group.id}
                       className="flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4 max-md:first:border-t-0 max-md:first:pt-0"
                     >
-                      <h3
-                        id={`settings-nav-group-${index}`}
-                        className={cn(
-                          "px-2 text-xs font-medium text-sidebar-muted-foreground/80",
-                          group.headingHidden ? "sr-only" : !compactSearchOpen && "max-md:sr-only",
-                        )}
-                      >
-                        {m(group.heading)}
-                      </h3>
+                      {group.collapsible ? (
+                        <h3 id={`settings-nav-group-${group.id}`}>
+                          <SidebarMenuButton
+                            data-settings-section={group.id}
+                            aria-expanded={advancedOpen}
+                            onClick={() => setAdvancedOpen(!advancedOpen)}
+                          >
+                            <ChevronRightIcon
+                              className={cn(
+                                "transition-transform duration-150 motion-reduce:transition-none",
+                                advancedOpen && "rotate-90",
+                              )}
+                            />
+                            <span
+                              className={cn("truncate", !compactSearchOpen && "max-md:sr-only")}
+                            >
+                              {m(group.heading)}
+                            </span>
+                          </SidebarMenuButton>
+                        </h3>
+                      ) : (
+                        <h3
+                          id={`settings-nav-group-${group.id}`}
+                          className={cn(
+                            "px-2 text-xs font-medium text-sidebar-muted-foreground/80",
+                            !compactSearchOpen && "max-md:sr-only",
+                          )}
+                        >
+                          {m(group.heading)}
+                        </h3>
+                      )}
                       {/* The heading stays outside the group it names so NVDA does not read the name twice. */}
-                      <div role="group" aria-labelledby={`settings-nav-group-${index}`}>
-                        <SidebarMenu>
-                          {group.paths.map((to) => {
-                            const Icon = SETTINGS_SECTION_ICONS[to];
-                            const isActive = activePath === to || activePath.startsWith(`${to}/`);
-                            return (
-                              <SidebarMenuItem key={to}>
-                                <SidebarMenuButton
-                                  data-settings-section={to}
-                                  aria-current={isActive ? "page" : undefined}
-                                  isActive={isActive}
-                                  onPointerEnter={() => preloadSection(to)}
-                                  onFocus={() => preloadSection(to)}
-                                  onClick={() => handleSectionClick(to)}
+                      {group.collapsible && !advancedOpen ? null : (
+                        <div role="group" aria-labelledby={`settings-nav-group-${group.id}`}>
+                          <SidebarMenu>
+                            {group.paths.map((to) => {
+                              const Icon = SETTINGS_SECTION_ICONS[to];
+                              const isActive = isActivePath(to);
+                              return (
+                                <SidebarMenuItem
+                                  key={to}
+                                  ref={isActive ? scrollRowIntoView : undefined}
                                 >
-                                  <Icon />
-                                  <span
-                                    className={cn(
-                                      "truncate",
-                                      !compactSearchOpen && "max-md:sr-only",
-                                    )}
+                                  <SidebarMenuButton
+                                    data-settings-section={to}
+                                    aria-current={isActive ? "page" : undefined}
+                                    isActive={isActive}
+                                    onPointerEnter={() => preloadSection(to)}
+                                    onFocus={() => preloadSection(to)}
+                                    onClick={() => handleSectionClick(to)}
                                   >
-                                    {m(SETTINGS_NAV_LABELS[to])}
-                                  </span>
-                                </SidebarMenuButton>
-                              </SidebarMenuItem>
-                            );
-                          })}
-                        </SidebarMenu>
-                      </div>
+                                    <Icon />
+                                    <span
+                                      className={cn(
+                                        "truncate",
+                                        !compactSearchOpen && "max-md:sr-only",
+                                      )}
+                                    >
+                                      {m(SETTINGS_NAV_LABELS[to])}
+                                    </span>
+                                  </SidebarMenuButton>
+                                </SidebarMenuItem>
+                              );
+                            })}
+                          </SidebarMenu>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

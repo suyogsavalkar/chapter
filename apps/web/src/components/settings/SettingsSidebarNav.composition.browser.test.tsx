@@ -140,7 +140,7 @@ it("navigates from a section label in the compact search overlay and closes on b
   await expect.element(page.getByRole("button", { name: "Search settings" })).toBeVisible();
 
   await page.getByRole("button", { name: "Search settings" }).click();
-  await page.getByRole("heading", { name: "Agents" }).click();
+  await page.getByRole("heading", { name: "AI connections" }).click();
   await expect.element(page.getByRole("button", { name: "Search settings" })).toBeVisible();
 
   let documentEscapes = 0;
@@ -165,4 +165,41 @@ it("navigates from a section label in the compact search overlay and closes on b
   await search.click();
   await userEvent.keyboard("{Escape}");
   expect(documentEscapes).toBe(1);
+});
+
+it("folds Advanced until one of its pages opens, and keeps its settings searchable", async () => {
+  const labs: SettingsSearchItem = { id: "labs", title: "Workflows", to: "/settings/labs" };
+  setup([THEME_ITEM, labs]);
+  const nav = (pathname: string) => (
+    <SidebarProvider defaultOpen>
+      <SettingsSidebarNav pathname={pathname} />
+    </SidebarProvider>
+  );
+  await using screen = await render(nav("/settings/general"), { router: "/settings/general" });
+  const advanced = page.getByRole("button", { name: "Advanced" });
+  const worktrees = page.getByRole("button", { name: "Worktrees" });
+
+  await expect.element(advanced).toHaveAttribute("aria-expanded", "false");
+  await expect.element(worktrees).not.toBeInTheDocument();
+  await advanced.click();
+  await expect.element(worktrees).toBeVisible();
+  await advanced.click();
+  await expect.element(worktrees).not.toBeInTheDocument();
+
+  const search = page.getByRole("combobox", { name: "Search settings" });
+  await search.fill("workflows");
+  await expect.element(page.getByRole("option", { name: /Workflows/ })).toBeVisible();
+  await search.fill("");
+  await expect.element(worktrees).not.toBeInTheDocument();
+
+  await screen.rerender(nav("/settings/worktrees"));
+  await expect.element(worktrees).toBeInViewport();
+  await expect.element(worktrees).toHaveAttribute("aria-current", "page");
+  await advanced.click();
+  await expect.element(worktrees).not.toBeInTheDocument();
+  // A detail page without its own row opens the group of the page that links to it.
+  await screen.rerender(nav("/settings/open-source-licenses"));
+  await expect
+    .element(page.getByRole("button", { name: "About" }))
+    .toHaveAttribute("aria-current", "page");
 });
