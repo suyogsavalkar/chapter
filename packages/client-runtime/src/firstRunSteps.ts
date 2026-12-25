@@ -1,4 +1,5 @@
 import type { subscriptionReadiness } from "./state/subscriptionReadiness.ts";
+import type { WorkspaceState } from "./state/workspace.ts";
 
 export const FIRST_RUN_STEPS = ["connect", "name", "chat"] as const;
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number];
@@ -55,4 +56,32 @@ export function canCreateFirstAssistant(input: {
   readonly busy: boolean;
 }): boolean {
   return !input.busy && input.subscription === "ready" && input.name.trim().length > 0;
+}
+
+/**
+ * Whether a client that just connected its first computer should help name an assistant. It waits
+ * until every connecting computer has listed its threads, since any thread means the user is not
+ * new: then the offer is dropped for good.
+ */
+export function firstAssistantOffer(
+  workspace: Pick<
+    WorkspaceState,
+    | "isLoadingConnections"
+    | "hasReadyEnvironment"
+    | "hasConnectingEnvironment"
+    | "hasLoadedShellSnapshot"
+    | "hasPendingShellSnapshot"
+    | "hasSyncingConnectedEnvironment"
+  >,
+  threadCount: number,
+): "wait" | "offer" | "drop" {
+  if (threadCount > 0) return "drop";
+  const listed =
+    !workspace.isLoadingConnections &&
+    workspace.hasReadyEnvironment &&
+    workspace.hasLoadedShellSnapshot &&
+    !workspace.hasConnectingEnvironment &&
+    !workspace.hasPendingShellSnapshot &&
+    !workspace.hasSyncingConnectedEnvironment;
+  return listed ? "offer" : "wait";
 }
