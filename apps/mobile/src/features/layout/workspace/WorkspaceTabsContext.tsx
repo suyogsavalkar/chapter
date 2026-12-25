@@ -59,7 +59,7 @@ export function useWorkspaceTabs() {
 
 type MobilePreferencesResult = Atom.Type<typeof mobilePreferencesAtom>;
 
-/** Moves the selection off a tab the user has hidden or that no longer exists. */
+/** Starts on the first shown tab when the user has hidden the thread list. */
 function resolveWorkspaceTabsSelection(
   state: WorkspaceTabsState,
   preferences: MobilePreferencesResult,

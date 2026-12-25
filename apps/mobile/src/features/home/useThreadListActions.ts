@@ -1,6 +1,7 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { threadListRole } from "@t3tools/client-runtime/state/assistant-list";
 import { getThreadListOrderedSection } from "@t3tools/client-runtime/state/thread-list";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./thread-undo-notice";
@@ -886,9 +887,12 @@ export function useThreadListActions(): {
       );
       return false;
     }
+    // A step moves past the row shown beside it; a named destination comes from a list of both.
+    const role = typeof direction === "string" ? threadListRole(thread) : undefined;
     const ordered = getThreadListOrderedSection({
       threads: shells,
       section,
+      role,
       now: new Date().toISOString(),
       queuedThreadKeys: appAtomRegistry.get(queuedThreadKeysAtom),
     });
@@ -920,6 +924,7 @@ export function useThreadListActions(): {
       : beginPendingThreadOrder(
           createPendingThreadOrder({
             section,
+            role,
             ordered,
             movedId: scopedThreadKey(thread.environmentId, thread.id),
             direction,

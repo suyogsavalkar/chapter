@@ -714,6 +714,7 @@ it("anchors a scrolled thread list only when new active chats are inserted", () 
   const list = (ids: ReadonlyArray<ReturnType<typeof row>>) =>
     buildThreadListRowItems({
       items: ids,
+      assistants: { count: 0, state: "none" },
       pendingTasks: [],
       settledCount: 1,
       settledShelfExpanded: true,

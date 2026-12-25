@@ -96,6 +96,7 @@ import {
   ThreadListGroupHeader,
   ThreadListPendingRow,
   ThreadListRow,
+  ThreadListSectionDivider,
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
@@ -105,7 +106,13 @@ import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
-import { isThreadListRowItem, type ThreadListRowItem } from "./threadList";
+import { ThreadListAssistantsHeader } from "./thread-list-assistants";
+import { ThreadListMoreRow } from "./thread-list-more-row";
+import {
+  isThreadListRowItem,
+  listsOnlyAssistantsHeader,
+  type ThreadListRowItem,
+} from "./threadList";
 import {
   insertThreadListShelfSpacer,
   ThreadListShelfSpacer,
@@ -414,6 +421,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       actions: threadListActions,
       onBeforeEnterSelection: () => openSwipeableRef.current?.close(),
     });
+  const showAddEnvironment =
+    !catalogState.isLoadingConnections &&
+    !catalogState.hasReadyEnvironment &&
+    !catalogState.hasConnectingEnvironment;
+  const listsNoThreads = listsOnlyAssistantsHeader(threadListItems);
   const baseListItems: readonly Exclude<SidebarListItem, ThreadListShelfSpacerItem>[] =
     settledShelfExpanded && threadListLayout.hiddenSettledCount > 0
       ? [
@@ -429,7 +441,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 : {}),
           },
         ]
-      : threadListItems;
+      : listsNoThreads && (catalogState.isLoadingConnections || showAddEnvironment)
+        ? []
+        : threadListItems;
   const listItems: readonly SidebarListItem[] = insertThreadListShelfSpacer(baseListItems);
   const iosListPaddingBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
   const androidListPaddingBottom = Math.max(
@@ -536,6 +550,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     rowLayout,
     threadSwipes,
     listedThreadGroups,
+    selectedProjectKey,
   };
   const sidebarItemsAreEqual = (previous: SidebarListItem, item: SidebarListItem): boolean => {
     if (previous.type === "list-shelf-spacer" && item.type === "list-shelf-spacer") {
@@ -564,6 +579,22 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     switch (item.type) {
       case "list-shelf-spacer":
         return <ThreadListShelfSpacer store={shelfAnchor.store} />;
+      case "list-assistants":
+        return (
+          <ThreadListAssistantsHeader
+            state={item.state}
+            pane="sidebar"
+            projectRefs={selectedProjectScope?.projectRefs ?? null}
+            selectedThreadKey={selectedThreadKey}
+          />
+        );
+      case "list-threads-label":
+        return (
+          <ThreadListSectionDivider
+            label={gt({ context: "thread list section" })`Threads`}
+            pane="sidebar"
+          />
+        );
       case "list-pending": {
         const pendingScopeKey = scopedProjectKey(
           item.pendingTask.environmentId,
@@ -810,10 +841,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       }}
     />
   );
-  const showAddEnvironment =
-    !catalogState.isLoadingConnections &&
-    !catalogState.hasReadyEnvironment &&
-    !catalogState.hasConnectingEnvironment;
   const listEmpty = (
     <View>
       <Text
@@ -849,6 +876,13 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         </View>
       ) : null}
     </View>
+  );
+
+  const listFooter = searching ? null : (
+    <>
+      {listsNoThreads && listItems.length > 0 && selectedProjectScope !== null ? listEmpty : null}
+      <ThreadListMoreRow pane="sidebar" />
+    </>
   );
 
   const recentSearchesOverlay = (
@@ -906,6 +940,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
                 ListEmptyComponent={listEmpty}
+                ListFooterComponent={listFooter}
               />
             </GestureDetector>
           </SwipeableScrollGateProvider>
@@ -970,6 +1005,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
                 ListEmptyComponent={listEmpty}
+                ListFooterComponent={listFooter}
               />
             </GestureDetector>
           </SwipeableScrollGateProvider>
