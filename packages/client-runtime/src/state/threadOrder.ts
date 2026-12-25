@@ -1,7 +1,9 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { mSource, msg, type M } from "gt-i18n";
 
+import type { ThreadListRole } from "./assistantList.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
+import { listedGroup } from "./threadGroups.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import {
   activeOrderKeyAt,
@@ -61,7 +63,7 @@ export type OrderRow = Pick<
 > &
   // A group member's move is dated, so it does not drag members created before it.
   Partial<Pick<EnvironmentThreadShell, "activeOrderAt">> &
-  Partial<Pick<EnvironmentThreadShell, "group">>;
+  Partial<Pick<EnvironmentThreadShell, "group" | "threadRole">>;
 
 /**
  * The list keeps a group's members together at its first member's place, so
@@ -75,7 +77,10 @@ function resolveStep(
 ): { readonly movedId: string; readonly destination: ThreadMoveDestination } | null {
   if (typeof direction !== "string") return { movedId, destination: direction };
   if (index < 0) return null;
-  const groupAt = (at: number) => ordered[at]?.group?.id;
+  const groupAt = (at: number) => {
+    const row = ordered[at];
+    return row && listedGroup(row)?.id;
+  };
   const lead = (at: number) => {
     let start = at;
     while (groupAt(start) !== undefined && groupAt(start - 1) === groupAt(start)) start -= 1;
@@ -112,6 +117,8 @@ function resolveStep(
 
 export interface PendingThreadOrder {
   readonly section: "pinned" | "active";
+  /** The part of the list the move ran in; unset when it ran over the whole section. */
+  readonly role?: ThreadListRole | undefined;
   readonly orderedIds: readonly string[];
   readonly before: ReadonlyMap<string, ReturnType<typeof savedOrder>>;
   readonly assignments: ReadonlyMap<string, string>;
@@ -132,7 +139,7 @@ function savedOrder(row: OrderRow, section: PendingThreadOrder["section"]) {
   return {
     key: storedKey(row, section),
     anchor: section === "pinned" ? (row.pinnedAt ?? "") : (row.unsettledAt ?? row.createdAt),
-    group: row.group?.id ?? null,
+    group: listedGroup(row)?.id ?? null,
   };
 }
 
@@ -311,6 +318,7 @@ export function computeThreadMoveAvailability(input: {
 
 export function createPendingThreadOrder(input: {
   readonly section: PendingThreadOrder["section"];
+  readonly role?: PendingThreadOrder["role"];
   readonly ordered: readonly OrderRow[];
   readonly movedId: string;
   readonly direction: ThreadMoveDestination;
@@ -322,6 +330,7 @@ export function createPendingThreadOrder(input: {
   if (!orderedIds) throw new Error("Cannot begin an invalid thread move");
   return {
     section: input.section,
+    role: input.role,
     orderedIds,
     // Grouped rows' sort keys move when another member saves, so the hold tracks saved keys.
     before: new Map(input.ordered.map((row) => [rowId(row), savedOrder(row, input.section)])),

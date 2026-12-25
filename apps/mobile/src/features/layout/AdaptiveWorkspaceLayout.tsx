@@ -122,7 +122,7 @@ import {
 import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 import { AndroidHingeObserver } from "../../native/AndroidHingeObserver";
 import { WindowHingeContext } from "../../native/window-hinge-context";
-import { useAndroidWorkspaceRoot } from "./workspace/AndroidWorkspaceTabsProvider";
+import { useAndroidWorkspaceRoot } from "./workspace/RootWorkspaceTabsProvider";
 import { dispatchRootStackReset, rootStackState } from "../../lib/root-stack-reset";
 import {
   currentWorkspaceSelections,
@@ -293,7 +293,7 @@ function AdaptiveWorkspaceLayoutContent(
   const nativeMetrics = useNativeLayoutMetrics();
   const { width: viewportWidth, height } = nativeMetrics ?? windowDimensions;
   const pathname = props.pathname;
-  const workspace = useWorkspaceTabControls();
+  const workspace = useWorkspaceTabControls()!;
   const selectedTabUsesColumns = useWorkspaceTabsSelector((state) =>
     workspaceUsesColumns(state.selectedTab),
   );
@@ -604,7 +604,9 @@ function AdaptiveWorkspaceLayoutContent(
       setFileInspectorPreferredVisible(false);
       setInspectorSheetRoute(null);
       if (layout.variant === "medium") setPrimarySidebarVisible(false);
-      workspace?.dispatch({ type: "select", tab: workspaceTabOf(detail.name) });
+      // On iOS a page opens inside the tab that shows it, so Back returns to that tab's list.
+      if (Platform.OS === "android")
+        workspace.dispatch({ type: "select", tab: workspaceTabOf(detail.name) });
       // A chat the user selects is theirs, also when the app had reopened that same chat.
       if (detail.name === "Thread") markWorkspaceThreadReopened(undefined);
       startOpeningDetail(detail);

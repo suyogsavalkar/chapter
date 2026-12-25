@@ -18,6 +18,8 @@ export type ThreadListRowItem = SharedThreadListRowItem<PendingNewTask>;
 
 export function isThreadListRowItem(value: { readonly type: string }): value is ThreadListRowItem {
   return (
+    value.type === "list-assistants" ||
+    value.type === "list-threads-label" ||
     value.type === "list-thread" ||
     value.type === "list-group" ||
     value.type === "list-pending" ||
@@ -27,6 +29,11 @@ export function isThreadListRowItem(value: { readonly type: string }): value is 
     value.type === "list-snoozed-shelf" ||
     value.type === "list-settled-shelf"
   );
+}
+
+/** Whether the Assistants section heads an otherwise empty list. */
+export function listsOnlyAssistantsHeader(items: ReadonlyArray<ThreadListRowItem>): boolean {
+  return items.length === 1 && items[0]?.type === "list-assistants";
 }
 
 export function resolveThreadListSnoozePresetsByEnvironment(

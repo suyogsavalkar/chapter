@@ -247,6 +247,27 @@ async function createAssistant(
 }
 
 /**
+ * Starts an assistant without a project on one of `environments`. It stays on that machine, so the
+ * user picks when there is a choice.
+ */
+export async function chooseNewAssistant(
+  environments: readonly { readonly environmentId: EnvironmentId; readonly label: string }[],
+  openThread: (detail: WorkspaceDetail) => void,
+): Promise<void> {
+  const [first, ...others] = environments;
+  if (first === undefined) return;
+  if (others.length === 0) return promptNewAssistant(first, openThread);
+  const m = await getMessages();
+  void Dialog.choose(
+    m(msg("New assistant")),
+    environments.map((environment) => ({
+      text: m(msg`On ${{ environment: environment.label }}`),
+      onPress: () => void promptNewAssistant(environment, openThread),
+    })),
+  );
+}
+
+/**
  * Asks for a name, then creates the assistant and opens it. It works in the project's root, or in
  * a folder of its own when `target` is only a machine or the shared No project folder.
  */

@@ -1,7 +1,7 @@
 import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePreferencesProvider";
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
 import { useEnabledNavigationTabs } from "./navigation-tabs";
-import { NAVIGATION_TAB_ORDER } from "./navigation-tab-order";
+import { WORKSPACE_SECTIONS } from "./navigation-tab-order";
 import { workspaceUsesColumns } from "./workspace-tabs-state";
 import { useNavigationState } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,7 +16,7 @@ import { selectedIssueKey } from "../../issues/issueParams";
 import { selectedPullRequestKey } from "../../pull-requests/pullRequestSelection";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
-import { useAndroidWorkspaceRoot } from "./AndroidWorkspaceTabsProvider";
+import { useAndroidWorkspaceRoot } from "./RootWorkspaceTabsProvider";
 import {
   WorkspaceTabsContext,
   useWorkspaceTabControls,
@@ -49,7 +49,7 @@ export function AndroidWorkspaceSidebar() {
     <AndroidHomeFabLayout sidebar disabled={coveredByPage} onStartNewTask={startNewTask}>
       <WorkspaceAppBarScope>
         <WorkspaceTabPanes
-          tabs={NAVIGATION_TAB_ORDER}
+          tabs={WORKSPACE_SECTIONS}
           selected={selectedTab}
           renderTab={(tab) =>
             tab === "threads" ? (

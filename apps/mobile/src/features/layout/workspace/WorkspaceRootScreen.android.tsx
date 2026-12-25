@@ -1,9 +1,9 @@
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab";
 import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePreferencesProvider";
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
 import { useEnabledNavigationTabs } from "./navigation-tabs";
-import { NAVIGATION_TAB_ORDER } from "./navigation-tab-order";
+import { NAVIGATION_TAB_LABELS, WORKSPACE_SECTIONS } from "./navigation-tab-order";
 import { WorkspaceExtraTab } from "./WorkspaceExtraTab";
 import { useMemo, type ReactNode } from "react";
 import { View } from "react-native";
@@ -34,14 +34,13 @@ import { workspaceUsesColumns, type WorkspaceTab } from "./workspace-tabs-state"
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useHardwareBack } from "../../../lib/backHandler";
 
-const TABS: readonly WorkspaceTab[] = NAVIGATION_TAB_ORDER;
-
 export function WorkspaceRootScreen() {
   return usePaneRole() === "sidebar" ? <AndroidWorkspaceSidebar /> : <WorkspaceRoot />;
 }
 
 function WorkspaceRoot() {
   const gt = useGT();
+  const m = useMessages();
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const { layout, startNewTask, workspacePageWidth } = useAdaptiveWorkspaceLayout();
   const controls = useWorkspaceTabControls()!;
@@ -81,7 +80,17 @@ function WorkspaceRoot() {
       <HomeRouteScreen />
     ) : tab === "usage" || tab === "workflows" ? (
       <WorkspacePageFrame width={workspacePageWidth ?? null}>
-        <WorkspaceExtraTab tab={tab} />
+        {tab === "workflows" ? (
+          <View className="flex-1 bg-screen">
+            <AppBar title={m(NAVIGATION_TAB_LABELS.workflows)} hideBottomBorder />
+            <ScreenContent>
+              <WorkspaceExtraTab tab={tab} />
+            </ScreenContent>
+          </View>
+        ) : (
+          // Usage draws its own bar.
+          <WorkspaceExtraTab tab={tab} />
+        )}
       </WorkspacePageFrame>
     ) : layout.usesSplitView ? (
       <>
@@ -130,7 +139,7 @@ function WorkspaceRoot() {
           <WorkspaceAppBarScope enabled={!layout.usesSplitView}>
             <SafeAreaInsetsContext value={paneInsets}>
               <WorkspaceTabPanes
-                tabs={TABS}
+                tabs={WORKSPACE_SECTIONS}
                 selected={tab}
                 renderTab={(tab) => (
                   <WorkspaceTabsContext value={paneContext}>

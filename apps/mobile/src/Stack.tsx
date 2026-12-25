@@ -29,7 +29,7 @@ import {
   recordHomeTransitionEnd,
   recordHomeTransitionStart,
 } from "./features/home/home-route-visibility";
-import { AndroidWorkspaceTabsProvider } from "./features/layout/workspace/AndroidWorkspaceTabsProvider";
+import { RootWorkspaceTabsProvider } from "./features/layout/workspace/RootWorkspaceTabsProvider";
 import {
   PullRequestRouteScreen,
   PullRequestFileRouteScreen,
@@ -608,7 +608,7 @@ function RootStackLayout(props: {
         <ShowcaseReadyMarker />
         <SettingsEnvironmentFilterProvider open={settingsOpen}>
           <WorkspaceConnectionStatusProvider>
-            <AndroidWorkspaceTabsProvider state={props.state}>
+            <RootWorkspaceTabsProvider state={props.state}>
               <AdaptiveWorkspaceLayout
                 pathname={workspaceLocation.pathname}
                 workspaceRouteKey={workspaceLocation.routeKey}
@@ -617,7 +617,7 @@ function RootStackLayout(props: {
                 {props.children}
                 <HardwareKeyboardCommandOverlay />
               </AdaptiveWorkspaceLayout>
-            </AndroidWorkspaceTabsProvider>
+            </RootWorkspaceTabsProvider>
           </WorkspaceConnectionStatusProvider>
         </SettingsEnvironmentFilterProvider>
       </HardwareKeyboardCommandProvider>

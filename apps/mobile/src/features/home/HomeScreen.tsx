@@ -13,6 +13,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { RecentSearchList } from "./RecentSearchList";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import type { ThreadMoveScope } from "@t3tools/client-runtime/state/assistant-list";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { LegendListRef, LegendListState } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
@@ -97,6 +98,7 @@ import {
   ThreadListGroupHeader,
   ThreadListPendingRow,
   ThreadListRow,
+  ThreadListSectionDivider,
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
@@ -105,7 +107,13 @@ import {
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
-import { isThreadListRowItem, type ThreadListRowItem } from "../threads/threadList";
+import { ThreadListAssistantsHeader } from "../threads/thread-list-assistants";
+import { ThreadListMoreRow } from "../threads/thread-list-more-row";
+import {
+  isThreadListRowItem,
+  listsOnlyAssistantsHeader,
+  type ThreadListRowItem,
+} from "../threads/threadList";
 import {
   insertThreadListShelfSpacer,
   ThreadListShelfSpacer,
@@ -189,6 +197,7 @@ interface HomeScreenProps {
   readonly onMoveThread: (
     thread: EnvironmentThreadShell,
     direction: ThreadMoveDestination,
+    options: { readonly scope: ThreadMoveScope },
   ) => Promise<boolean>;
   readonly onRenameThread: (thread: EnvironmentThreadShell) => void;
   readonly onRegenerateThreadTitle: (thread: EnvironmentThreadShell) => Promise<boolean>;
@@ -607,6 +616,21 @@ export function HomeScreen(props: HomeScreenProps) {
       (props.projects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
         scopedProjectGroup !== null ||
         (threadListLayout.projectFolders?.length ?? 0) > 0));
+  const discovering = useAtomValue(
+    relayEnvironmentDiscovery.stateValueAtom,
+    (state) => !props.catalogState.hasConnections && state.refreshing,
+  );
+  const emptyState = deriveHomeEmptyState(
+    discovering ? { ...props.catalogState, isLoadingConnections: true } : props.catalogState,
+    props.projects.length,
+    m,
+  );
+  // Once a machine is ready, an account without threads still starts its first assistant here.
+  const showsList =
+    hasAnyThreads ||
+    (props.catalogState.hasReadyEnvironment &&
+      props.catalogState.hasLoadedShellSnapshot &&
+      !emptyState.loading);
   const listPaddingBottom = Math.max(
     noticeClearance,
     Platform.OS === "ios"
@@ -615,7 +639,7 @@ export function HomeScreen(props: HomeScreenProps) {
         ? workspace.bottomClearance
         : Math.max(insets.bottom, 16, (fabTop ?? 0) + 12),
   );
-  const listMounted = hasAnyThreads && (Platform.OS !== "android" || threadListItems.length > 0);
+  const listMounted = showsList && (Platform.OS !== "android" || threadListItems.length > 0);
   // Android unmounts the list for an empty search. A remount measures rows afresh, so a pixel
   // offset drifts; anchor on the row that was at the top when returning to the unfiltered list.
   const [lastListMounted, setLastListMounted] = useState(listMounted);
@@ -683,6 +707,25 @@ export function HomeScreen(props: HomeScreenProps) {
   const renderRow = (item: HomeListItem) => {
     if (item.type === "list-shelf-spacer") {
       return <ThreadListShelfSpacer store={shelfAnchor.store} />;
+    }
+    if (item.type === "list-assistants") {
+      return (
+        <ThreadListAssistantsHeader
+          state={item.state}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          environmentId={props.selectedEnvironmentId}
+          projectRefs={scopedProjectGroup?.projectRefs ?? null}
+          selectedThreadKey={selectedThreadKey}
+        />
+      );
+    }
+    if (item.type === "list-threads-label") {
+      return (
+        <ThreadListSectionDivider
+          label={gt({ context: "thread list section" })`Threads`}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+        />
+      );
     }
     if (item.type === "list-pending") {
       const pendingScopeKey = scopedProjectKey(
@@ -914,13 +957,15 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKeys,
     preferredFolderProjectKey,
     folderScopeByKey,
+    scopedProjectKey: scopedProjectGroup?.key,
+    selectedEnvironmentId: props.selectedEnvironmentId,
     threadSearchMatchByKey,
     rowLayout,
     threadSwipes,
   };
 
   // A hidden list gets no layout, so it never reports its rows as laid out.
-  const hasRowsToLayOut = props.visible && hasAnyThreads && threadListItems.length > 0;
+  const hasRowsToLayOut = props.visible && showsList && threadListItems.length > 0;
   // Until the sidebar column measures itself, Home lays out with the screen's insets (the unfolded
   // Duo's bar edge), then jumps. The column reports presented only after that, so check the tab.
   const awaitsColumnInsets =
@@ -934,15 +979,6 @@ export function HomeScreen(props: HomeScreenProps) {
     props.selectedEnvironmentId === null
       ? null
       : (environmentLabelsById.get(props.selectedEnvironmentId) ?? "this environment");
-  const discovering = useAtomValue(
-    relayEnvironmentDiscovery.stateValueAtom,
-    (state) => !props.catalogState.hasConnections && state.refreshing,
-  );
-  const emptyState = deriveHomeEmptyState(
-    discovering ? { ...props.catalogState, isLoadingConnections: true } : props.catalogState,
-    props.projects.length,
-    m,
-  );
   const bottomNotice = (
     <ThreadUndoNotice
       visible={props.visible}
@@ -968,7 +1004,7 @@ export function HomeScreen(props: HomeScreenProps) {
     />
   );
 
-  if (!hasAnyThreads) {
+  if (!showsList) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface={sidebarSurface ? "drawer" : "screen"}>
@@ -1010,6 +1046,11 @@ export function HomeScreen(props: HomeScreenProps) {
                     <AppActivityIndicator colorClassName="accent-icon-muted" />
                   </View>
                 ) : null}
+                {hasSearchQuery ? null : (
+                  <View className="mt-4 items-center">
+                    <ThreadListMoreRow pane={sidebarSurface ? "sidebar" : "screen"} />
+                  </View>
+                )}
               </View>
             </View>
             {recentSearchesOverlay}
@@ -1074,7 +1115,7 @@ export function HomeScreen(props: HomeScreenProps) {
         detail={gt`No threads matching "${{ query: props.searchQuery }}".`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
-    ) : scopedProjectGroup !== null ? (
+    ) : !listsOnlyAssistantsHeader(threadListItems) ? null : scopedProjectGroup !== null ? (
       <EmptyState
         title={gt`No threads in ${{ name: scopedProjectGroup.title }}`}
         detail={gt`Choose another project or create a new task.`}
@@ -1086,13 +1127,7 @@ export function HomeScreen(props: HomeScreenProps) {
         detail={gt`Choose another environment or create a new task.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
-    ) : (
-      <EmptyState
-        title={gt`No threads yet`}
-        detail={gt`Create a task to start a new coding session.`}
-        variant={Platform.OS === "android" ? "plain" : undefined}
-      />
-    );
+    ) : null;
 
   if (Platform.OS === "android" && threadListItems.length === 0) {
     return (
@@ -1151,20 +1186,32 @@ export function HomeScreen(props: HomeScreenProps) {
                 // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
                 ListHeaderComponentStyle={{ zIndex: 1 }}
                 ListFooterComponent={
-                  settledShelfExpanded && threadListLayout.hiddenSettledCount > 0 ? (
-                    <ThreadListShowMoreRow
-                      pane={sidebarSurface ? "sidebar" : "screen"}
-                      hiddenCount={threadListLayout.hiddenSettledCount}
-                      {...(olderSettledShelf.loading
-                        ? { state: "loading" as const }
-                        : olderSettledFailed
-                          ? { state: "failed" as const }
-                          : {})}
-                      onPress={() =>
-                        showMoreOlderSettled(olderSettledShelf, olderSettledFailed, showMoreSettled)
-                      }
-                    />
-                  ) : null
+                  <>
+                    {hasSearchQuery || listEmpty === null ? null : (
+                      <View className={sidebarSurface ? "px-3" : "px-5"}>{listEmpty}</View>
+                    )}
+                    {settledShelfExpanded && threadListLayout.hiddenSettledCount > 0 ? (
+                      <ThreadListShowMoreRow
+                        pane={sidebarSurface ? "sidebar" : "screen"}
+                        hiddenCount={threadListLayout.hiddenSettledCount}
+                        {...(olderSettledShelf.loading
+                          ? { state: "loading" as const }
+                          : olderSettledFailed
+                            ? { state: "failed" as const }
+                            : {})}
+                        onPress={() =>
+                          showMoreOlderSettled(
+                            olderSettledShelf,
+                            olderSettledFailed,
+                            showMoreSettled,
+                          )
+                        }
+                      />
+                    ) : null}
+                    {hasSearchQuery ? null : (
+                      <ThreadListMoreRow pane={sidebarSurface ? "sidebar" : "screen"} />
+                    )}
+                  </>
                 }
                 // Rows inset their own content, so the card needs the same inset to clear the edges.
                 ListEmptyComponent={

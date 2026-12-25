@@ -1,5 +1,5 @@
 import { resolveSidebarRowLayout, type SidebarRowLayout } from "../threadRowLayout.ts";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { isAssistantThread, type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { foldSearchText } from "@t3tools/shared/path";
 import {
@@ -11,7 +11,18 @@ import {
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { ThreadListSection } from "./threadList.ts";
 
-type Grouped = { readonly group?: ThreadGroup | null | undefined };
+type Grouped<G = ThreadGroup> = {
+  readonly group?: G | null | undefined;
+  readonly threadRole?: EnvironmentThreadShell["threadRole"];
+};
+
+/**
+ * The group a thread lists and orders with. An assistant keeps its group but takes its own place:
+ * its section shows no group headings, so a group must not move it.
+ */
+export function listedGroup<G>(thread: Grouped<G>): G | null {
+  return isAssistantThread(thread) ? null : (thread.group ?? null);
+}
 
 export function threadGroupIcons(threads: readonly Listed[]) {
   const icons = new Map<string, NonNullable<ThreadGroup["icon"]>>();
@@ -21,13 +32,17 @@ export function threadGroupIcons(threads: readonly Listed[]) {
   return icons;
 }
 
-export function threadGroups<T extends Grouped>(threads: readonly T[]) {
+export function threadGroups<T extends Grouped>(
+  threads: readonly T[],
+  groupOf: (thread: T) => ThreadGroup | null | undefined = (thread) => thread.group,
+) {
   const groups = new Map<string, T[]>();
   for (const thread of threads) {
-    if (!thread.group) continue;
-    const members = groups.get(thread.group.id);
+    const group = groupOf(thread);
+    if (!group) continue;
+    const members = groups.get(group.id);
     if (members) members.push(thread);
-    else groups.set(thread.group.id, [thread]);
+    else groups.set(group.id, [thread]);
   }
   return groups;
 }
@@ -39,17 +54,20 @@ export function adjacentGroupMembers<T extends Grouped>(
   threads: readonly T[],
   groupsFirst = false,
 ): readonly T[] {
-  const groups = threadGroups(threads);
+  const groups = threadGroups(threads, listedGroup);
   if (groups.size === 0) return threads;
   if (groupsFirst)
-    return [...groups.values()].flat().concat(threads.filter((thread) => !thread.group));
+    return [...groups.values()]
+      .flat()
+      .concat(threads.filter((thread) => listedGroup(thread) === null));
   const result: T[] = [];
   for (const thread of threads) {
-    if (!thread.group) result.push(thread);
+    const group = listedGroup(thread);
+    if (group === null) result.push(thread);
     else {
-      const members = groups.get(thread.group.id);
+      const members = groups.get(group.id);
       if (members) result.push(...members);
-      groups.delete(thread.group.id);
+      groups.delete(group.id);
     }
   }
   return result;

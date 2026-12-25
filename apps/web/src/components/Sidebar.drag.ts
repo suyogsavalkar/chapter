@@ -107,6 +107,8 @@ export function createSidebarCollisionDetection(
   options: {
     items?: readonly SidebarListItem[];
     activationY?: number | null;
+    /** The rows the drag can land on; the nearest of them wins over closer rows outside. */
+    only?: ReadonlySet<string>;
   } = {},
 ): CollisionDetection {
   const validity = new Map<string, boolean>();
@@ -170,7 +172,15 @@ export function createSidebarCollisionDetection(
         }
       }
     }
-    nearest ??= closestCenter(args)[0]?.id;
+    const { only } = options;
+    nearest ??= closestCenter(
+      only
+        ? {
+            ...args,
+            droppableContainers: args.droppableContainers.filter(({ id }) => only.has(String(id))),
+          }
+        : args,
+    )[0]?.id;
     if (nearest === undefined) return [];
     if (nearest === active.id) return [{ id: nearest }];
     return [{ id: valid(String(nearest)) ? nearest : active.id }];

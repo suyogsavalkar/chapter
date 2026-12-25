@@ -59,7 +59,7 @@ export function useWorkspaceTabs() {
 
 type MobilePreferencesResult = Atom.Type<typeof mobilePreferencesAtom>;
 
-/** Moves the selection off a tab the user has hidden or that no longer exists. */
+/** Starts on the first shown tab when the user has hidden the thread list. */
 function resolveWorkspaceTabsSelection(
   state: WorkspaceTabsState,
   preferences: MobilePreferencesResult,
@@ -103,8 +103,7 @@ function createWorkspaceTabsModel(selectedTab?: WorkspaceTab) {
 
 export function WorkspaceTabsProvider(props: {
   readonly children: ReactNode;
-  readonly settingsOpen?: boolean;
-  readonly initialTab?: WorkspaceTab;
+  readonly initialTab?: WorkspaceTab | undefined;
 }) {
   const registry = use(RegistryContext);
   const [model] = useState(() => createWorkspaceTabsModel(props.initialTab));
@@ -121,7 +120,7 @@ export function WorkspaceTabsProvider(props: {
     dispatch,
     isTabActive: (tab: WorkspaceTab) => registry.get(model.resolved).selectedTab === tab,
     bottomClearance: 0,
-    settingsOpen: props.settingsOpen ?? false,
+    settingsOpen: false,
     getScrollOffset: model.getScrollOffset,
     recordScrollOffset: model.recordScrollOffset,
     cancelSearch: (tab: WorkspaceSearchTab) => {
@@ -130,4 +129,17 @@ export function WorkspaceTabsProvider(props: {
     },
   };
   return <WorkspaceTabsContext value={context}>{props.children}</WorkspaceTabsContext>;
+}
+
+/** The surrounding controller, for a workspace that knows whether Settings is open in it. */
+export function WorkspaceSettingsOpenProvider(props: {
+  readonly children: ReactNode;
+  readonly settingsOpen: boolean;
+}) {
+  const controls = useWorkspaceTabControls()!;
+  return (
+    <WorkspaceTabsContext value={{ ...controls, settingsOpen: props.settingsOpen }}>
+      {props.children}
+    </WorkspaceTabsContext>
+  );
 }

@@ -31,6 +31,7 @@ import {
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
+import { threadListRole, type ThreadMoveScope } from "@t3tools/client-runtime/state/assistant-list";
 import type { ThreadMoveDestination } from "./threadOrder";
 import type {
   EnvironmentProject,
@@ -485,7 +486,7 @@ function ThreadListSection(props: {
   );
 }
 
-const ThreadListSectionDivider = memo(function ThreadListSectionDivider(props: {
+export const ThreadListSectionDivider = memo(function ThreadListSectionDivider(props: {
   readonly label: string;
   readonly pane?: "screen" | "sidebar";
 }) {
@@ -1558,6 +1559,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly onMoveThread?: (
     thread: EnvironmentThreadShell,
     direction: ThreadMoveDestination,
+    options: { readonly scope: ThreadMoveScope },
   ) => void;
   readonly canMoveUp?: boolean;
   readonly canMoveDown?: boolean;
@@ -1803,8 +1805,14 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     (enabled: boolean) => onSetThreadAutoSettle(thread, enabled),
     [onSetThreadAutoSettle, thread],
   );
-  const handleMoveUp = useCallback(() => onMoveThread?.(thread, "up"), [onMoveThread, thread]);
-  const handleMoveDown = useCallback(() => onMoveThread?.(thread, "down"), [onMoveThread, thread]);
+  const handleMoveUp = useCallback(
+    () => onMoveThread?.(thread, "up", { scope: threadListRole(thread) }),
+    [onMoveThread, thread],
+  );
+  const handleMoveDown = useCallback(
+    () => onMoveThread?.(thread, "down", { scope: threadListRole(thread) }),
+    [onMoveThread, thread],
+  );
   const handleArchive = useCallback(() => onArchiveThread(thread), [onArchiveThread, thread]);
 
   const canUnsettle = variant === "slim";

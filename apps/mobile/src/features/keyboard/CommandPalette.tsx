@@ -98,6 +98,11 @@ import {
 import { threadJumpIndex } from "./threadKeyboardShortcuts";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { openSettings } from "../settings/settings-navigation";
+import {
+  useDeveloperDestinations,
+  type DeveloperDestination,
+} from "../layout/workspace/developer-destinations";
+import { NAVIGATION_TAB_ICONS } from "../layout/workspace/navigation-tabs";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
@@ -121,12 +126,21 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   toggleBoringSidebar: "folder",
   environments: "desktopcomputer",
   usage: "chart.bar.xaxis",
+  pullRequests: NAVIGATION_TAB_ICONS.pullRequests,
+  issues: NAVIGATION_TAB_ICONS.issues,
+  workflows: NAVIGATION_TAB_ICONS.workflows,
   archive: "archivebox",
   files: "doc.text",
   agents: "person.2",
   terminal: "terminal",
   review: PullRequestGlyph.pullRequest,
   copyThreadReference: "link",
+};
+
+const DESTINATION_SEARCH_TERMS: Record<DeveloperDestination, readonly string[]> = {
+  pullRequests: ["prs", "merge requests", "review"],
+  issues: ["tickets", "bugs", "tracker"],
+  workflows: ["runs", "automation"],
 };
 
 function itemIcon(item: CommandPaletteItem): AppSymbolName {
@@ -331,6 +345,7 @@ export function CommandPalette(props: {
     useAtomValue(serverEnvironment.prepareTriage.permissionAtom(triageEnvironmentId)) &&
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
+  const destinations = useDeveloperDestinations();
   const canCreateAssistant = useCanCreateAssistant(activeThreadRef?.environmentId);
   const assistantEnvironments = useAssistantEnvironments(
     activeThreadRef?.environmentId ?? draftEnvironmentId,
@@ -432,6 +447,19 @@ export function CommandPalette(props: {
         run: () => openSettings(navigation, "SettingsArchive"),
       },
     ];
+    actions.push(
+      ...destinations.map((tab) => ({
+        key: tab,
+        kind: "action" as const,
+        title: {
+          pullRequests: gt`Open pull requests`,
+          issues: gt`Open issues`,
+          workflows: gt`Open workflows`,
+        }[tab],
+        searchTerms: DESTINATION_SEARCH_TERMS[tab],
+        run: () => selectTab(tab),
+      })),
+    );
     if (boringSidebarEnabled !== null) {
       actions.push({
         key: "toggleBoringSidebar",
@@ -652,6 +680,7 @@ export function CommandPalette(props: {
     return [...actions, ...projectItems, ...threadItems];
   }, [
     selectTab,
+    destinations,
     activeThread,
     activeThreadRef,
     boringSidebarEnabled,

@@ -554,15 +554,16 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                                     targetId: null,
                                     placement: "before",
                                   },
-                                  section === "active" && activeAutoSorted
-                                    ? { skipActiveReorder: true }
-                                    : undefined,
+                                  {
+                                    scope: "all",
+                                    skipActiveReorder: section === "active" && activeAutoSorted,
+                                  },
                                 );
                               }}
                               canMoveUp={planner?.(item.key, "up") != null}
                               canMoveDown={planner?.(item.key, "down") != null}
                               onStep={(direction) => {
-                                void moveThread(thread, direction);
+                                void moveThread(thread, direction, { scope: "all" });
                               }}
                               onStart={() => start(item)}
                               onMove={update}
@@ -575,14 +576,12 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                                 if (frame.current !== null) cancelAnimationFrame(frame.current);
                                 frame.current = null;
                                 drag.current = null;
-                                void moveThread(
-                                  current.thread,
-                                  current.destination,
-                                  current.destination.section === "active" &&
-                                    latest.current.activeAutoSorted
-                                    ? { skipActiveReorder: true }
-                                    : undefined,
-                                ).finally(stop);
+                                void moveThread(current.thread, current.destination, {
+                                  scope: "all",
+                                  skipActiveReorder:
+                                    current.destination.section === "active" &&
+                                    latest.current.activeAutoSorted,
+                                }).finally(stop);
                               }}
                             />
                           </>

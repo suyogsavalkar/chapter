@@ -312,14 +312,38 @@ describe("pinned thread operation permissions", () => {
     // first, and waits while a replay still holds some back.
     state.holdingRows = true;
     state.heldReplay = true;
-    expect(await useThreadListActions().moveThread(moved, "up")).toBe(false);
+    expect(await useThreadListActions().moveThread(moved, "up", { scope: "thread" })).toBe(false);
     expect(state.requests).toEqual([]);
     state.heldReplay = false;
 
-    expect(await useThreadListActions().moveThread(moved, "up")).toBe(true);
+    expect(await useThreadListActions().moveThread(moved, "up", { scope: "thread" })).toBe(true);
     expect(state.requests).toEqual([
       expect.objectContaining({ action: "reorderPin", environmentId: primaryEnvironmentId }),
     ]);
+  });
+});
+
+describe("thread move scope", () => {
+  it.each([
+    // The list shows assistants alone; the arrange sheet shows the thread between them too.
+    { scope: "assistant", above: null, below: "g" },
+    { scope: "all", above: "g", below: "m" },
+  ] as const)("steps over the row above in $scope", async ({ scope, above, below }) => {
+    const row = (id: string, pinOrderKey: string, threadRole: "assistant" | "standard") =>
+      makeThread({
+        id: ThreadId.make(id),
+        pinnedAt: "2026-09-02T00:00:00.000Z",
+        pinOrderKey,
+        threadRole,
+      });
+    const moved = row("bo", "t", "assistant");
+    state.shells = [row("ada", "g", "assistant"), row("chat", "m", "standard"), moved];
+
+    expect(await useThreadListActions().moveThread(moved, "up", { scope })).toBe(true);
+
+    expect(state.requests).toHaveLength(1);
+    const { orderKey } = state.requests[0]!.input as { readonly orderKey: string };
+    expect(orderKey > (above ?? "") && orderKey < below).toBe(true);
   });
 });
 
@@ -344,12 +368,12 @@ describe("thread reorder connection availability", () => {
     const moved = offlineNeighborCase("2026-09-02T00:00:00.000Z");
 
     const { moveThread } = useThreadListActions();
-    expect(await moveThread(moved, "up")).toBe(false);
+    expect(await moveThread(moved, "up", { scope: "thread" })).toBe(false);
     expect(state.requests).toEqual([]);
 
     state.connectedEnvironmentIds = [primaryEnvironmentId, otherEnvironmentId];
 
-    expect(await moveThread(moved, "up")).toBe(true);
+    expect(await moveThread(moved, "up", { scope: "thread" })).toBe(true);
     expect(state.requests).toHaveLength(2);
     expect(new Set(state.requests.map(({ environmentId }) => environmentId))).toEqual(
       new Set([primaryEnvironmentId, otherEnvironmentId]),
@@ -359,7 +383,7 @@ describe("thread reorder connection availability", () => {
   it("moves an active thread past a cached offline neighbor by writing only itself", async () => {
     const moved = offlineNeighborCase(null);
 
-    expect(await useThreadListActions().moveThread(moved, "up")).toBe(true);
+    expect(await useThreadListActions().moveThread(moved, "up", { scope: "thread" })).toBe(true);
     expect(state.requests).toEqual([
       expect.objectContaining({ action: "reorderActive", environmentId: primaryEnvironmentId }),
     ]);

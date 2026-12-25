@@ -1,6 +1,7 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { ThreadMoveScope } from "@t3tools/client-runtime/state/assistant-list";
 import { getThreadListOrderedSection } from "@t3tools/client-runtime/state/thread-list";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./thread-undo-notice";
@@ -288,7 +289,7 @@ export function useThreadListActions(): {
   readonly moveThread: (
     thread: EnvironmentThreadShell,
     direction: ThreadMoveDestination,
-    options?: { readonly skipActiveReorder?: boolean },
+    options: { readonly scope: ThreadMoveScope; readonly skipActiveReorder?: boolean },
   ) => Promise<boolean>;
   readonly renameThread: (thread: EnvironmentThreadShell) => void;
   readonly regenerateThreadTitle: (thread: EnvironmentThreadShell) => Promise<boolean>;
@@ -831,7 +832,8 @@ export function useThreadListActions(): {
   const moveThread = async (
     thread: EnvironmentThreadShell,
     direction: ThreadMoveDestination,
-    options?: { readonly skipActiveReorder?: boolean },
+    /** The scope of the list the user moved the row in, so the move matches what it showed. */
+    options: { readonly scope: ThreadMoveScope; readonly skipActiveReorder?: boolean },
   ) => {
     if (!checkThreadOperationPermission(m, thread, m(msg("Could not move thread")))) return false;
     if (getPendingThreadOrder() !== null || appAtomRegistry.get(threadDropBusyAtom)) return false;
@@ -858,7 +860,7 @@ export function useThreadListActions(): {
       appAtomRegistry.set(threadDropBusyAtom, false);
       return settled;
     }
-    if (section === "active" && options?.skipActiveReorder === true) {
+    if (section === "active" && options.skipActiveReorder === true) {
       if (!environmentConfigLoaded(thread.environmentId)) return false;
       const lifecycle = threadDropLifecycle(thread, "active", new Date().toISOString());
       if (!lifecycle.unpin && !lifecycle.unsettle && !lifecycle.unsnooze) return false;
@@ -886,9 +888,11 @@ export function useThreadListActions(): {
       );
       return false;
     }
+    const role = options.scope === "all" ? undefined : options.scope;
     const ordered = getThreadListOrderedSection({
       threads: shells,
       section,
+      role,
       now: new Date().toISOString(),
       queuedThreadKeys: appAtomRegistry.get(queuedThreadKeysAtom),
     });
@@ -920,6 +924,7 @@ export function useThreadListActions(): {
       : beginPendingThreadOrder(
           createPendingThreadOrder({
             section,
+            role,
             ordered,
             movedId: scopedThreadKey(thread.environmentId, thread.id),
             direction,

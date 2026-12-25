@@ -288,7 +288,7 @@ it("keeps unrelated projects filtered out when a thread outside the filter opens
 
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them
 describe("sidebar numbered jumps", () => {
-  it("numbers the unsent draft at the top before the threads below it", async () => {
+  it("numbers assistants, then the unsent draft above the threads", async () => {
     const initial = useComposerDraftStore.getState();
     using stack = new DisposableStack();
     stack.defer(() => useComposerDraftStore.setState(initial, true));
@@ -299,7 +299,10 @@ describe("sidebar numbered jumps", () => {
     const web = project("web");
     vi.mocked(useProjects).mockReturnValue([web]);
     const thread = threadShell(web.id, 0);
-    vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      thread,
+      { ...threadShell(web.id, 1), title: "Reels assistant", threadRole: "assistant" },
+    ]);
     const threadRef = scopeThreadRef(thread.environmentId, thread.id);
     vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
     vi.mocked(useHandleNewThread).mockReturnValue({
@@ -327,9 +330,12 @@ describe("sidebar numbered jumps", () => {
     await expect.element(draftRow).toBeInTheDocument();
     await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
     await userEvent.keyboard("{Control>}");
-    await expect.element(screen.getByText("Ctrl+1")).toBeVisible();
-    await expect.element(draftRow.getByText("Ctrl+1")).toBeVisible();
-    await expect.element(screen.getByText("Ctrl+2")).toBeVisible();
+    const assistantRow = screen
+      .getByTestId("sidebar-row-card")
+      .filter({ hasText: "Reels assistant" });
+    expect(assistantRow.elements()).toHaveLength(1);
+    await expect.element(assistantRow.getByText("Ctrl+1")).toBeVisible();
+    await expect.element(draftRow.getByText("Ctrl+2")).toBeVisible();
     await userEvent.keyboard("{/Control}");
 
     // Previous thread from the open thread steps up to the draft above it.
@@ -337,11 +343,11 @@ describe("sidebar numbered jumps", () => {
     await vi.waitFor(() =>
       expect(screen.router!.state.location.pathname).toBe(`/draft/${draftId}`),
     );
-    await userEvent.keyboard("{Control>}2{/Control}");
+    await userEvent.keyboard("{Control>}1{/Control}");
     await vi.waitFor(() =>
       expect(screen.router!.state.location.pathname).not.toBe(`/draft/${draftId}`),
     );
-    await userEvent.keyboard("{Control>}1{/Control}");
+    await userEvent.keyboard("{Control>}2{/Control}");
     await vi.waitFor(() =>
       expect(screen.router!.state.location.pathname).toBe(`/draft/${draftId}`),
     );

@@ -44,7 +44,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { useWorkspaceState } from "../../state/workspace";
 
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
-import { promptNewAssistant, useAssistantEnvironments } from "./assistantThreads";
+import { chooseNewAssistant, useAssistantEnvironments } from "./assistantThreads";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {
   filterProjectScopes,
@@ -489,17 +489,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               icon="person.crop.circle"
               onPress={() => {
                 cancelPendingScratch();
-                if (!choosesAssistantEnvironment) {
-                  void promptNewAssistant(assistantEnvironment, selectDetail);
-                  return;
-                }
-                void Dialog.choose(
-                  gt`New assistant`,
-                  assistantEnvironments.map((environment) => ({
-                    text: gt`On ${{ environment: environment.label }}`,
-                    onPress: () => void promptNewAssistant(environment, selectDetail),
-                  })),
-                );
+                void chooseNewAssistant(assistantEnvironments, selectDetail);
               }}
             />
           ) : null}

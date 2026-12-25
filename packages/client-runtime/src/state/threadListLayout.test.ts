@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { editedThreadGroup, groupDraft, threadGroupEdits } from "../threadGroupEditor.ts";
 import { previewThreads } from "../threadRowPreviewThreads.ts";
 import { threadGroupEditTargets } from "./threadGroups.ts";
+import { createPendingThreadOrder, createThreadMovePlanner } from "./threadOrder.ts";
 import { sortActiveThreadsByOrderKey } from "./threadSort.ts";
 // Import through the same entry as the apps so threadList.ts initializes before threadListLayout.ts.
 import {
@@ -126,6 +127,8 @@ describe("buildThreadListItems", () => {
     });
     expect(rows.map((row) => (row.type === "list-thread" ? row.item.thread.id : row.type))).toEqual(
       [
+        "list-assistants",
+        "list-threads-label",
         pinned!.id,
         active!.id,
         "list-working-shelf",
@@ -213,7 +216,9 @@ describe("buildThreadListItems", () => {
       name: live.name,
     });
     expect(threadGroupHeadingsEqual(heading, { ...heading, group: groupA })).toBe(false);
-    expect(rows[0]).toMatchObject({ heading: { pullRequestCount: 2 } });
+    expect(rows.find((row) => row.type === "list-group")).toMatchObject({
+      heading: { pullRequestCount: 2 },
+    });
     // Active groupA is toggled collapsed (no selected thread -> 0 rows under its heading).
     // Snoozed groupB starts collapsed, keeping only the selected thread with groupEnd/groupActive.
     expect(
@@ -225,12 +230,79 @@ describe("buildThreadListItems", () => {
             : row.type,
       ),
     ).toEqual([
+      "list-assistants",
+      "list-threads-label",
       "group:active:group-a:true:false",
       `${pinned!.id}:end=false:active=false:wake=false:div=false`,
       "list-snoozed-shelf",
       "group:snoozed:group-b:true:true",
       `${settledOpen!.id}:end=true:active=true:wake=false:div=false`,
     ]);
+  });
+
+  // A group shared by the outer assistants must not pull them together: the section shows no groups.
+  it.each([
+    ["ungrouped", null],
+    ["grouped", { id: "group-a", name: "Alpha" }],
+  ] as const)("moves %s assistants past the row shown above them", (_name, group) => {
+    const row = (id: string, activeOrderKey: string, threadRole: "assistant" | "standard") => ({
+      ...active!,
+      id: ThreadId.make(id),
+      group: id === "cy" ? null : group,
+      threadRole,
+      activeOrderKey,
+    });
+    const threads = [
+      row("ada", "c", "assistant"),
+      row("chat", "g", "standard"),
+      row("cy", "k", "assistant"),
+      row("bo", "n", "assistant"),
+    ];
+    const { environmentId } = active!;
+    const ordered = getThreadListOrderedSection({
+      threads,
+      section: "active",
+      role: "assistant",
+      now: NOW,
+    });
+    const movedId = `${environmentId}:bo`;
+    const assignments = createThreadMovePlanner({
+      ordered,
+      allThreads: threads,
+      section: "active",
+      reorderableEnvironmentIds: new Set([environmentId]),
+    })(movedId, "up")!;
+    const pendingOrder = createPendingThreadOrder({
+      section: "active",
+      role: "assistant",
+      ordered,
+      movedId,
+      direction: "up",
+      assignments,
+    });
+    const listed = (rows: typeof threads, pending: typeof pendingOrder | null) =>
+      buildThreadListItems({
+        threads: rows,
+        pendingOrder: pending,
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+      }).items.map((item) => item.thread.id);
+    expect(listed(threads, null)).toEqual(["ada", "cy", "bo", "chat"]);
+    expect(listed(threads, pendingOrder)).toEqual(["ada", "bo", "cy", "chat"]);
+    const saved = threads.map((thread) => ({
+      ...thread,
+      activeOrderKey:
+        assignments.find(({ id }) => id === `${environmentId}:${thread.id}`)?.orderKey ??
+        thread.activeOrderKey,
+    }));
+    expect(listed(saved, null)).toEqual(["ada", "bo", "cy", "chat"]);
+    // A list of both parts, like the arrange sheet, keeps the assistants in the same order.
+    expect(
+      getThreadListOrderedSection({ threads: saved, section: "active", now: NOW })
+        .map((thread) => thread.id)
+        .filter((id) => id !== "chat"),
+    ).toEqual(["ada", "bo", "cy"]);
   });
 
   it("sorts pinned and active threads once per shell update for move order and layout", () => {

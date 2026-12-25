@@ -75,6 +75,7 @@ export function createPendingThreadOrderHold(input: {
       const ordered = getThreadListOrderedSection({
         threads,
         section: current.section,
+        role: current.role,
         now: new Date(nowMs).toISOString(),
         ...(input.queuedThreadKeysAtom
           ? { queuedThreadKeys: registry.get(input.queuedThreadKeysAtom) }

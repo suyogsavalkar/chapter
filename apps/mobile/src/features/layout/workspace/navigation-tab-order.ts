@@ -4,6 +4,8 @@ export const NAVIGATION_TAB_ORDER = ["threads", "pullRequests", "issues", "usage
 /** Built, but left out of the tab bar while workflows are a soft launch on web. */
 type UnlistedTab = "workflows";
 export type NavigationTab = (typeof NAVIGATION_TAB_ORDER)[number] | UnlistedTab;
+/** Every section a workspace can show, listed in the tab bar or not. */
+export const WORKSPACE_SECTIONS: readonly NavigationTab[] = [...NAVIGATION_TAB_ORDER, "workflows"];
 
 const SHARED_SLOT_TABS = ["pullRequests", "issues"] as const;
 export type SharedSlotTab = (typeof SHARED_SLOT_TABS)[number];
@@ -72,8 +74,11 @@ export function moveNavigationTab(
   return order;
 }
 
-export function resolveHiddenNavigationTabs(saved?: readonly unknown[]): readonly NavigationTab[] {
-  return [...new Set(saved?.filter(isNavigationTab) ?? [])];
+/** Developer sections start out of the tab bar; a saved choice, even an empty one, wins. */
+export function resolveHiddenNavigationTabs(
+  saved: readonly unknown[] = SHARED_SLOT_TABS,
+): readonly NavigationTab[] {
+  return [...new Set(saved.filter(isNavigationTab))];
 }
 
 export function toggleNavigationTabVisibility(
@@ -84,7 +89,7 @@ export function toggleNavigationTabVisibility(
   return hidden.includes(tab) ? hidden.filter((candidate) => candidate !== tab) : [...hidden, tab];
 }
 
-export function enabledNavigationTabs(saved?: readonly unknown[], hidden?: readonly unknown[]) {
+export function enabledNavigationTabs(saved?: readonly unknown[], hidden: readonly unknown[] = []) {
   const excluded = resolveHiddenNavigationTabs(hidden);
   return resolveNavigationTabOrder(saved).filter((tab) => !excluded.includes(tab));
 }
@@ -113,11 +118,15 @@ export function selectedNavigationTab(
     : selected;
 }
 
+/**
+ * The tab a workspace starts on moves off a hidden section. Any other was opened on purpose, from
+ * the list's More menu, a command or a link, so it stays even without a place in the tab bar.
+ */
 export function resolveSelectedNavigationTab(
   saved: readonly unknown[] | undefined,
   hidden: readonly unknown[] | undefined,
   selected: NavigationTab,
 ) {
   const enabled = enabledNavigationTabs(saved, hidden);
-  return enabled.includes(selected) ? selected : enabled[0];
+  return selected !== "threads" || enabled.includes(selected) ? selected : enabled[0];
 }

@@ -58,6 +58,8 @@ export function isSimpleActiveInsertion<ItemT extends ScrollAnchorItem>(
       }
       if ("expanded" in old && "expanded" in item && old.expanded !== item.expanded) return false;
       if (
+        item.type !== "list-assistants" &&
+        item.type !== "list-threads-label" &&
         item.type !== "list-thread" &&
         item.type !== "list-group" &&
         item.type !== "list-pending" &&
