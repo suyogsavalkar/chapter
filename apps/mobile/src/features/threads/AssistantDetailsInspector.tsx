@@ -1,11 +1,22 @@
+import {
+  canEditAssistantCover,
+  resolveAssistantCover,
+} from "@t3tools/client-runtime/assistant-cover";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { AssistantCover } from "@t3tools/contracts/assistantCover";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { part, plural, useGT, useMessages } from "gt-react-native";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
+import { msg, part, plural, useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +26,7 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import * as Dialog from "../../components/ui/Dialog";
 import { groupedListInsets } from "../../components/ui/listMetrics";
 import { ListRow } from "../../components/ui/ListRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
@@ -26,6 +38,9 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useSetShowCodingTools, useShowCodingTools } from "../../state/assistant-coding-tools";
 import { useEnvironmentServerConfig, useProject, useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
+import { threadEnvironment } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { AssistantCoverEditor } from "../assistants/AssistantCoverEditor";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { useThreadHasSubagents } from "./ThreadAgentsSheet";
 
@@ -42,8 +57,53 @@ interface AssistantDetailsInspectorProps {
   /** Absent while the assistant has no folder to browse. */
   readonly onOpenFiles?: (() => void) | undefined;
   readonly renderAvatar?: ((props: AssistantAvatarProps) => ReactNode) | undefined;
-  /** Drawn in place of the details while the user edits the cover. Without it, Edit cover is off. */
+  /**
+   * Override drawn in place of the details while editing the cover. Defaults to the built-in Skip
+   * cover editor when the user can operate and the server advertises `assistantCovers`.
+   */
   readonly renderCoverEditor?: ((props: AssistantCoverEditorProps) => ReactNode) | undefined;
+}
+
+function DefaultAssistantCoverEditor(props: AssistantCoverEditorProps) {
+  const { threadRef, onDone } = props;
+  const m = useMessages();
+  const thread = useQuietThreadShell(threadRef);
+  const updateMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
+    reportFailure: false,
+  });
+  const [saving, setSaving] = useState(false);
+
+  if (!thread || !isAssistantThread(thread)) return null;
+
+  const handleSave = async (cover: AssistantCover) => {
+    if (saving) return;
+    setSaving(true);
+    const result = await updateMetadata({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId, assistantCover: cover },
+    });
+    setSaving(false);
+    if (result._tag === "Success") {
+      onDone();
+      return;
+    }
+    if (isAtomCommandInterrupted(result)) return;
+    Dialog.alert(
+      m(msg("Could not save cover")),
+      thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
+    );
+  };
+
+  return (
+    <AssistantCoverEditor
+      key={threadRef.threadId}
+      name={thread.title}
+      cover={resolveAssistantCover(thread)}
+      saving={saving}
+      onCancel={onDone}
+      onSave={(cover) => void handleSave(cover)}
+    />
+  );
 }
 
 /** The inspector's Assistant pane. Callers key it by thread, which resets the open editor. */
@@ -53,9 +113,25 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
   const insets = useSafeAreaInsets();
   const threadRef = { environmentId, threadId };
   const thread = useQuietThreadShell(threadRef);
-  const [editingCover, setEditingCover] = useState(false);
-  const closeEditor = () => setEditingCover(false);
-  const editor = editingCover ? renderCoverEditor : undefined;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const capabilities = useEnvironmentServerConfig(environmentId)?.environment.capabilities;
+  const effectiveCoverEditor =
+    renderCoverEditor ??
+    (canOperate && canEditAssistantCover(capabilities)
+      ? (editorProps: AssistantCoverEditorProps) => <DefaultAssistantCoverEditor {...editorProps} />
+      : undefined);
+  const canShowEditor =
+    effectiveCoverEditor !== undefined && thread !== null && isAssistantThread(thread);
+  const [editorState, setEditorState] = useState({ open: false, session: 0 });
+  if (editorState.open && !canShowEditor) {
+    setEditorState({ open: false, session: editorState.session });
+  }
+  const activeSession = editorState.session;
+  const openEditor = () => setEditorState((prev) => ({ open: true, session: prev.session + 1 }));
+  const closeEditorForSession = (session: number) =>
+    setEditorState((prev) => (prev.session === session ? { ...prev, open: false } : prev));
+  const editor = editorState.open && canShowEditor ? effectiveCoverEditor : undefined;
+  const closeCurrent = () => closeEditorForSession(activeSession);
 
   return (
     <SheetPane surface="screen">
@@ -63,7 +139,7 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
         title={
           editor ? gt`Edit cover` : gt({ context: "badge, a persistent assistant" })`Assistant`
         }
-        onBack={editor ? closeEditor : undefined}
+        onBack={editor ? closeCurrent : undefined}
       />
       <ScreenContent insetHorizontal>
         <NativeScrollView
@@ -78,12 +154,12 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
           }}
         >
           {editor ? (
-            editor({ threadRef, onDone: closeEditor })
+            <View key={activeSession}>{editor({ threadRef, onDone: closeCurrent })}</View>
           ) : thread ? (
             <AssistantDetails
               {...props}
               thread={thread}
-              onEditCover={renderCoverEditor ? () => setEditingCover(true) : undefined}
+              onEditCover={canShowEditor ? openEditor : undefined}
             />
           ) : null}
         </NativeScrollView>

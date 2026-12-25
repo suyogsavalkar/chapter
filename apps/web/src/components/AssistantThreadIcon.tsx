@@ -1,10 +1,17 @@
+import { resolveAssistantCover } from "@t3tools/client-runtime/assistant-cover";
+import type { AssistantCover } from "@t3tools/contracts/assistantCover";
 import { T, useGT } from "gt-react";
-import { BriefcaseBusinessIcon } from "lucide-react";
 
+import { AssistantCoverAvatar } from "./assistant/AssistantCoverAvatar";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
-/** Marks an assistant's row. The bot icon already stands for running subagents there. */
-export function AssistantThreadIcon() {
+const COMPACT_COVER_SIZE = 16;
+
+/** Marks an assistant's compact row with its Skip cover. */
+export function AssistantThreadIcon(props: {
+  readonly title: string;
+  readonly assistantCover?: AssistantCover | undefined;
+}) {
   const gt = useGT();
   return (
     <SharedTooltipTrigger
@@ -21,7 +28,11 @@ export function AssistantThreadIcon() {
         </>
       }
     >
-      <BriefcaseBusinessIcon aria-hidden className="size-3 shrink-0 text-icon-muted" />
+      <AssistantCoverAvatar
+        cover={resolveAssistantCover(props)}
+        name={props.title}
+        size={COMPACT_COVER_SIZE}
+      />
     </SharedTooltipTrigger>
   );
 }

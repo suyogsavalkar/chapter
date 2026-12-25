@@ -338,6 +338,7 @@ export interface ThreadDetailScreenProps {
   readonly respondingUserInputId: RuntimeRequestId | null;
   readonly connectionStateLabel: EnvironmentConnectionPhase;
   readonly historyControls?: ThreadFeedHistoryControls;
+  readonly liveAvatar?: ComponentProps<typeof ThreadFeed>["liveAvatar"];
   readonly activeThreadBusy: boolean;
   readonly canStopThread: boolean;
   readonly queuedRunEdit: QueuedRunEdit | null;
@@ -1894,6 +1895,7 @@ function ThreadDetailBody(
         (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP),
     contentMaxWidth,
     historyControls: props.historyControls,
+    ...(props.liveAvatar !== undefined ? { liveAvatar: props.liveAvatar } : {}),
     contentSideInsets: deriveContentSideInsets(nativeMetrics),
     layoutVariant,
     usesAutomaticContentInsets: props.usesAutomaticContentInsets,

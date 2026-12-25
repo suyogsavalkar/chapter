@@ -4451,6 +4451,7 @@
   "9589508432b3f913": "Cliquez sur la citation pour réessayer.",
   "6d81f52fa8882a54": "Le texte cité a changé",
   "e6314752a98ebf43": "Affichage de la réponse source. La citation enregistrée n’a pas changé.",
+  "a87015e9c4164aac": "Could not save cover",
   "fb3981dd2dc3ce4a": "Rename assistant",
   "41b0854544ece37e": [["count", "plural", { "one": [["count"], " task running"], "other": [["count"], " tasks running"] }]],
   "5e74e5a59bb96fee": "View tasks",

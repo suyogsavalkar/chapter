@@ -25,7 +25,14 @@ export function WorkLogRows({ children }: { children: ReactNode }) {
 }
 
 export function WorkLogIconSlot({ children }: { children: ReactNode }) {
-  return <View className="relative h-6 w-6 shrink-0 items-center justify-center">{children}</View>;
+  return (
+    <View
+      className="relative shrink-0 items-center justify-center"
+      style={{ width: 24, height: 24 }}
+    >
+      {children}
+    </View>
+  );
 }
 
 export function WorkLogPressable({
