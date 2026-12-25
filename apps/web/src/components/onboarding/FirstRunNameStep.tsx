@@ -76,7 +76,7 @@ export function FirstRunNameStep({
           {waiting}
         </p>
       ) : null}
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm">
         <InlineButton type="button" tone="muted" disabled={busy} onClick={onBack}>
           <T context="verb, returns to the previous setup step">Back</T>
         </InlineButton>

@@ -69,7 +69,7 @@ export function FirstRunConnectStep({
         <p role="status" className="text-sm text-muted-foreground">
           {status}
         </p>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 text-sm">
           <InlineButton tone="muted" disabled={skipping} onClick={onSkip}>
             <T>Skip for now</T>
           </InlineButton>
