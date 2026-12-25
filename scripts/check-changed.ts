@@ -120,6 +120,7 @@ export const runSteps = Effect.fn("checkChanged.runSteps")(function* <R>(
     readonly concurrency: number;
     readonly timeoutSeconds: number;
     readonly compact?: boolean;
+    readonly alreadyFailed?: boolean;
   },
 ) {
   const budget = yield* Semaphore.make(options.concurrency);
@@ -127,7 +128,7 @@ export const runSteps = Effect.fn("checkChanged.runSteps")(function* <R>(
   // take free slots ahead of a waiting heavier one, which would delay typecheck.
   const admission = yield* Semaphore.make(1);
   const serial = yield* Semaphore.make(1);
-  let failed = false;
+  let failed = options.alreadyFailed ?? false;
   return yield* Effect.forEach(
     steps,
     (step) => {
@@ -747,7 +748,12 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
 
   const results = [
     ...preResults,
-    ...(yield* runSteps(steps, { concurrency, timeoutSeconds, compact: input.compact })),
+    ...(yield* runSteps(steps, {
+      concurrency,
+      timeoutSeconds,
+      compact: input.compact,
+      alreadyFailed: preResults.some((result) => result.outcome !== "pass"),
+    })),
   ];
 
   const summary = ["check:changed summary"];
