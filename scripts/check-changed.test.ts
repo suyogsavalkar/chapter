@@ -312,8 +312,12 @@ it.each(["exec"])("reports a failing %s step with its output", (step) => {
     "packages/example/package.json",
     JSON.stringify({ name: "example", version: "1.0.1" }),
   );
+  project.write(project.source.replace(/\.ts$/, ".test.ts"), "");
   const result = project.run(step);
   expect(result.status, result.stdout + result.stderr).toBe(1);
+  // The run has already failed, so its slowest step never starts.
+  expect(project.calls().some(({ args }) => args[0] === "test")).toBe(false);
+  expect(result.stdout).toContain("SKIP  test (1 files)");
   const install = project.calls().find(({ args }) => args[0] === "install");
   expect(install?.args, result.stdout + result.stderr).toEqual([
     "install",
