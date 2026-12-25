@@ -149,6 +149,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
 import { markdownImageSizeKey, viewedImageMarkdownSource } from "@t3tools/shared/markdownLinks";
+import { showsCalmTimeline } from "@t3tools/client-runtime/work-log/calm-timeline";
 import {
   contextCompactionTokenCounts,
   resolveViewedImageAsset,
@@ -3558,6 +3559,11 @@ function useThreadFeedPresentation(
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
   const locale = useLocale();
+  const toolCallVisibility = props.toolCallVisibility ?? "showAll";
+  const calm = useQuietThreadShellSelector(
+    scopeThreadRef(props.environmentId, props.threadId),
+    (shell) => showsCalmTimeline(shell, toolCallVisibility),
+  );
   const presentation = appendPendingThreadMessages(
     deriveThreadFeedPresentation(
       props.feed,
@@ -3575,7 +3581,8 @@ function useThreadFeedPresentation(
         hasSubagents: props.onOpenAgents !== undefined,
         environmentId: props.environmentId,
         childThreadInputs: props.childThreadInputs,
-        toolCallVisibility: props.toolCallVisibility ?? "showAll",
+        toolCallVisibility,
+        calm,
         revealedMessageId,
         windowsHost: props.windowsHost ?? false,
       },
