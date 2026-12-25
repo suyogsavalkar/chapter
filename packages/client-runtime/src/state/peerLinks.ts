@@ -347,12 +347,6 @@ export const defaultHandoffTarget = <
   );
 };
 
-/** The copy left behind takes no messages once the move is under way. */
-export const threadHandoffClosesComposer = (
-  handoff: ThreadHandoff | null | undefined,
-): handoff is Extract<ThreadHandoff, { state: "departing" | "departed" }> =>
-  handoff?.state === "departing" || handoff?.state === "departed";
-
 const EXPIRY_WARNING_DAYS = 5;
 
 export type PeerLinkHealth =

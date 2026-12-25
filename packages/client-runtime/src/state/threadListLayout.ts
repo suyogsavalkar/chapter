@@ -25,11 +25,14 @@ import * as Schema from "effect/Schema";
 import { mSource, msg, type M } from "gt-i18n";
 
 import { formatCompactRelativeElapsed, relativeTimeElapsedMs } from "../relativeTime.ts";
-import { resolveThreadProviderStack, type EnvironmentThreadShell } from "./models.ts";
+import {
+  threadHandoffClosesComposer,
+  resolveThreadProviderStack,
+  type EnvironmentThreadShell,
+} from "./models.ts";
 import { createInboxReturnTracker } from "./threadInbox.ts";
 import { canMarkThreadUnread } from "./threadSelection.ts";
 import { threadLimitRecoveryOwnsSnooze } from "./threadExecution.ts";
-import { threadHandoffClosesComposer } from "./peerLinks.ts";
 import {
   createMemoizedSectionThreadSorters,
   createMemoizedSettledThreadSorter,

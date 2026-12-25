@@ -3,7 +3,6 @@ import {
   backgroundWorkNeedsUserAction,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { effectiveSnoozed } from "./threadSettled.ts";
-import { threadHandoffClosesComposer } from "./peerLinks.ts";
 import { isThreadPullRequestDismissed, threadPullRequestsOf } from "../threadPullRequests.ts";
 import type {
   EnvironmentId,
@@ -288,6 +287,14 @@ export interface EnvironmentThreadShell {
   readonly deletedAt: string | null;
   readonly source: OrchestrationV2ThreadShell;
 }
+
+type ThreadHandoff = NonNullable<OrchestrationV2ThreadShell["handoff"]>;
+
+/** The copy left behind takes no messages once the move is under way. */
+export const threadHandoffClosesComposer = (
+  handoff: ThreadHandoff | null | undefined,
+): handoff is Extract<ThreadHandoff, { state: "departing" | "departed" }> =>
+  handoff?.state === "departing" || handoff?.state === "departed";
 
 export function canChangeThreadRole(
   thread: EnvironmentThreadShell,
