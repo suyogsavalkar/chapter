@@ -758,7 +758,7 @@ function toolGroupEntryFiles(
   );
 }
 
-function toolGroupActionCount(
+export function toolGroupActionCount(
   action: ToolGroupAction,
   entries: ReadonlyArray<WorkLogPresentationEntry>,
 ): number {
@@ -776,7 +776,7 @@ function toolGroupActionCount(
   return files.size + entriesWithoutFiles;
 }
 
-function toolGroupActionLabel(action: ToolGroupAction, count: number, resolve: M): string {
+export function toolGroupActionLabel(action: ToolGroupAction, count: number, resolve: M): string {
   switch (action) {
     case "link-pr":
       return resolve(
@@ -1005,7 +1005,7 @@ function summaryActionPriority(action: ToolGroupAction | T3McpToolSummaryAction)
 }
 
 // Approvals and completion notices report on other steps, so counting them inflates the total.
-function summarizedSteps(
+export function summarizedSteps(
   entries: ReadonlyArray<WorkLogPresentationEntry>,
 ): ReadonlyArray<WorkLogPresentationEntry> {
   const steps = entries.filter(

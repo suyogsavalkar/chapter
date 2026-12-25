@@ -2047,6 +2047,119 @@ describe("buildThreadFeed", () => {
       ),
     ).toEqual(["message", "run-fold", "message"]);
   });
+  it("shows an assistant thread's work as plain lines and leaves other threads alone", () => {
+    const at = (second: number) => `2026-06-20T00:00:0${second}.000Z`;
+    const ran = (name: string, second: number, status: "completed" | "failed" | "running") => ({
+      ...command(at(second)),
+      id: TurnItemId.make(name),
+      input: `cat /private/${name}`,
+      status,
+    });
+    const note = {
+      ...assistantMessage(at(4)),
+      id: TurnItemId.make("item-note"),
+      messageId: MessageId.make("message-note"),
+      text: "I will check the numbers next.",
+    };
+    const run = { runId, startedAt: at(1), completedAt: null, status: "running" as const };
+    const settledRun = { ...run, completedAt: at(7), status: "completed" as const };
+    const cache = createThreadFeedCache();
+    const present = (
+      feed: ReadonlyArray<ThreadFeedEntry>,
+      latestRun: ThreadFeedLatestRun,
+      calm: boolean | undefined,
+      open: { readonly runs?: RunId[]; readonly groups?: string[] } = {},
+    ) =>
+      deriveThreadFeedPresentation(
+        feed,
+        latestRun,
+        new Set(open.runs),
+        new Set(open.groups),
+        latestRun.completedAt === null ? at(1) : null,
+        false,
+        cache,
+        {
+          toolCallVisibility: "showAll",
+          revealedMessageId: null,
+          ...(calm === undefined ? {} : { calm }),
+        },
+      );
+    const lines = (rows: ReadonlyArray<ThreadFeedEntry>) =>
+      rows.map((row) =>
+        row.type === "work-toggle" ? row.summary : row.type === "run-fold" ? row.label : row.type,
+      );
+
+    const live = buildThreadFeed(
+      [userMessage(at(1)), ran("one", 2, "completed"), note, ran("two", 5, "running")].map(
+        (item, index) => projected(item, index),
+      ),
+    );
+    const standardLive = present(live, run, undefined);
+    const calmLive = present(live, run, true);
+    expect(lines(calmLive)).toEqual([
+      "message",
+      "Working",
+      "Used 1 tool",
+      "message",
+      "Using tools…",
+    ]);
+    expect(JSON.stringify(calmLive.filter((row) => row.type === "work-toggle"))).not.toContain(
+      "/private/",
+    );
+    // The role can arrive after the first render, over the same cache.
+    expect(present(live, run, false)).toEqual(standardLive);
+
+    const [lone] = calmLive.flatMap((row) => (row.type === "work-toggle" ? [row.groupId] : []));
+    const opened = present(live, run, true, { groups: [lone!] });
+    expect(opened[3]).toMatchObject({
+      type: "activity-group",
+      activities: [{ workEntry: { command: "cat /private/one" } }],
+    });
+
+    const settled = buildThreadFeed(
+      [
+        userMessage(at(1)),
+        ran("one", 2, "failed"),
+        ran("two", 3, "completed"),
+        note,
+        ran("three", 5, "completed"),
+        assistantMessage(at(7)),
+        ...(["completed", "failed"] as const).map((outcome, index) => ({
+          ...base(`notice-${outcome}`, at(8 + index), 9 + index),
+          type: "notification" as const,
+          source: { kind: "command" as const },
+          outcome,
+          summary: `Background command cat /private/notice ${outcome}`,
+        })),
+      ].map((item, index) => projected(item, index)),
+    );
+    expect(lines(present(settled, settledRun, true))).toEqual([
+      "message",
+      "Worked for 6s · 1 step failed",
+      "message",
+      "message",
+      "Received 1 update",
+      "1 step failed",
+    ]);
+    expect(lines(present(settled, settledRun, true, { runs: [runId] }))).toEqual([
+      "message",
+      "Worked for 6s · 1 step failed",
+      "Used 2 tools · 1 step failed",
+      "message",
+      "Used 1 tool",
+      "message",
+      "Received 1 update",
+      "1 step failed",
+    ]);
+    expect(lines(present(settled, settledRun, false))).toEqual([
+      "message",
+      "Worked for 6s",
+      "message",
+      "activity-group",
+      "activity-group",
+    ]);
+  });
+
   it("hides tool calls or everything but the final answer", () => {
     const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
     const say = (name: string, second: number, user = false, steer = false) => ({

@@ -27,6 +27,14 @@ import {
 } from "./itemDetail.ts";
 import { commandDisplayText, commandProgramName } from "./commandLabel.ts";
 import {
+  calmLiveWorkSummary,
+  calmTimelineKeepsReply,
+  calmTimelineSummarizesNotice,
+  calmWorkSummary,
+  countFailedSteps,
+  withFailedSteps,
+} from "./calmTimeline.ts";
+import {
   commandlessCommandLabel,
   workEntryCommandDescription,
   contextCompactionLabel,
@@ -452,6 +460,7 @@ const presentedActivityGroupsCache = new WeakMap<
     readonly activeTail: boolean;
     readonly failedRun: boolean;
     readonly windowsHost: boolean;
+    readonly calm: boolean;
     readonly locale: string | undefined;
     readonly rows: ReadonlyArray<ThreadFeedEntry>;
   }
@@ -1555,6 +1564,16 @@ function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<Messa
   return ids;
 }
 
+function calmReplyIds(feed: ReadonlyArray<ThreadFeedEntry>): MessageId[] {
+  return feed.flatMap((entry) =>
+    entry.type === "message" &&
+    entry.message.role === "assistant" &&
+    calmTimelineKeepsReply(entry.message.projectedItem?.item)
+      ? [entry.message.id]
+      : [],
+  );
+}
+
 function feedEntryToTurnFoldReplyEntries(entry: ThreadFeedEntry): TurnFoldReplyEntry[] {
   if (entry.type === "message" && entry.message.role === "assistant") {
     const assistantItem =
@@ -1772,12 +1791,27 @@ function deriveThreadFeedRunFolds(
   resolve: M,
   retainedAnswerIds: ReadonlySet<string>,
   foldAgents: boolean,
+  calm: boolean,
 ): ReadonlyMap<string, ThreadFeedRunFold> {
   const { groupsByRunId, runlessKey, wakeEntryIds } = groupFeedEntriesByRun(
     feed,
     separateSubagentWakeRunIds(latestRun),
   );
   const activeRunId = unsettledRunId(latestRun);
+  const foldLabel = (label: string, hidden: ReadonlyArray<ThreadFeedEntry>) =>
+    calm
+      ? withFailedSteps(
+          label,
+          countFailedSteps(
+            hidden.flatMap((entry) =>
+              entry.type === "activity-group"
+                ? entry.activities.map((activity) => activity.workEntry)
+                : [],
+            ),
+          ),
+          resolve,
+        )
+      : label;
   const foldsByAnchorId = new Map<string, ThreadFeedRunFold>();
   for (const [runId, group] of groupsByRunId) {
     const hasItem = (matches: (item: OrchestrationV2TurnItem) => boolean) =>
@@ -1928,7 +1962,10 @@ function deriveThreadFeedRunFolds(
         hiddenEntryIds: new Set(
           segment.entries.flatMap((entry) => (hiddenEntryIds.has(entry.id) ? [entry.id] : [])),
         ),
-        label: segment.label,
+        label: foldLabel(
+          segment.label,
+          segment.entries.filter((entry) => hiddenEntryIds.has(entry.id)),
+        ),
       });
     }
   }
@@ -1955,7 +1992,7 @@ function deriveThreadFeedRunFolds(
       createdAt: entry.createdAt,
       historyEndOrdinal: feedEntryHistoryEndOrdinal(entry),
       hiddenEntryIds,
-      label: resolve(msg("Earlier work")),
+      label: foldLabel(resolve(msg("Earlier work")), [entry]),
       ...(deferredWorkItemIds.length > 0 && { deferredWorkItemIds }),
     });
   }
@@ -2083,6 +2120,7 @@ function presentationRestart(
     previous.display.toolCallVisibility !== display.toolCallVisibility ||
     previous.display.revealedMessageId !== display.revealedMessageId ||
     previous.display.windowsHost !== display.windowsHost ||
+    previous.display.calm !== display.calm ||
     previous.display.hasSubagents !== display.hasSubagents ||
     previous.display.environmentId !== display.environmentId ||
     previous.display.childThreadInputs !== display.childThreadInputs ||
@@ -2341,6 +2379,8 @@ export interface ThreadFeedDisplay {
   readonly revealedMessageId: MessageId | null;
   /** Bare commands run in cmd or PowerShell, where `\` separates paths. */
   readonly windowsHost?: boolean;
+  /** Work reads as plain summaries and replies never fold; see `showsCalmTimeline`. */
+  readonly calm?: boolean;
 }
 
 const DEFAULT_THREAD_FEED_DISPLAY: ThreadFeedDisplay = {
@@ -2455,6 +2495,7 @@ export function deriveThreadFeedPresentation(
   const retainedFeedIndices: number[] = [];
   const { toolCallVisibility, revealedMessageId } = display;
   const windowsHost = display.windowsHost ?? false;
+  const calm = display.calm ?? false;
   const isWorking = activeWorkStartedAt !== null && latestRun?.status !== "preparing";
   const activeRunId = unsettledRunId(latestRun);
   const failedRunIds = failedFeedRunIds(feed, latestRun);
@@ -2574,8 +2615,13 @@ export function deriveThreadFeedPresentation(
         latestRun,
         isWorking && runlessWorkActive,
         resolve,
-        new Set([...finalAnswerIds(sourceFeed), ...foldRetainedAssistantIds]),
+        new Set([
+          ...finalAnswerIds(sourceFeed),
+          ...foldRetainedAssistantIds,
+          ...(calm ? calmReplyIds(sourceFeed) : []),
+        ]),
         display.hasSubagents === true,
+        calm,
       );
   const collapsedEntryIds = new Set<string>();
   for (const fold of foldsByAnchorId.values()) {
@@ -2792,6 +2838,7 @@ export function deriveThreadFeedPresentation(
           visibleEntry.runId !== activeRunId &&
           failedRunIds.has(visibleEntry.runId),
         windowsHost,
+        calm,
         resolve,
         locale,
       );
@@ -3024,6 +3071,7 @@ function appendPresentedFeedEntry(
   activeTail: boolean,
   failedRun: boolean,
   windowsHost: boolean,
+  calm: boolean,
   resolve: M,
   locale: string | undefined,
 ): void {
@@ -3054,7 +3102,8 @@ function appendPresentedFeedEntry(
       (singleActivity.prominent ||
         (singleActivity.projectedItem.item.type === "error" &&
           singleActivity.projectedItem.item.status === "failed") ||
-        singleActivity.projectedItem.item.type === "notification"))
+        (singleActivity.projectedItem.item.type === "notification" &&
+          !(calm && calmTimelineSummarizesNotice(singleActivity.projectedItem.item)))))
   ) {
     result.push(entry);
     return;
@@ -3068,6 +3117,7 @@ function appendPresentedFeedEntry(
     cached.activeTail !== activeTail ||
     cached.failedRun !== failedRun ||
     cached.windowsHost !== windowsHost ||
+    cached.calm !== calm ||
     cached.locale !== locale ||
     cached.rows.some(
       (row) => row.type === "work-toggle" && expandedWorkGroupIds.has(row.groupId) !== row.expanded,
@@ -3083,10 +3133,11 @@ function appendPresentedFeedEntry(
       activeTail,
       failedRun,
       windowsHost,
+      calm,
       resolve,
       locale,
     );
-    cached = { activeRunId, isWorking, activeTail, failedRun, windowsHost, locale, rows };
+    cached = { activeRunId, isWorking, activeTail, failedRun, windowsHost, calm, locale, rows };
     presentedActivityGroupsCache.set(entry, cached);
   }
   for (const row of cached.rows) {
@@ -3103,6 +3154,7 @@ function appendActivityGroupRows(
   activeTail: boolean,
   failedRun: boolean,
   windowsHost: boolean,
+  calm: boolean,
   resolve: M,
   locale: string | undefined,
 ): void {
@@ -3142,6 +3194,7 @@ function appendActivityGroupRows(
       isWorking,
       activeTail && isTrailingRun,
       windowsHost,
+      calm,
       resolve,
       locale,
     );
@@ -3186,6 +3239,7 @@ function appendToolGroupRows(
   isWorking: boolean,
   activeTail: boolean,
   windowsHost: boolean,
+  calm: boolean,
   resolve: M,
   locale: string | undefined,
 ): void {
@@ -3203,14 +3257,9 @@ function appendToolGroupRows(
     activities.at(-1)!;
   const shimmer = activeTail && (active || latestActivity.status === "success");
   const singleActivity = activities.length === 1 ? latestActivity : null;
-  const groupSummary = summarizeToolGroup(
-    activities.map((activity) => activity.workEntry),
-    resolve,
-    locale,
-  );
   let thought = "";
   let streamingThoughtItemId: TurnItemId | undefined;
-  if (live && !expanded) {
+  if (live && !expanded && !calm) {
     for (let index = activities.length - 1; index >= 0; index -= 1) {
       const activity = activities[index]!;
       if (activity.workEntry.itemType !== "reasoning") continue;
@@ -3229,24 +3278,30 @@ function appendToolGroupRows(
       break;
     }
   }
-  const summary = live
-    ? (expanded || thought || streamingThoughtItemId !== undefined) &&
-      latestActivity.workEntry.itemType === "reasoning"
-      ? latestActivity.lifecycleStatus === "inProgress"
-        ? resolve(msg("Thinking"))
-        : resolve(msg("Thought"))
-      : liveToolActivitySummary(latestActivity, live, windowsHost, resolve)
-    : singleActivity !== null &&
-        singleActivity.toolLike &&
-        (toolGroupAction(singleActivity.workEntry) !== "edit" ||
-          workEntryFileAction(singleActivity.workEntry))
-      ? singleToolCallLabel(singleActivity, expanded, resolve)
-      : singleActivity !== null && !singleActivity.toolLike
-        ? singleActivity.workEntry.label
-        : groupSummary.summary;
+  const workEntries = activities.map((activity) => activity.workEntry);
+  const summary = calm
+    ? shimmer || active
+      ? calmLiveWorkSummary(latestActivity.workEntry, workEntries, resolve)
+      : calmWorkSummary(workEntries, resolve)
+    : live
+      ? (expanded || thought || streamingThoughtItemId !== undefined) &&
+        latestActivity.workEntry.itemType === "reasoning"
+        ? latestActivity.lifecycleStatus === "inProgress"
+          ? resolve(msg("Thinking"))
+          : resolve(msg("Thought"))
+        : liveToolActivitySummary(latestActivity, live, windowsHost, resolve)
+      : singleActivity !== null &&
+          singleActivity.toolLike &&
+          (toolGroupAction(singleActivity.workEntry) !== "edit" ||
+            workEntryFileAction(singleActivity.workEntry))
+        ? singleToolCallLabel(singleActivity, expanded, resolve)
+        : singleActivity !== null && !singleActivity.toolLike
+          ? singleActivity.workEntry.label
+          : summarizeToolGroup(workEntries, resolve, locale).summary;
   const id = shimmer ? LIVE_ACTIVITY_ROW_ID : `${live ? "work-live" : "work-toggle"}:${groupId}`;
   // Lone calls replace the header and disclose directly; lone thoughts retain the header to show text on expansion.
-  if (singleActivity !== null && singleActivity.workEntry.itemType !== "reasoning") {
+  // A calm lone call keeps the header instead, so its command shows only once opened.
+  if (!calm && singleActivity !== null && singleActivity.workEntry.itemType !== "reasoning") {
     result.push({
       type: "activity-group",
       id,
@@ -3300,7 +3355,9 @@ function appendToolGroupRows(
     ...(summaryToolIcon ? { summaryToolIcon } : {}),
     ...(thought ? { thought } : {}),
     ...(streamingThoughtItemId !== undefined ? { streamingThoughtItemId } : {}),
+    // A calm summary says its own failures.
     hasFailure: (() => {
+      if (calm) return false;
       const lastToolLike = activities.findLast((activity) => activity.toolLike);
       return (
         lastToolLike !== undefined && workEntryDisplayIndicatesToolFailure(lastToolLike.workEntry)
