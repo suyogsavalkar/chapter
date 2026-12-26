@@ -81,7 +81,7 @@ function nativeColor(value: string) {
 }
 
 export function AndroidWorkspaceNavigation(props: {
-  readonly onNewThread: () => void;
+  readonly onNewAssistant: () => void;
   readonly rail?: boolean;
   readonly floating?: boolean;
   readonly fillWidth?: boolean;
@@ -140,7 +140,7 @@ export function AndroidWorkspaceNavigation(props: {
         tabs={tabs}
         tabTitles={Object.fromEntries(tabs.map((tab) => [tab, m(TAB_TITLES[tab])]))}
         expandedTabTitles={{ pullRequests: gt`Pull requests` }}
-        newThreadTitle={gt`New thread`}
+        newThreadTitle={gt`New assistant`}
         selectedTab={selectedTab}
         dark={themeAppearance === "dark"}
         textScale={scale}
@@ -180,7 +180,7 @@ export function AndroidWorkspaceNavigation(props: {
         }}
         onNewThread={() => {
           Keyboard.dismiss();
-          props.onNewThread();
+          props.onNewAssistant();
         }}
         onOverlayChange={(event) => props.onOverlayChange?.(event.nativeEvent.overlay)}
         style={
@@ -200,7 +200,7 @@ export function AndroidWorkspaceNavigation(props: {
 
 export function FloatingWorkspaceTabs(props: {
   readonly fillWidth?: boolean;
-  readonly onNewThread: () => void;
+  readonly onNewAssistant: () => void;
   readonly paneWidth?: number;
   readonly onSelect?: () => void;
 }) {

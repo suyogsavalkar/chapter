@@ -8,7 +8,6 @@ import { Platform } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import {
   enterThreadSelection,
   exitThreadSelection,
@@ -39,11 +38,7 @@ import {
   useAtomValueWhileVisible,
   useHomeRouteVisible,
 } from "./home-route-visibility";
-import {
-  buildHomeProjectScopes,
-  resolveHomeProjectFilterScope,
-  sortHomeProjectScopes,
-} from "./homeThreadList";
+import { buildHomeProjectScopes, resolveHomeProjectFilterScope } from "./homeThreadList";
 import { usePendingTaskListActions } from "./usePendingTaskListActions";
 import { useThreadListActions } from "./useThreadListActions";
 import {
@@ -55,7 +50,7 @@ import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
-import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
+import { buildThreadListMenuItems, threadListMenuEnvironments } from "./thread-list-menu";
 
 export function HomeRouteScreen() {
   const gt = useGT();
@@ -147,16 +142,12 @@ export function HomeRouteScreen() {
     threadListEnvironmentsAtom,
     (state) => state.machineByEnvironmentId,
   );
-  const environments = homeListFilterEnvironments(workspaceEnvironments, machines);
+  const environments = threadListMenuEnvironments(workspaceEnvironments, machines);
   const availableEnvironmentIds = useMemo(
     () => new Set(environments.map((environment) => environment.environmentId)),
     [environments],
   );
-  const {
-    options: listOptions,
-    setSelectedEnvironmentId,
-    setSelectedProjectKey,
-  } = useHomeListOptions(availableEnvironmentIds);
+  const { options: listOptions, clearFilters } = useHomeListOptions(availableEnvironmentIds);
   const selectedEnvironmentId = listOptions.selectedEnvironmentId;
   const projectScopes = useMemo(
     () =>
@@ -170,23 +161,10 @@ export function HomeRouteScreen() {
       ),
     [listOptions.projectGroupingMode, projects, selectedEnvironmentId, m],
   );
-  const projectFilterOptions = useMemo(
-    () =>
-      pickableProjectGroups(
-        sortHomeProjectScopes({
-          scopes: projectScopes,
-          threads,
-          pendingTasks: [],
-          projectSortOrder: "updated_at",
-        }),
-      ).map((scope) => ({
-        key: scope.key,
-        label: scope.title,
-      })),
-    [projectScopes, threads],
-  );
   const selectedProjectKey =
     resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
+  const onClearFilters =
+    selectedEnvironmentId !== null || selectedProjectKey !== null ? clearFilters : undefined;
   const selectionResetKey = `${selectedEnvironmentId ?? "all"}:${selectedProjectKey ?? "all"}:${searchQuery.trim()}`;
   const [lastSelectionResetKey, setLastSelectionResetKey] = useState(selectionResetKey);
   const resetSelection = lastSelectionResetKey !== selectionResetKey;
@@ -221,19 +199,16 @@ export function HomeRouteScreen() {
           placeholder: gt({ context: "search field placeholder" })`Search`,
           accessibilityLabel: gt`Search threads`,
         }}
-        filter={{
-          customized: selectedEnvironmentId !== null || selectedProjectKey !== null,
-          items: buildHomeListFilterMenuItems(
+        menu={{
+          filtered: onClearFilters !== undefined,
+          items: buildThreadListMenuItems(
             {
-              environments,
-              projects: projectFilterOptions,
-              selectedEnvironmentId,
-              selectedProjectKey,
-              onEnvironmentChange: setSelectedEnvironmentId,
-              onProjectChange: setSelectedProjectKey,
-              ...(hasSelectableThreads && !effectiveSelection.active
-                ? { onSelectThreads: () => setSelection(enterThreadSelection()) }
-                : {}),
+              onStartNewTask: startNewTask,
+              onClearFilters,
+              onSelectThreads:
+                hasSelectableThreads && !effectiveSelection.active
+                  ? () => setSelection(enterThreadSelection())
+                  : undefined,
             },
             m,
           ),
@@ -257,8 +232,7 @@ export function HomeRouteScreen() {
         onMoveThread={moveThread}
         onRenameThread={renameThread}
         onRegenerateThreadTitle={regenerateThreadTitle}
-        onEnvironmentChange={setSelectedEnvironmentId}
-        onProjectChange={setSelectedProjectKey}
+        onClearFilters={onClearFilters}
         onOpenSettings={() => selectTab("settings")}
         onOpenThread={selectThreadRoute}
         onSearchQueryChange={setSearchQuery}

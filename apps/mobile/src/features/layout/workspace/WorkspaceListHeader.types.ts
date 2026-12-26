@@ -13,8 +13,9 @@ export interface WorkspaceListHeaderProps {
     readonly placeholder: string;
     readonly accessibilityLabel: string;
   };
-  readonly filter: {
-    readonly customized: boolean;
+  readonly menu: {
+    /** Whether a saved filter hides threads; the menu offers to clear it. */
+    readonly filtered: boolean;
     readonly items: ReadonlyArray<AppBarMenuItem>;
   };
   /** iOS: a settings button. Android reaches Settings from the workspace navigation. */
@@ -30,8 +31,6 @@ export interface WorkspaceListHeaderProps {
   };
 }
 
-export function workspaceListFilterIcon(customized: boolean) {
-  return customized
-    ? "line.3.horizontal.decrease.circle.fill"
-    : "line.3.horizontal.decrease.circle";
+export function workspaceListMenuIcon(filtered: boolean) {
+  return filtered ? "line.3.horizontal.decrease.circle.fill" : "ellipsis.circle";
 }

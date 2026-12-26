@@ -45,8 +45,13 @@ function selectedThreadKey(state: { readonly index: number; readonly routes: rea
 /** The thread list in the workspace's sidebar column. */
 export function WorkspaceThreadSidebar() {
   const navigation = useNavigation();
-  const { layout, setPrimarySidebarSearchQuery, revealPrimarySidebar, openWorkspaceTab } =
-    useAdaptiveWorkspaceLayout();
+  const {
+    layout,
+    setPrimarySidebarSearchQuery,
+    revealPrimarySidebar,
+    openWorkspaceTab,
+    startNewTask,
+  } = useAdaptiveWorkspaceLayout();
   const { panes, primarySidebarSearchQuery } = useWorkspacePaneState();
   const selectDetail = useSelectWorkspaceDetail();
   const openThreadPullRequests = useOpenThreadPullRequests();
@@ -63,6 +68,7 @@ export function WorkspaceThreadSidebar() {
       onRequestVisibility={revealPrimarySidebar}
       selectedThreadKey={selectedThread}
       onOpenSettings={() => openWorkspaceTab("settings")}
+      onStartNewTask={startNewTask}
       onOpenEnvironmentSettings={() => openSettings(navigation, "SettingsEnvironments")}
       onNewThreadInProject={(folderProject: EnvironmentProject) => {
         const project = readNewThreadProject(folderProject);

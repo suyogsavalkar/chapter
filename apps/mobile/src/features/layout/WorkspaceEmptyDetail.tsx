@@ -54,7 +54,7 @@ export function WorkspaceEmptyDetail(props: {
               tintColorClassName="accent-icon-subtle"
               type="hierarchical"
             />
-            <Text className="text-center text-xl font-t3-bold">
+            <Text className="text-center text-xl font-t3-display">
               {settings
                 ? gt`Select a setting`
                 : pullRequests

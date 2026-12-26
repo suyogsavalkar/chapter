@@ -95,7 +95,7 @@ export function WorkspaceRootScreen() {
   const m = useMessages();
   const navigation = useNavigation();
   const { width: windowWidth } = useWindowDimensions();
-  const { layout, startNewTask } = useAdaptiveWorkspaceLayout();
+  const { layout } = useAdaptiveWorkspaceLayout();
   const primaryColumn = use(NativePrimaryColumnContext);
   const columnMetrics = useNativeColumnLayoutMetrics();
   const nativeMetrics = useNativeLayoutMetrics();
@@ -146,7 +146,7 @@ export function WorkspaceRootScreen() {
       <Toolbar.Button
         identifier="workspace-compose"
         accessibilityLabel={sectionCompose.label}
-        icon="square.and.pencil"
+        icon="plus"
         onPress={sectionCompose.onPress}
         separateBackground
       />
@@ -215,7 +215,7 @@ export function WorkspaceRootScreen() {
         ) : null}
         {enabled.length === 0 && !settingsOpen ? null : settingsOpen ||
           workspaceUsesColumns(state.selectedTab) ? (
-          <WorkspaceToolbar sidebar={sidebarNavigation} onNewTask={startNewTask} />
+          <WorkspaceToolbar sidebar={sidebarNavigation} />
         ) : (
           <WorkspaceSectionToolbar showCompose={state.selectedTab !== "usage"} />
         )}

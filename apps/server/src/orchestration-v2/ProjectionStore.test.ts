@@ -3885,6 +3885,98 @@ it.effect("SQL and memory shells keep the assistant cover, role, and its explici
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("SQL and memory shells quote an assistant's latest finished message on one line", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const start = yield* DateTime.now;
+    const threadId = ThreadId.make("thread:last-message-preview");
+    let minutes = 0;
+    const say = Effect.fnUntraced(function* (
+      id: string,
+      text: string,
+      overrides: Parameters<typeof makeMessage>[3] = {},
+    ) {
+      const at = DateTime.add(start, { minutes: (minutes += 1) });
+      yield* store.apply({
+        id: EventId.make(`event:last-message-preview:${minutes}`),
+        type: "message.updated",
+        threadId,
+        occurredAt: at,
+        payload: makeMessage(threadId, MessageId.make(id), at, { text, ...overrides }),
+      });
+    });
+    const expectPreview = Effect.fnUntraced(function* (expected: string | undefined) {
+      const memory = ProjectionStore.threadShellFromProjection(
+        yield* store.getThreadProjection(threadId),
+      );
+      const snapshot = (yield* store.getShellSnapshot()).threads.find((row) => row.id === threadId);
+      for (const shell of [memory, yield* store.getThreadShell(threadId), snapshot]) {
+        assert.equal(shell?.lastMessagePreview, expected);
+      }
+    });
+    const setRole = Effect.fnUntraced(function* (threadRole: "assistant" | "standard") {
+      yield* store.apply({
+        id: EventId.make(`event:last-message-preview:${threadRole}`),
+        type: "thread.metadata-updated",
+        threadId,
+        occurredAt: start,
+        payload: { ...(yield* store.getThread(threadId)), threadRole },
+      });
+    });
+
+    yield* store.apply(
+      threadCreatedEvent("event:last-message-preview:created", makeThread(threadId, start)),
+    );
+    yield* say("ask", "Find **three** founders\nfor `Friday`", { role: "user", createdBy: "user" });
+    yield* expectPreview(undefined);
+    yield* setRole("assistant");
+    yield* expectPreview("Find three founders for Friday");
+
+    yield* say("partial", "I am look", { role: "assistant", createdBy: "agent", streaming: true });
+    yield* say("wake", "Internal wake prompt", { role: "user", createdBy: "agent" });
+    yield* say("blank", "  \n ", { role: "assistant", createdBy: "agent" });
+    yield* expectPreview("Find three founders for Friday");
+
+    yield* say(
+      "answer",
+      `## Done\n\n- See [the list](https://example.com/list)\n${"🙂".repeat(3000)}`,
+      {
+        role: "assistant",
+        createdBy: "agent",
+      },
+    );
+    const preview = (yield* store.getThreadShell(threadId))?.lastMessagePreview ?? "";
+    assert.match(preview, /^Done See the list 🙂+…$/u);
+    assert.isAtMost(preview.length, 120);
+    yield* expectPreview(preview);
+
+    const signed = `https://example.org/f(1)?token=secret&file=${"a".repeat(3000)}`;
+    yield* say("signed", `Ready: [download](${signed})`, { role: "assistant", createdBy: "agent" });
+    yield* expectPreview("Ready: download");
+    yield* say("inline-image", `![Chart](data:image/png;base64,${"A".repeat(3000)})`, {
+      role: "assistant",
+      createdBy: "agent",
+    });
+    yield* expectPreview("Chart");
+    yield* say(
+      "cited",
+      "See [log](<https://example.org/a b?token=secret>) or https://x.dev/?key=1",
+      {
+        role: "assistant",
+        createdBy: "agent",
+      },
+    );
+    yield* expectPreview("See log or https://x.dev/");
+    // Neither has words of its own, so the row keeps the last message that does.
+    yield* say("rule", "---", { role: "assistant", createdBy: "agent" });
+    yield* say("image", "![](attachment://file)", { role: "assistant", createdBy: "agent" });
+    yield* expectPreview("See log or https://x.dev/");
+
+    yield* setRole("standard");
+    yield* expectPreview(undefined);
+  }).pipe(Effect.provide(layerTest)),
+);
+
 // regression: #25806 pending request cards outlive the history window that drops their turn
 it.effect("SQL snapshot windows keep cards for requests still pending", () =>
   Effect.gen(function* () {

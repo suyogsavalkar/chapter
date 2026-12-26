@@ -1138,7 +1138,9 @@ const INTERACTIONS: Record<InteractionCase, { readonly thread: ThreadName; reado
         mode: Mode,
         steps: Step[],
       ) {
-        const settings = h.page.getByRole("button", { name: "Settings", exact: true }).first();
+        const profile = h.page.getByRole("button", { name: /^Profile/ }).first();
+        yield* browserPromise("the profile menu", () => profile.click({ timeout: 10_000 }));
+        const settings = h.page.getByRole("menuitem", { name: "Settings", exact: true });
         yield* runStep(
           h,
           mode,

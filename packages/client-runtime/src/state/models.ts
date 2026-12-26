@@ -222,6 +222,8 @@ export interface EnvironmentThreadShell {
   readonly worktreePath: string | null;
   readonly threadRole?: OrchestrationV2ThreadShell["threadRole"];
   readonly assistantCover?: OrchestrationV2ThreadShell["assistantCover"];
+  /** One line of the latest message. Assistants only; servers before it never send it. */
+  readonly lastMessagePreview?: OrchestrationV2ThreadShell["lastMessagePreview"];
   readonly lineage: OrchestrationV2ThreadShell["lineage"];
   readonly forkedFrom: OrchestrationV2ThreadShell["forkedFrom"];
   readonly linkOrigin: OrchestrationV2ThreadShell["linkOrigin"] | null;
@@ -439,6 +441,9 @@ export function presentThreadShell(
     issues: thread.issues ?? [],
     ...(thread.threadRole === undefined ? {} : { threadRole: thread.threadRole }),
     ...(thread.assistantCover === undefined ? {} : { assistantCover: thread.assistantCover }),
+    ...(thread.lastMessagePreview === undefined
+      ? {}
+      : { lastMessagePreview: thread.lastMessagePreview }),
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,
     linkOrigin: thread.linkOrigin ?? null,

@@ -14,14 +14,15 @@ import { isSubagentShellActive, shellSubagentStatus } from "./threadSubagents.ts
 const ASSISTANT_ROW_TASK_LIMIT = 4;
 
 /**
- * What an assistant's row says under its name while no status takes the line. Thread rows carry no
- * message text, by design, so this cannot quote the last reply.
+ * What an assistant's row says under its name while no status takes the line: its latest message, as
+ * a chat list shows one. Servers before `lastMessagePreview` send none, so their rows say less.
  */
 export function assistantRowSummary(
-  thread: Pick<EnvironmentThreadShell, "goal" | "itemCount">,
+  thread: Pick<EnvironmentThreadShell, "goal" | "itemCount" | "lastMessagePreview">,
   unread: boolean,
   resolve: M = mSource,
 ): string {
+  if (thread.lastMessagePreview) return thread.lastMessagePreview;
   if (unread) return resolve(msg("New reply"));
   if (thread.goal?.status === "active") return thread.goal.objective;
   return thread.itemCount === 0

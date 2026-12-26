@@ -52,6 +52,7 @@ it("puts every row in exactly one of the six groups", () => {
     "SettingsVoice",
     "SettingsWorktrees",
     "account",
+    "usage",
   ]);
 });
 

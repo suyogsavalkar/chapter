@@ -126,7 +126,6 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
 
   if (inWorkspace) {
     const menu = props.menus?.[0];
-    const icon = typeof menu?.icon === "string" ? menu.icon : menu?.icon.android;
     return (
       <WorkspaceAppBar
         title={props.title}
@@ -142,11 +141,11 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
               }
             : undefined
         }
-        filter={
+        menu={
           menu
             ? {
                 accessibilityLabel: menu.title,
-                customized: icon?.endsWith(".fill") === true,
+                icon: menu.icon,
                 actions: menuActionsFromAppBarItems(menu.items),
                 onSelect: (id) => selectMenuItem(menu.items, id),
               }
@@ -176,7 +175,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
         <AppText
           textRole="title"
           numberOfLines={1}
-          className={cn("shrink text-header-foreground", centered && "font-t3-bold text-2xl")}
+          className={cn("shrink font-t3-display text-header-foreground", centered && "text-2xl")}
         >
           {props.title}
         </AppText>

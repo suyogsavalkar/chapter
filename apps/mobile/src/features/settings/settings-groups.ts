@@ -8,7 +8,7 @@ type SettingsGroup = {
   readonly title: string | Msg;
   /** Starts folded, and opens when one of its pages does. */
   readonly collapsible?: true;
-  readonly rows: readonly (SettingsPageTarget | "account")[];
+  readonly rows: readonly (SettingsPageTarget | "account" | "usage")[];
 };
 
 /** The Settings list, in the same groups and order as `settingsSearch.ts` on desktop. */
@@ -21,7 +21,7 @@ export const SETTINGS_GROUPS = [
   {
     id: "ai-connections",
     title: msg("AI connections"),
-    rows: ["SettingsProviderAccounts"],
+    rows: ["SettingsProviderAccounts", "usage"],
   },
   {
     id: "apps-and-computers",

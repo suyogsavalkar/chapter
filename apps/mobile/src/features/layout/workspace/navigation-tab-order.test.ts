@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  NAVIGATION_TAB_DEFAULTS_VERSION,
+  isLegacyDefaultHiddenTabs,
+  toggleNavigationTabVisibility,
   effectiveHiddenNavigationTabs,
   resolveSelectedNavigationTab,
   selectedNavigationTab,
@@ -32,12 +35,23 @@ describe("navigation tab order", () => {
     ).toEqual(["threads", "issues", "usage"]);
   });
 
-  it("starts without the developer sections and keeps one that was opened anyway", () => {
+  it("starts with only the threads and keeps a section opened anyway", () => {
     const hidden = effectiveHiddenNavigationTabs(undefined, "issues", undefined);
-    expect(visibleNavigationTabs(undefined, hidden)).toEqual(["threads", "usage"]);
+    expect(visibleNavigationTabs(undefined, hidden)).toEqual(["threads"]);
     expect(resolveSelectedNavigationTab(undefined, hidden, "issues")).toBe("issues");
     expect(resolveSelectedNavigationTab(undefined, hidden, "workflows")).toBe("workflows");
     expect(resolveSelectedNavigationTab(undefined, ["threads"], "threads")).toBe("pullRequests");
+  });
+
+  it("treats only an unversioned copy of the old defaults as defaults", () => {
+    expect(isLegacyDefaultHiddenTabs(["issues", "pullRequests"], undefined)).toBe(true);
+    // Showing Usage again saves the same set, now as the user's choice.
+    const shown = toggleNavigationTabVisibility(undefined, "usage");
+    expect(shown).toEqual(["pullRequests", "issues"]);
+    expect(isLegacyDefaultHiddenTabs(shown, NAVIGATION_TAB_DEFAULTS_VERSION)).toBe(false);
+    for (const custom of [[], ["issues"], ["pullRequests", "issues", "usage"]]) {
+      expect(isLegacyDefaultHiddenTabs(custom, undefined)).toBe(false);
+    }
   });
 
   it("highlights the thread list, not Settings, for a section without a tab of its own", () => {

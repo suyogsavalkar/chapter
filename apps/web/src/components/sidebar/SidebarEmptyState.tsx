@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 /** Why no threads are listed, with the way out. */
 export function SidebarEmptyState(props: {
   readonly hasProjects: boolean;
+  /** A saved filter can hide every project, so it comes before offering to add one. */
+  readonly hasEnvironmentFilter: boolean;
   readonly scopedProjectNames: readonly string[];
   readonly hasSettledThreads: boolean;
   readonly onAddProject: () => void;
@@ -13,7 +15,7 @@ export function SidebarEmptyState(props: {
 }) {
   const gt = useGT();
   const [scopedProjectName, ...otherScopedNames] = props.scopedProjectNames;
-  if (!props.hasProjects)
+  if (!props.hasProjects && !props.hasEnvironmentFilter && scopedProjectName === undefined)
     return (
       <EmptyState
         action={

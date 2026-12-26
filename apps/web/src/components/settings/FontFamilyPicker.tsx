@@ -8,6 +8,7 @@ import {
   displayFontFamily,
   isMonospaceFamily,
   queryInstalledFontFamilies,
+  SYSTEM_FONT_FAMILY,
 } from "../../appearanceFonts";
 import {
   Combobox,
@@ -128,6 +129,8 @@ export function FontFamilyPicker({
   const families = enumeration.status === "granted" ? enumeration.families : [];
 
   const defaultLabel = gt({ context: "marks the default font" })`default`;
+  const systemLabel = gt({ context: "the font of the operating system" })`System`;
+  const labelOf = (family: string) => (family === SYSTEM_FONT_FAMILY ? systemLabel : family);
   const items = (() => {
     const needle = foldSearchText(query.trim());
     const matches = (family: string) =>
@@ -136,6 +139,8 @@ export function FontFamilyPicker({
     if (matches(defaultFamily) || matches(defaultLabel)) {
       result.push(DEFAULT_FONT_VALUE);
     }
+    // The generic family names no face, so it cannot promise a fixed width.
+    if (!requireMonospace && matches(systemLabel)) result.push(SYSTEM_FONT_FAMILY);
     result.push(...families.filter(matches));
     return result;
   })();
@@ -164,7 +169,7 @@ export function FontFamilyPicker({
       <ComboboxItem hideIndicator index={index} key={item} value={item}>
         <div className="flex w-full min-w-0 items-center justify-between gap-2">
           <span className="min-w-0 truncate" style={{ fontFamily: displayFontFamily(family) }}>
-            {family}
+            {labelOf(family)}
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
             {isDefault ? (
@@ -199,7 +204,7 @@ export function FontFamilyPicker({
       }}
     >
       <ComboboxTrigger aria-label={ariaLabel} render={<SelectButton size="sm" />}>
-        {selectedFamily.length === 0 ? defaultFamily : selectedFamily}
+        {labelOf(selectedFamily.length === 0 ? defaultFamily : selectedFamily)}
       </ComboboxTrigger>
       <ComboboxPopup align="end" className="flex w-72 flex-col">
         <ComboboxSearchInput

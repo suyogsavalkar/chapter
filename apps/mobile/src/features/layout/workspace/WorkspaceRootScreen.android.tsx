@@ -42,7 +42,7 @@ function WorkspaceRoot() {
   const gt = useGT();
   const m = useMessages();
   const floatingTabsEnabled = useAndroidFloatingTabs();
-  const { layout, startNewTask, workspacePageWidth } = useAdaptiveWorkspaceLayout();
+  const { layout, startNewAssistant, workspacePageWidth } = useAdaptiveWorkspaceLayout();
   const controls = useWorkspaceTabControls()!;
   const tab = useWorkspaceTabsSelector((state) => state.selectedTab)!;
   const searchResting = useWorkspaceTabsSelector(
@@ -146,7 +146,7 @@ function WorkspaceRoot() {
                     <AndroidHomeFabLayout
                       disabled={layout.usesSplitView}
                       reserveSafeAreaBottom={!workspaceUsesColumns(tab)}
-                      onStartNewTask={startNewTask}
+                      onNewAssistant={startNewAssistant}
                     >
                       {renderPane(tab)}
                     </AndroidHomeFabLayout>
@@ -157,9 +157,9 @@ function WorkspaceRoot() {
           </WorkspaceAppBarScope>
         )}
         {layout.usesSplitView ? null : floatingTabsEnabled ? (
-          <FloatingWorkspaceTabs fillWidth onNewThread={startNewTask} />
+          <FloatingWorkspaceTabs fillWidth onNewAssistant={startNewAssistant} />
         ) : (
-          <AndroidWorkspaceNavigation onNewThread={startNewTask} />
+          <AndroidWorkspaceNavigation onNewAssistant={startNewAssistant} />
         )}
       </View>
     </WorkspaceTabsContext>

@@ -44,11 +44,6 @@ vi.mock("../../env", async (importOriginal) => ({
     return mocks.isElectron;
   },
 }));
-vi.mock("../../state/environments", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../state/environments")>()),
-  usePullRequestsSupported: () => true,
-  useIssuesSupported: () => true,
-}));
 vi.mock("./useUpdateEverything", async () => {
   const { useSyncExternalStore } = await import("react");
   return {
@@ -217,8 +212,8 @@ describe("SidebarUpdatePill install", () => {
 
 describe("SidebarChromeFooter at the narrowest sidebar", () => {
   it.each([
-    ["one update button", "up-to-date", 4],
-    ["the manual update notice and Update everything", "manual", 5],
+    ["one update button", "up-to-date", 2],
+    ["the manual update notice and Update everything", "manual", 3],
   ] as const)("keeps every button inside with %s", async (_, status, count) => {
     await page.viewport(1280, 800);
     setup({ ...nightlyUpdate([]), status }, { hasUpdates: true });

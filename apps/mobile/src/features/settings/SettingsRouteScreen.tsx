@@ -1,10 +1,17 @@
-import { overflowNavigationTabs } from "../layout/workspace/navigation-tab-order";
+import {
+  visibleNavigationTabs,
+  type NavigationTab,
+} from "../layout/workspace/navigation-tab-order";
 import {
   NAVIGATION_TAB_ICONS,
   WORKSPACE_TAB_LABELS,
   useNavigationTabOrder,
   useHiddenNavigationTabs,
 } from "../layout/workspace/navigation-tabs";
+import {
+  DEVELOPER_DESTINATION_TITLES,
+  useDeveloperDestinations,
+} from "../layout/workspace/developer-destinations";
 import { currentWorkspaceSelections } from "../layout/workspace/workspace-selection-store";
 import { rememberedSettingsPage } from "../layout/workspace/workspace-tab-navigation";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
@@ -38,7 +45,7 @@ import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { SETTINGS_GROUPS, type SettingsGroupRowId } from "./settings-groups";
 import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { openAccount } from "../layout/account-presentation";
 
 export function SettingsRouteScreen() {
@@ -155,10 +162,10 @@ function SettingsList(props: {
   const bottomSafeArea = useNativeColumnLayoutMetrics()?.safeArea.bottom ?? insets.bottom;
   const workspace = useWorkspaceTabControls();
   const query = useWorkspaceTabsSelector((state) => state.tabs.settings.query) ?? "";
-  const overflowRows = useOverflowRows();
+  const sectionRows = useSectionRows();
   const groups = useSettingsGroups(props.accountRow);
   const sections = filterSettingsSections(
-    [{ id: "overflow-tabs", rows: overflowRows }, ...groups],
+    [{ id: "sections", rows: sectionRows }, ...groups],
     query,
     m,
   );
@@ -209,6 +216,7 @@ function useSettingsGroups(accountRow: SettingsListRow | null): SettingsListSect
   const gt = useGT();
   const m = useMessages();
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const selectTab = useSelectWorkspaceTab();
   const environmentCount = Object.keys(savedConnectionsById).length;
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
@@ -242,6 +250,12 @@ function useSettingsGroups(accountRow: SettingsListRow | null): SettingsListSect
       "person.crop.circle",
       gt`Providers`,
     ),
+    usage: {
+      id: "usage",
+      icon: NAVIGATION_TAB_ICONS.usage,
+      label: m(WORKSPACE_TAB_LABELS.usage),
+      onPress: () => selectTab("usage"),
+    },
     SettingsTools: serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`),
     SettingsEnvironments: page("SettingsEnvironments", "desktopcomputer", gt`Environments`, {
       value: `${environmentCount}`,
@@ -300,18 +314,25 @@ function useSettingsGroups(accountRow: SettingsListRow | null): SettingsListSect
   }));
 }
 
-function useOverflowRows(): SettingsListRow[] {
+/** Listed whether or not the tab bar shows them, so Settings always leads to each one. */
+function useSectionRows(): SettingsListRow[] {
   const m = useMessages();
   const order = useNavigationTabOrder();
   const hidden = useHiddenNavigationTabs();
+  const destinations = useDeveloperDestinations();
   const { layout } = useAdaptiveWorkspaceLayout();
-  const tabs =
-    Platform.OS === "android" && layout.usesSplitView ? [] : overflowNavigationTabs(order, hidden);
+  const capacity = Platform.OS === "android" && layout.usesSplitView ? 5 : 4;
   const selectTab = useSelectWorkspaceTab();
-  return tabs.map((tab) => ({
+  const row = (tab: NavigationTab, label: string | Msg): SettingsListRow => ({
     id: tab,
     icon: NAVIGATION_TAB_ICONS[tab],
-    label: m(WORKSPACE_TAB_LABELS[tab]),
+    label: m(label),
     onPress: () => selectTab(tab),
-  }));
+  });
+  return [
+    ...(visibleNavigationTabs(order, hidden, capacity).includes("threads")
+      ? []
+      : [row("threads", WORKSPACE_TAB_LABELS.threads)]),
+    ...destinations.map((tab) => row(tab, DEVELOPER_DESTINATION_TITLES[tab])),
+  ];
 }

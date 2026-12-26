@@ -66,7 +66,7 @@ export function ScrollComposeButton(props: {
               <ExtendedFloatingActionButton.Icon>
                 <Box modifiers={[size(nativeIconSize, nativeIconSize)]}>
                   <Icon
-                    source={require("../../assets/icons/compose.xml")}
+                    source={require("../../assets/icons/plus.xml")}
                     size={nativeIconSize}
                     tint={colors["--color-primary-foreground"]}
                   />
@@ -81,7 +81,7 @@ export function ScrollComposeButton(props: {
                     fontWeight: "500",
                   }}
                 >
-                  {gt`New thread`}
+                  {gt`New assistant`}
                 </Text>
               </ExtendedFloatingActionButton.Text>
             </ExtendedFloatingActionButton>
@@ -92,7 +92,7 @@ export function ScrollComposeButton(props: {
       <Pressable
         onPress={props.onPress}
         accessibilityRole="button"
-        accessibilityLabel={gt`New thread`}
+        accessibilityLabel={gt`New assistant`}
         android_ripple={{ foreground: true }}
         style={{
           position: "absolute",

@@ -11,7 +11,10 @@ import {
 } from "@t3tools/contracts/settings";
 
 export const DEFAULT_SANS_FONT_STACK =
-  '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
+  '"DM Sans Variable", -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
+
+/** The value that keeps the interface in the platform's own face. */
+export const SYSTEM_FONT_FAMILY = "system-ui";
 
 // Some engines map `ui-monospace` to a proportional font, so prefer concrete names.
 export const DEFAULT_CODE_FONT_STACK =
@@ -40,6 +43,8 @@ export function resolveTerminalFontSizePreference(input: {
 function quoteFontFamilyName(name: string): string {
   const bare = name.trim();
   if (bare.length === 0) return "";
+  // macOS offers its interface face to web content only under this alias.
+  if (/^(['"]?)sf pro\1$/i.test(bare)) return "-apple-system";
   if (/^(['"]).*\1$/.test(bare)) return bare;
   if (/^[a-zA-Z][a-zA-Z0-9-]*$/.test(bare)) return bare;
   return `"${bare.replaceAll('"', "")}"`;
@@ -86,6 +91,12 @@ export function applyAppearanceFontVariables(
     } else {
       root.style.setProperty(variable, `${list}, ${fallback}`);
     }
+  }
+
+  if (cssFontFamilies(preferences.sans) === null) {
+    root.style.removeProperty("--font-display");
+  } else {
+    root.style.setProperty("--font-display", "var(--font-sans)");
   }
 
   const markerWidth = probeWidth(
@@ -283,7 +294,9 @@ export function displayFontFamily(family: string): string {
     .replace(/^(['"])(.*)\1$/, "$2")
     .trim()
     .toLowerCase();
-  if (label === "sf pro") return appearanceFontStack(family, DEFAULT_SANS_FONT_STACK);
+  // The default's label drops the bundled file's "Variable".
+  if (label === "sf pro" || label === "dm sans")
+    return appearanceFontStack(family, DEFAULT_SANS_FONT_STACK);
   if (label === "sf mono") return DEFAULT_CODE_FONT_STACK;
   return cssFontFamilies(family) ?? "";
 }
@@ -301,7 +314,7 @@ export function resolveDefaultFamilyLabel(stack: string): string | null {
       if (resolved !== null) return resolved;
       continue;
     }
-    if (isFontFamilyAvailable(family)) return family;
+    if (isFontFamilyAvailable(family)) return family.replace(/ Variable$/, "");
   }
   return null;
 }

@@ -2893,6 +2893,11 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   threadRole: Schema.optional(OrchestrationV2ThreadRole),
   /** Absent on standard threads and on assistants made before covers; clients then suggest one. */
   assistantCover: Schema.optional(StoredAssistantCover),
+  /**
+   * The start of an assistant's latest finished message, or the user's, as one line of plain text.
+   * Standard threads never carry it. The server bounds it; a check here would fail the whole shell.
+   */
+  lastMessagePreview: Schema.optional(Schema.String),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   opens: Schema.optional(LenientThreadOpens),
   titleRegeneration: Schema.optional(
@@ -2985,6 +2990,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   threadRole: OrchestrationV2ThreadShell.fields.threadRole,
   assistantCover: OrchestrationV2ThreadShell.fields.assistantCover,
+  lastMessagePreview: OrchestrationV2ThreadShell.fields.lastMessagePreview,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
   titleRegeneration: OrchestrationV2ThreadShell.fields.titleRegeneration,

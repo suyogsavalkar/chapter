@@ -123,6 +123,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   toolOverrides: "keep",
   threadRole: "keep",
   assistantCover: "keep",
+  lastMessagePreview: "keep",
   lastVisitedAt: "null",
   opens: "null",
   titleRegeneration: "null",

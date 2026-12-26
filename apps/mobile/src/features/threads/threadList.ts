@@ -31,8 +31,8 @@ export function isThreadListRowItem(value: { readonly type: string }): value is 
   );
 }
 
-/** Whether the Assistants section heads an otherwise empty list. */
-export function listsOnlyAssistantsHeader(items: ReadonlyArray<ThreadListRowItem>): boolean {
+/** Whether the list has nothing but the word on assistants. */
+export function listsOnlyAssistantsHint(items: ReadonlyArray<ThreadListRowItem>): boolean {
   return items.length === 1 && items[0]?.type === "list-assistants";
 }
 

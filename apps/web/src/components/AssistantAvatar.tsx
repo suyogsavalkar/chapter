@@ -2,7 +2,6 @@ import { resolveAssistantCover } from "@t3tools/client-runtime/assistant-cover";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ReactNode } from "react";
 
-import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
 import { AssistantCoverAvatar } from "./assistant/AssistantCoverAvatar";
 import { SkipMark } from "./SkipMark";
@@ -11,7 +10,7 @@ export type AssistantAvatarProps =
   | {
       /** Whose cover to draw. */
       readonly threadRef: ScopedThreadRef;
-      /** `row` is a sidebar row's 36px tile, `panel` the details tab's 120px one. */
+      /** `row` is a sidebar row's 48px tile, `panel` the details tab's 120px one. */
       readonly size: "row" | "panel";
       readonly children?: undefined;
     }
@@ -28,26 +27,23 @@ function AssistantCoverTile(props: {
   readonly size: "row" | "panel";
 }) {
   const shell = useQuietThreadShell(props.threadRef);
-  const pixelSize = props.size === "row" ? 36 : 120;
+  const pixelSize = props.size === "row" ? 48 : 120;
   return (
     <span
       aria-hidden
       data-assistant-avatar={props.threadRef.threadId}
-      className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden bg-muted text-icon-muted",
-        props.size === "row" ? "rounded-xl" : "rounded-2xl",
-      )}
-      style={{ width: pixelSize, height: pixelSize }}
+      className="flex shrink-0 items-center justify-center overflow-hidden bg-muted text-icon-muted"
+      // The covers are drawn for this corner; a rounder one would cut into their titles.
+      style={{ width: pixelSize, height: pixelSize, borderRadius: pixelSize * 0.14 }}
     >
       {shell ? (
         <AssistantCoverAvatar
           cover={resolveAssistantCover(shell)}
           name={shell.title}
           size={pixelSize}
-          className="rounded-none"
         />
       ) : (
-        <SkipMark className={props.size === "row" ? "size-5" : "size-12"} />
+        <SkipMark className={props.size === "row" ? "size-7" : "size-12"} />
       )}
     </span>
   );

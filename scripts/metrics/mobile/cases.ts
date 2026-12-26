@@ -135,54 +135,15 @@ const inboxViewport = (ctx: CaseContext, nodes: ReadonlyArray<AxNode>) =>
       )
     : nodes[0]?.rect;
 
-/** Enough to pass the scroll cases' 60 seeded threads. */
-const MAX_MORE_SWIPES = 24;
-
-/**
- * Opens the More menu that ends the chat list and runs `use` with the selector of one of its items.
- * Then scrolls the list back, also after a failure, since later cases look for rows near its top.
- */
-const throughMore = <A, E>(
+/** Opens Settings, which lists the sections the tab bar leaves out, and finds one of them. */
+const sectionInSettings = Effect.fn("metrics.sectionInSettings")(function* (
   ctx: CaseContext,
-  item: string,
-  use: (selector: string) => Effect.Effect<A, E, SecureRandom.SecureRandom>,
-) => {
-  let drag = { x: 0, top: 0, bottom: 0 };
-  let swipes = 0;
-  const openMenu = Effect.gen(function* () {
-    while (true) {
-      const nodes = yield* ctx.device.nodes;
-      const root = inboxViewport(ctx, nodes);
-      if (!root) return yield* new CaseFailure({ message: "Could not locate the inbox viewport." });
-      const shown = nodes.some(({ label, kind, rect }) => {
-        if (label !== "More" || kind === "scroll-area" || !rect) return false;
-        const center = rect.y + rect.height / 2;
-        // The tab bar covers the bottom of the list.
-        return center > root.y + root.height * 0.1 && center < root.y + root.height * 0.88;
-      });
-      if (shown) break;
-      if (swipes === MAX_MORE_SWIPES)
-        return yield* new CaseFailure({ message: `No More menu after ${swipes} swipes.` });
-      drag = {
-        x: Math.round(root.x + root.width / 2),
-        top: Math.round(root.y + root.height * 0.3),
-        bottom: Math.round(root.y + root.height * 0.8),
-      };
-      swipes += 1;
-      yield* ctx.device.swipe(drag.x, drag.bottom, drag.top);
-      yield* Effect.sleep("500 millis");
-    }
-    yield* ctx.device.press(yield* findNode(ctx, "More menu", (label) => label === "More"));
-    return yield* findNode(ctx, `${item} menu item`, (label) => label === item);
-  });
-  const restore = Effect.gen(function* () {
-    if (swipes === 0) return;
-    yield* toHome(ctx);
-    for (let index = 0; index < swipes; index++)
-      yield* ctx.device.swipe(drag.x, drag.top, drag.bottom);
-  });
-  return openMenu.pipe(Effect.flatMap(use), Effect.ensuring(restore.pipe(Effect.ignore)));
-};
+  section: string,
+) {
+  yield* toHome(ctx);
+  yield* ctx.device.press('role=button label="Settings"');
+  return yield* findNode(ctx, `${section} row in Settings`, (label) => label === section);
+});
 
 /** A Home row's label is its title and status, e.g. "Bench short, Done". */
 const isRow = (label: string | undefined, title: string) =>
@@ -378,72 +339,51 @@ export const CASES = {
     }).pipe(Effect.ensuring(ctx.session.env.interruptAll().pipe(Effect.ignore)));
   }),
 
-  /** The tab bar: usage, then back to chats. */
+  /** Usage from Settings, then the tab bar back to chats. */
   tabs: Effect.fn("metrics.tabs")(function* (ctx: CaseContext) {
-    yield* toHome(ctx);
+    const usage = yield* sectionInSettings(ctx, "Usage");
     return yield* Effect.forEach(
       [
-        ["usage", "Usage"],
-        ["chats", "Chats"],
+        ["usage", usage],
+        ["chats", 'role=button label="Chats"'],
       ] as const,
-      ([step, label]) =>
-        measure(
-          ctx,
-          { case: "tabs", step, visit: "step" },
-          ctx.device.press(`role=button label="${label}"`),
-        ),
+      ([step, target]) =>
+        measure(ctx, { case: "tabs", step, visit: "step" }, ctx.device.press(target)),
     );
   }),
 
   /** The pull request list, then the branch's pull request with its body, files and comments. */
   "pull-request": Effect.fn("metrics.pullRequest")(function* (ctx: CaseContext) {
-    yield* toHome(ctx);
-    const steps: Step[] = [];
-    yield* throughMore(
+    const section = yield* sectionInSettings(ctx, "Pull requests");
+    const list = yield* measure(
       ctx,
-      "Pull requests",
-      Effect.fnUntraced(function* (list) {
-        steps.push(
-          yield* measure(
-            ctx,
-            { case: "pull-request", step: "list", visit: "step" },
-            ctx.device.press(list),
-          ),
-        );
-        const row = yield* findNode(ctx, "pull request row", (label) =>
-          label.includes("Bench change 1"),
-        );
-        steps.push(
-          yield* measure(
-            ctx,
-            { case: "pull-request", step: "details", visit: "step" },
-            ctx.device.press(row),
-          ),
-        );
-        yield* ctx.device.back;
-        yield* Effect.sleep("800 millis");
-        yield* ctx.device.press('role=button label="Chats"');
-      }),
+      { case: "pull-request", step: "list", visit: "step" },
+      ctx.device.press(section),
     );
-    return steps;
+    const row = yield* findNode(ctx, "pull request row", (label) =>
+      label.includes("Bench change 1"),
+    );
+    const details = yield* measure(
+      ctx,
+      { case: "pull-request", step: "details", visit: "step" },
+      ctx.device.press(row),
+    );
+    yield* ctx.device.back;
+    yield* Effect.sleep("800 millis");
+    yield* ctx.device.press('role=button label="Chats"');
+    return [list, details];
   }),
 
-  /** The issues list, from the More menu. */
+  /** The issues list, from Settings. */
   issues: Effect.fn("metrics.issues")(function* (ctx: CaseContext) {
-    yield* toHome(ctx);
-    return yield* throughMore(
+    const section = yield* sectionInSettings(ctx, "Issues");
+    const step = yield* measure(
       ctx,
-      "Issues",
-      Effect.fnUntraced(function* (list) {
-        const step = yield* measure(
-          ctx,
-          { case: "issues", step: "list", visit: "step" },
-          ctx.device.press(list),
-        );
-        yield* ctx.device.press('role=button label="Chats"');
-        return [step];
-      }),
+      { case: "issues", step: "list", visit: "step" },
+      ctx.device.press(section),
     );
+    yield* ctx.device.press('role=button label="Chats"');
+    return [step];
   }),
 
   /** The thread on the 40-file branch: its git menu, then Review changes. */

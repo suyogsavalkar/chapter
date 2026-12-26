@@ -122,6 +122,8 @@ const dmSansFonts = {
   bold: "@expo-google-fonts/dm-sans/700Bold/DMSans_700Bold.ttf",
 } as const;
 
+const urbanistBold = "@expo-google-fonts/urbanist/700Bold/Urbanist_700Bold.ttf";
+
 const mesloFonts = {
   regular: "./assets/fonts/MesloLGS-NF-Regular.ttf",
   bold: "./assets/fonts/MesloLGS-NF-Bold.ttf",
@@ -324,6 +326,7 @@ const config: ExpoConfig = {
             dmSansFonts.regular,
             dmSansFonts.medium,
             dmSansFonts.bold,
+            urbanistBold,
             mesloFonts.regular,
             mesloFonts.bold,
           ],
@@ -345,6 +348,13 @@ const config: ExpoConfig = {
               fontDefinitions: [
                 { path: dmSansFonts.bold, weight: 400 },
                 { path: dmSansFonts.bold, weight: 700 },
+              ],
+            },
+            {
+              fontFamily: "Urbanist-Bold",
+              fontDefinitions: [
+                { path: urbanistBold, weight: 400 },
+                { path: urbanistBold, weight: 700 },
               ],
             },
             {

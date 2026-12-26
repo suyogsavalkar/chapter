@@ -138,7 +138,17 @@ import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
   JAVASCRIPT_TRIM_WHITESPACE,
 } from "./deferredCommandMessage.ts";
-import { cjkSearchPairs, readableSearchText } from "./messageSearchIndex.ts";
+import {
+  LAST_MESSAGE_PREVIEW_CANDIDATES,
+  LAST_MESSAGE_PREVIEW_SOURCE_LENGTH,
+  lastMessagePreview,
+  lastMessagePreviewFromProjection,
+} from "./lastMessagePreview.ts";
+import {
+  cjkSearchPairs,
+  nonPlaceholderMessageCondition,
+  readableSearchText,
+} from "./messageSearchIndex.ts";
 import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "./pullRequestWatch.ts";
 import {
   OPEN_REMOTE_DELEGATED_TASK,
@@ -1898,6 +1908,7 @@ type ShellThreadRow = {
   readonly pending_link_request_payload_json: string | null;
   readonly latest_user_message_at: string | null;
   readonly latest_user_authored_message_at: string | null;
+  readonly last_message_texts_json: string | null;
   readonly has_actionable_proposed_plan: number;
 };
 
@@ -1974,6 +1985,7 @@ const shellIndexLineage = (row: {
 });
 
 const encodeIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
+const decodeMessageTexts = Schema.decodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 const encodeRowIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.Number)));
 // Bucket sizes must match the `>> 10` / `>> 26` trigger shifts in 161_TimelineHistoryReadIndexes.ts.
 const ORDINAL_FINE_BUCKET_SIZE = 1024;
@@ -2596,6 +2608,7 @@ export function threadShellFromProjection(
       )[0] ?? null,
   );
 
+  const messagePreview = lastMessagePreviewFromProjection(projection);
   const userMessages = projection.messages
     .filter((message) => message.role === "user" && idleCompactionOf(message) === undefined)
     .toSorted(
@@ -2737,6 +2750,7 @@ export function threadShellFromProjection(
     pendingGuestMessageCount: pendingGuestMessageCount(projection.thread.guestShare),
     // Thread detail owns message bodies. Keeping them out of shell rows makes
     // initial hydration and streaming updates independent of transcript size.
+    // Assistants carry one bounded line, lastMessagePreview, that streaming text never changes.
     latestVisibleMessage: null,
     latestUserMessageAt: latestUserMessage?.updatedAt ?? null,
     latestUserAuthoredMessageAt,
@@ -2780,6 +2794,7 @@ export function threadShellFromProjection(
     ...(projection.thread.assistantCover === undefined
       ? {}
       : { assistantCover: projection.thread.assistantCover }),
+    ...(messagePreview === undefined ? {} : { lastMessagePreview: messagePreview }),
     lastVisitedAt: projection.thread.lastVisitedAt,
     opens: projection.thread.opens ?? null,
     titleRegeneration: projection.thread.titleRegeneration ?? null,
@@ -2945,6 +2960,7 @@ type ShellThreadState = {
   readonly providerInstanceHistory: OrchestrationV2ThreadShell["providerInstanceHistory"];
   readonly goal: OrchestrationV2ThreadShell["goal"];
   readonly itemCount: number;
+  readonly lastMessagePreview: string | undefined;
   readonly updatedAt: OrchestrationV2ThreadProjection["updatedAt"];
 };
 
@@ -3069,6 +3085,9 @@ function shellFromState(input: {
     ...(input.state.thread.assistantCover === undefined
       ? {}
       : { assistantCover: input.state.thread.assistantCover }),
+    ...(input.state.lastMessagePreview === undefined
+      ? {}
+      : { lastMessagePreview: input.state.lastMessagePreview }),
     lastVisitedAt: input.state.thread.lastVisitedAt,
     opens: input.state.thread.opens ?? null,
     titleRegeneration: input.state.thread.titleRegeneration ?? null,
@@ -13195,6 +13214,37 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     )`;
     const latestUserMessageAt = latestUserMessage(false);
     const latestUserAuthoredMessageAt = latestUserMessage(true);
+    // Mirrors lastMessagePreviewFromProjection. Only assistants' rows read it.
+    const lastMessageTexts = sql`CASE
+      WHEN json_extract(t.payload_json, '$.threadRole') = 'assistant'
+      THEN (
+        SELECT json_group_array(newest.text) FROM (
+        SELECT substr(
+          json_extract(message.payload_json, '$.text'), 1, ${sql.literal(String(LAST_MESSAGE_PREVIEW_SOURCE_LENGTH))}
+        ) AS text
+        FROM orchestration_v2_projection_messages message
+          INDEXED BY orchestration_v2_projection_messages_thread_created_idx
+        WHERE message.thread_id = t.thread_id
+          AND message.streaming = 0
+          AND (
+            message.role = 'assistant'
+            OR (
+              message.role = 'user'
+              AND json_extract(message.payload_json, '$.createdBy') = 'user'
+              AND json_extract(message.payload_json, '$.scheduledTaskId') IS NULL
+            )
+          )
+          AND ${trimmedMessageText("message")} <> ''
+          AND ${nonPlaceholderMessageCondition(sql, "message")}
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_runs run
+            WHERE run.run_id = message.run_id AND run.status = 'rolled_back'
+          )
+        ORDER BY message.created_at DESC, message.message_id DESC
+        LIMIT ${sql.literal(String(LAST_MESSAGE_PREVIEW_CANDIDATES))}
+        ) newest
+      )
+    END`;
     const linkReplyAt = sql`CASE WHEN EXISTS (
       SELECT 1 FROM orchestration_v2_projection_turn_items link
         INDEXED BY orchestration_v2_projection_turn_items_waiting_link_idx
@@ -13346,6 +13396,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ) AS pending_link_request_payload_json,
               ${awarenessOnly ? sql`NULL` : latestUserMessageAt} AS latest_user_message_at,
               ${awarenessOnly ? linkReplyAt : latestUserAuthoredMessageAt} AS latest_user_authored_message_at,
+              ${awarenessOnly ? sql`NULL` : lastMessageTexts} AS last_message_texts_json,
               EXISTS (
                 SELECT 1
                 FROM orchestration_v2_projection_plans plan
@@ -14173,6 +14224,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             thread.activeProviderThreadId,
           ),
           itemCount,
+          lastMessagePreview:
+            row.last_message_texts_json === null
+              ? undefined
+              : lastMessagePreview(yield* decodeMessageTexts(row.last_message_texts_json)),
           updatedAt: thread.updatedAt,
         } satisfies ShellThreadState;
       });

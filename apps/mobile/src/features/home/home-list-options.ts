@@ -96,19 +96,9 @@ export function useHomeListOptions(availableEnvironmentIds: ReadonlySet<Environm
     projectGroupingMode: shared?.projectGroupingMode ?? "repository",
   };
 
-  const setSelectedEnvironmentId = (value: EnvironmentId | null) => {
-    updateOptions({ selectedEnvironmentId: value });
-  };
-  const setSelectedProjectKey = (value: string | null) => {
-    updateOptions({ selectedProjectKey: value });
-  };
-  const setProjectSortOrder = (value: HomeProjectSortOrder) => {
-    updateOptions({ projectSortOrder: value });
-  };
   return {
     options: resolvedOptions,
-    setSelectedEnvironmentId,
-    setSelectedProjectKey,
-    setProjectSortOrder,
+    /** Nothing sets these filters anymore, but one saved by an earlier version applies. */
+    clearFilters: () => updateOptions({ selectedEnvironmentId: null, selectedProjectKey: null }),
   } as const;
 }

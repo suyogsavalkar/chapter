@@ -107,11 +107,11 @@ import {
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
-import { ThreadListAssistantsHeader } from "../threads/thread-list-assistants";
-import { ThreadListMoreRow } from "../threads/thread-list-more-row";
+import { ThreadListAssistantsHint } from "../threads/thread-list-assistants";
+import { ThreadListProfileRow } from "../threads/thread-list-profile-row";
 import {
   isThreadListRowItem,
-  listsOnlyAssistantsHeader,
+  listsOnlyAssistantsHint,
   type ThreadListRowItem,
 } from "../threads/threadList";
 import {
@@ -122,14 +122,13 @@ import {
 } from "../threads/thread-list-shelf-anchor";
 import { useThreadListScrollAnchor } from "../threads/thread-list-scroll-anchor";
 import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-preferences";
-import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
+import type { ThreadListEnvironment } from "./thread-list-menu";
 import {
   buildHomeProjectScopes,
   homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
   findHomeProjectScope,
   type HomeProjectSortOrder,
-  sortHomeProjectScopes,
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
@@ -140,7 +139,7 @@ import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
-import { ThreadListFilters } from "./ThreadListFilters";
+import { ThreadListActions } from "./ThreadListActions";
 import { deriveHomeEmptyState } from "./home-empty-state";
 import type { OpenThread } from "./HostPressurePill";
 import { ThreadUndoNotice } from "./ThreadUndoNotice";
@@ -164,7 +163,7 @@ interface HomeScreenProps {
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly catalogState: WorkspaceState;
   readonly environments: ReadonlyArray<
-    HomeListFilterMenuEnvironment & Pick<WorkspaceEnvironment, "connectionState">
+    ThreadListEnvironment & Pick<WorkspaceEnvironment, "connectionState">
   >;
   readonly searchActive?: boolean;
   readonly searchQuery: string;
@@ -173,8 +172,8 @@ interface HomeScreenProps {
   readonly projectSortOrder: HomeProjectSortOrder;
   readonly projectGroupingMode: SidebarProjectGroupingMode;
   readonly onSearchQueryChange: (query: string) => void;
-  readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
-  readonly onProjectChange: (projectKey: string | null) => void;
+  /** Set while a filter applies. */
+  readonly onClearFilters: (() => void) | undefined;
   readonly onAddConnection: () => void;
   readonly onOpenSettings: () => void;
   readonly onStartNewTask: () => void;
@@ -710,13 +709,7 @@ export function HomeScreen(props: HomeScreenProps) {
     }
     if (item.type === "list-assistants") {
       return (
-        <ThreadListAssistantsHeader
-          state={item.state}
-          pane={sidebarSurface ? "sidebar" : "screen"}
-          environmentId={props.selectedEnvironmentId}
-          projectRefs={scopedProjectGroup?.projectRefs ?? null}
-          selectedThreadKey={selectedThreadKey}
-        />
+        <ThreadListAssistantsHint state={item.state} pane={sidebarSurface ? "sidebar" : "screen"} />
       );
     }
     if (item.type === "list-threads-label") {
@@ -1048,7 +1041,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 ) : null}
                 {hasSearchQuery ? null : (
                   <View className="mt-4 items-center">
-                    <ThreadListMoreRow pane={sidebarSurface ? "sidebar" : "screen"} />
+                    <ThreadListProfileRow pane={sidebarSurface ? "sidebar" : "screen"} />
                   </View>
                 )}
               </View>
@@ -1067,24 +1060,10 @@ export function HomeScreen(props: HomeScreenProps) {
     <>
       {topSpacer}
       {Platform.OS === "ios" && workspace ? (
-        <ThreadListFilters
+        <ThreadListActions
           gutter={sidebarSurface ? 8 : 0}
-          environments={props.environments}
-          projects={pickableProjectGroups(
-            sortHomeProjectScopes({
-              scopes: projectScopes,
-              threads: props.threads,
-              pendingTasks: [],
-              projectSortOrder: "updated_at",
-            }),
-          ).map((scope) => ({
-            key: scope.key,
-            label: scope.title,
-          }))}
-          selectedEnvironmentId={props.selectedEnvironmentId}
-          selectedProjectKey={props.selectedProjectKey}
-          onEnvironmentChange={props.onEnvironmentChange}
-          onProjectChange={props.onProjectChange}
+          onStartNewTask={props.onStartNewTask}
+          onClearFilters={props.onClearFilters}
           selectionActive={selectionMode}
           onToggleSelectionMode={
             visibleThreads.length > 0 || selectionMode
@@ -1115,16 +1094,16 @@ export function HomeScreen(props: HomeScreenProps) {
         detail={gt`No threads matching "${{ query: props.searchQuery }}".`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
-    ) : !listsOnlyAssistantsHeader(threadListItems) ? null : scopedProjectGroup !== null ? (
+    ) : !listsOnlyAssistantsHint(threadListItems) ? null : scopedProjectGroup !== null ? (
       <EmptyState
         title={gt`No threads in ${{ name: scopedProjectGroup.title }}`}
-        detail={gt`Choose another project or create a new task.`}
+        detail={gt`Show all threads, or start a new one.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : selectedEnvironmentLabel ? (
       <EmptyState
         title={gt`No threads in ${{ name: selectedEnvironmentLabel }}`}
-        detail={gt`Choose another environment or create a new task.`}
+        detail={gt`Show all threads, or start a new one.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : null;
@@ -1209,7 +1188,7 @@ export function HomeScreen(props: HomeScreenProps) {
                       />
                     ) : null}
                     {hasSearchQuery ? null : (
-                      <ThreadListMoreRow pane={sidebarSurface ? "sidebar" : "screen"} />
+                      <ThreadListProfileRow pane={sidebarSurface ? "sidebar" : "screen"} />
                     )}
                   </>
                 }
