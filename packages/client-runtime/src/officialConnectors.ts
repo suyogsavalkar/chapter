@@ -4,6 +4,7 @@ import { parseUrl } from "@t3tools/shared/url";
 import { msg, type Msg } from "gt-i18n";
 
 import { draftOf, type McpServerDraft } from "./mcpServerForm.ts";
+import type { ToolsEnvironment } from "./toolsMatrix.ts";
 import { configOf } from "./toolsSettings.ts";
 
 export type OfficialConnectorCategory =
@@ -119,7 +120,7 @@ export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
     accentColor: "#24292F",
     monogram: "Gh",
     setupHint: msg(
-      "Create a GitHub OAuth app and enter its client ID and secret, or add a personal access token header.",
+      "Create a GitHub OAuth app and enter its client ID and secret. To use a personal access token instead, switch OAuth client to Automatic and add an Authorization header.",
     ),
   },
   {
@@ -308,4 +309,52 @@ export function filterOfficialConnectors(
       translate(connector.description),
     ].some((text) => text.toLowerCase().includes(needle)),
   );
+}
+
+/** The first of these found on any environment speaks for the connector. */
+const CONNECTOR_SUMMARY_ORDER: ReadonlyArray<OfficialConnectorStatus> = [
+  "connected",
+  "needs-sign-in",
+  "unreachable",
+  "configured",
+  "disabled",
+];
+
+export interface OfficialConnectorSummary {
+  /** `loading`: no environment has sent its settings, so whether it's added isn't known. */
+  readonly status: OfficialConnectorStatus | "loading";
+  /** The server to open for it; null while none is added. */
+  readonly serverName: string | null;
+  readonly icon: string | undefined;
+  /** How many environments are in `status`. */
+  readonly count: number;
+}
+
+/** One state for a connector that each environment may have added, or not, by itself. */
+export function summarizeOfficialConnector(
+  connector: OfficialConnector,
+  environments: ReadonlyArray<Pick<ToolsEnvironment, "settings" | "gateway">>,
+): OfficialConnectorSummary {
+  const states = environments.flatMap(({ settings, gateway }) =>
+    settings === null
+      ? []
+      : [
+          resolveOfficialConnectorState(
+            connector,
+            settings.mcpServers,
+            gateway.data?.servers ?? [],
+          ),
+        ],
+  );
+  const status =
+    CONNECTOR_SUMMARY_ORDER.find((candidate) =>
+      states.some((state) => state.status === candidate),
+    ) ?? (states.length === 0 ? "loading" : "available");
+  const matching = states.filter((state) => state.status === status);
+  return {
+    status,
+    serverName: matching[0]?.serverName ?? null,
+    icon: states.find((state) => state.gatewayServer?.icon !== undefined)?.gatewayServer?.icon,
+    count: matching.length,
+  };
 }

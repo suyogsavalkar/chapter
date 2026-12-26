@@ -12,6 +12,7 @@ import {
   officialConnectorToConfig,
   officialConnectorToDraft,
   resolveOfficialConnectorState,
+  summarizeOfficialConnector,
 } from "./officialConnectors.ts";
 
 const connector = (id: string) => {
@@ -127,5 +128,49 @@ describe("official connectors", () => {
     expect(ids("commerce")).toEqual(["stripe"]);
     expect(ids("seiten")).toEqual(["notion"]);
     expect(ids("nothing here")).toEqual([]);
+  });
+
+  it("summarizes a connector across several environments", () => {
+    const linear = connector("linear");
+    const env = (
+      mcpServers: Readonly<Record<string, McpServerConfig>> | null,
+      servers: ReadonlyArray<McpGatewayServer> = [],
+    ) => ({
+      settings: mcpServers === null ? null : ({ mcpServers } as never),
+      gateway: { data: { servers } } as never,
+    });
+
+    expect(summarizeOfficialConnector(linear, [env(null)])).toEqual({
+      status: "loading",
+      serverName: null,
+      icon: undefined,
+      count: 0,
+    });
+    expect(summarizeOfficialConnector(linear, [env({})])).toEqual({
+      status: "available",
+      serverName: null,
+      icon: undefined,
+      count: 1,
+    });
+    expect(
+      summarizeOfficialConnector(linear, [
+        env({ linear: http(linear.url) }, [
+          {
+            name: "linear",
+            summary: linear.url,
+            signIn: "signed-in",
+            icon: "data:image/png;base64,a",
+          },
+        ]),
+        env({ linear: http(linear.url) }, [
+          { name: "linear", summary: linear.url, signIn: "signed-out" },
+        ]),
+      ]),
+    ).toEqual({
+      status: "connected",
+      serverName: "linear",
+      icon: "data:image/png;base64,a",
+      count: 1,
+    });
   });
 });

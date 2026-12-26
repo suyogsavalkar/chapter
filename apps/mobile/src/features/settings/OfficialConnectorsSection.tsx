@@ -2,8 +2,10 @@ import { writeToEnvironments } from "@t3tools/client-runtime/environment-matrix"
 import {
   OFFICIAL_CONNECTORS,
   type OfficialConnector,
+  type OfficialConnectorSummary,
   officialConnectorToConfig,
   officialConnectorToDraft,
+  summarizeOfficialConnector,
 } from "@t3tools/client-runtime/official-connectors";
 import type { ToolLock, ToolsEnvironment } from "@t3tools/client-runtime/tools-matrix";
 import { saveMcpServerPatch } from "@t3tools/client-runtime/tools-settings";
@@ -18,7 +20,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { MatrixListRow } from "./components/EnvironmentMatrix";
 import { SettingsSection } from "./components/SettingsSection";
 import type { McpServerForm } from "./McpServerSheet";
-import { type OfficialConnectorSummary, summarizeOfficialConnector } from "./official-connectors";
 import { runToolWrite, toolCommands } from "./tools";
 
 /** The vendor-hosted servers Chapter can add by itself, each with its state on the environments. */
