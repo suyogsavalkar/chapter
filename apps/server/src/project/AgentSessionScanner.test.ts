@@ -670,6 +670,8 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           NodeOS.tmpdir(),
           configBaseDir,
           workspace,
+          // A session started in a linked temporary folder reports where the link goes.
+          yield* (yield* FileSystem.FileSystem).realPath(NodeOS.tmpdir()),
         ].entries()) {
           yield* writeTranscript({
             filePath: path.join(claudeHomePath, "projects", `-slug-${index}`, "session.jsonl"),
@@ -930,7 +932,10 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           yield* TestClock.setTime(nowMs);
           const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
           const codexHomePath = yield* makeTempDir("t3code-codex-home-");
-          const repo = yield* makeTempDir("t3code-workspace-repo-");
+          // Git names a worktree's repository by its resolved path.
+          const repo = yield* (yield* FileSystem.FileSystem).realPath(
+            yield* makeTempDir("t3code-workspace-repo-"),
+          );
           const worktree = path.join(repo, ".claude", "worktrees", "feature");
           yield* Effect.sync(() => {
             const git = (...args: string[]) =>

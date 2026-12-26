@@ -583,6 +583,13 @@ it.live.each([
         const a = yield* makeLaptop(laptopRepo, laptopTurns, undefined, dropped);
         yield* linkTo(a.links, b, "full-access");
         yield* seedThread(a, laptopRepo);
+        yield* a.orchestrator.dispatch({
+          type: "thread.pin",
+          commandId: CommandId.make("command:pin:laptop-login"),
+          threadId,
+          orderKey: "gm",
+        });
+        const { pinnedAt } = (yield* a.orchestrator.getThreadProjection(threadId)).thread;
 
         const assistantCover = { ...suggestAssistantCover("Editor"), title: "Cuts" };
         if (lost === 0) {
@@ -638,6 +645,8 @@ it.live.each([
         expect(there.thread.threadRole).toBe(lost === 0 ? "assistant" : undefined);
         expect(there.thread.assistantCover).toEqual(lost === 0 ? assistantCover : undefined);
         expect(there.thread.historyOrigin).toBe("v1_import");
+        expect(pinnedAt).toBeDefined();
+        expect(there.thread).toMatchObject({ pinnedAt, pinOrderKey: "gm" });
         expect(there.messages.some((message) => message.text.includes("LAPTOP_QUESTION"))).toBe(
           true,
         );

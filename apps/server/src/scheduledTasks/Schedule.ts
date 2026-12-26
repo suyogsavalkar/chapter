@@ -4,6 +4,7 @@ import {
 } from "@t3tools/contracts/scheduledTask";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 const MINUTE_MS = 60_000;
 
@@ -128,6 +129,124 @@ export function isMissedFixedTimeRun(
   if (schedule.type !== "fixed_time") return false;
   return DateTime.toEpochMillis(now) - DateTime.toEpochMillis(dueAt) > MISSED_FIXED_TIME_GRACE_MS;
 }
+
+/**
+ * Where a slot belongs when the clock that saved it at `savedAt` turned out to be ahead of
+ * `now`. Null when the slot stands. An interval slot more than one interval away proves
+ * that by itself; a fixed time further away can also come from another time zone.
+ */
+function slotSavedAhead(
+  schedule: ScheduledTaskSchedule,
+  slot: DateTime.DateTime,
+  savedAt: DateTime.DateTime | undefined,
+  now: DateTime.DateTime,
+  lastRunAt?: DateTime.DateTime,
+): DateTime.DateTime | null {
+  // After a small step back, the next fixed time can be the one that just ran.
+  if (
+    schedule.type !== "interval" &&
+    (savedAt === undefined ||
+      DateTime.toEpochMillis(savedAt) - DateTime.toEpochMillis(now) <= MISSED_FIXED_TIME_GRACE_MS)
+  ) {
+    return null;
+  }
+  let next = nextScheduledRunAt(schedule, now);
+  // A fixed time that already ran stays used, whichever clock it ran on.
+  if (next !== null && schedule.type === "fixed_time" && lastRunAt !== undefined) {
+    const sinceSlotMs = DateTime.toEpochMillis(lastRunAt) - DateTime.toEpochMillis(next);
+    if (sinceSlotMs >= 0 && sinceSlotMs <= MISSED_FIXED_TIME_GRACE_MS) {
+      next = nextScheduledRunAt(schedule, next);
+    }
+  }
+  return next !== null && DateTime.toEpochMillis(next) < DateTime.toEpochMillis(slot) ? next : null;
+}
+
+// Longer than any poll interval, and shorter than a step back that moves a fixed time.
+const CLOCK_RETURN_MS = MINUTE_MS;
+
+/** What a corrected slot replaced, saved beside it. It says nothing once that slot has moved on. */
+export const SlotCorrection = Schema.Struct({
+  slotMs: Schema.Number,
+  originalMs: Schema.Number,
+  /** The time on the clock that saved the original. */
+  savedAtMs: Schema.Number,
+});
+export type SlotCorrection = typeof SlotCorrection.Type;
+
+const SlotCorrectionJson = Schema.fromJsonString(SlotCorrection);
+export const encodeSlotCorrection = Schema.encodeSync(SlotCorrectionJson);
+const decodeSlotCorrectionOption = Schema.decodeUnknownOption(SlotCorrectionJson);
+export const decodeSlotCorrection = (json: string | null): SlotCorrection | null =>
+  json === null ? null : Option.getOrNull(decodeSlotCorrectionOption(json));
+
+/**
+ * Corrects slots after the clock steps back. Nothing tells whether the clock was ahead before
+ * the step or is behind after it, so the caller saves what a corrected slot replaced, and that
+ * comes back when the clock jumps forward again to where it was. Each poll calls `observe`; a
+ * poll that corrects ends with `swept` and the corrections it left.
+ */
+export const makeSlotCorrections = () => {
+  let seenMs: number | undefined;
+  let latestMs = -Infinity;
+  // Nothing is known of the saved corrections before the first sweep.
+  let returnsAtMs = -Infinity;
+  let jumped = false;
+  return {
+    observe: (nowMs: number) => {
+      const returned = nowMs >= returnsAtMs;
+      // A restart hides whether the time was reached by a jump. Taking it for one can delay a
+      // run by an interval; the other mistake repeats one.
+      const jumps = seenMs === undefined || nowMs - seenMs > CLOCK_RETURN_MS;
+      // Kept until a sweep has used it, in case one fails.
+      jumped = jumps || (jumped && returned);
+      seenMs = nowMs;
+      latestMs = Math.max(latestMs, nowMs);
+      return { behind: nowMs < latestMs, returned };
+    },
+    swept: (corrections: ReadonlyArray<SlotCorrection>) => {
+      jumped = false;
+      returnsAtMs = Infinity;
+      for (const { savedAtMs } of corrections) {
+        returnsAtMs = Math.min(returnsAtMs, savedAtMs);
+        latestMs = Math.max(latestMs, savedAtMs);
+      }
+    },
+    /** The slot and correction to save; both as they were when nothing changes. */
+    correct: (input: {
+      readonly schedule: ScheduledTaskSchedule;
+      readonly slot: DateTime.DateTime;
+      readonly correction: SlotCorrection | null;
+      readonly now: DateTime.DateTime;
+      readonly savedAt: DateTime.DateTime | undefined;
+      readonly lastRunAt?: DateTime.DateTime | undefined;
+    }): { readonly slot: DateTime.DateTime; readonly correction: SlotCorrection | null } => {
+      const { schedule, slot, now, savedAt, lastRunAt } = input;
+      const slotMs = DateTime.toEpochMillis(slot);
+      const nowMs = DateTime.toEpochMillis(now);
+      let correction = input.correction?.slotMs === slotMs ? input.correction : null;
+      if (correction !== null && correction.savedAtMs <= nowMs) {
+        if (jumped) return { slot: DateTime.makeUnsafe(correction.originalMs), correction: null };
+        correction = null;
+      }
+      const corrected = slotSavedAhead(schedule, slot, savedAt, now, lastRunAt);
+      if (corrected === null) return { slot, correction };
+      const correctedMs = DateTime.toEpochMillis(corrected);
+      return {
+        slot: corrected,
+        correction: {
+          slotMs: correctedMs,
+          originalMs: correction?.originalMs ?? slotMs,
+          savedAtMs:
+            correction?.savedAtMs ??
+            // Without a save time this is an interval, saved at most one interval before its slot.
+            (savedAt === undefined
+              ? slotMs - (correctedMs - nowMs)
+              : DateTime.toEpochMillis(savedAt)),
+        },
+      };
+    },
+  };
+};
 
 /**
  * The fixed-time slot that `now` is no more than the grace period past, if any. A server

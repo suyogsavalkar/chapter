@@ -544,6 +544,10 @@ function fakeClaudeCli(script: string): string {
   return cli;
 }
 
+// macOS shows no process the environment of its own binaries, such as /bin/sleep, and a detached
+// job is found by its environment. The byte says the shell has become node.
+const DETACHED_JOB = `-e 'process.stdout.write("1"); setTimeout(() => {}, 600000)'`;
+
 const openFakeCli = (cli: string) =>
   Effect.gen(function* () {
     const runner = yield* ClaudeAgentSdkQueryRunner;
@@ -568,8 +572,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const dir = NodePath.dirname(cli);
       const fifo = NodePath.join(dir, "alive");
       NodeChildProcess.execFileSync("mkfifo", [fifo]);
+      NodeFS.writeFileSync(
+        NodePath.join(dir, "detached.sh"),
+        `"${process.execPath}" ${DETACHED_JOB} > alive & echo $! > pid\n`,
+      );
       const alive = NodeFS.createReadStream(fifo);
-      const started = new Promise<void>((resolve) => alive.once("open", () => resolve()));
+      const started = new Promise<void>((resolve) => alive.once("data", () => resolve()));
       const stopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
       alive.resume();
       yield* Effect.addFinalizer(() =>
@@ -649,7 +657,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const args = [
         "-c",
         `read -r line
-        perl -e 'setpgrp(0,0); exec @ARGV' sh -c 'sleep 600 > alive & echo $! > pid'
+        perl -e 'setpgrp(0,0); exec @ARGV' sh detached.sh
         echo '{"id":1,"result":{"capabilities":{}}}'
         cat >/dev/null`,
       ];
@@ -816,11 +824,15 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const cli = fakeClaudeCli(
         [
           'dir=$(dirname "$0")',
-          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 600 > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
+          `perl -e 'setpgrp(0, 0); exec @ARGV' sh "$dir/detached.sh" "$dir"`,
           "cat > /dev/null",
         ].join("\n"),
       );
       const dir = NodePath.dirname(cli);
+      NodeFS.writeFileSync(
+        NodePath.join(dir, "detached.sh"),
+        `"${process.execPath}" ${DETACHED_JOB} > "$1/alive" & echo $! > "$1/leftover.pid"\n`,
+      );
       NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, "alive")]);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -831,7 +843,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         }),
       );
       const alive = NodeFS.createReadStream(NodePath.join(dir, "alive"));
-      const leftoverStarted = new Promise<void>((resolve) => alive.once("open", () => resolve()));
+      const leftoverStarted = new Promise<void>((resolve) => alive.once("data", () => resolve()));
       const leftoverStopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
       alive.resume();
 
@@ -963,9 +975,10 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
   const rootRefusal =
     "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons";
 
-  const startupFailureMessage = (stderr: string) =>
+  const startupFailureMessage = (stderr: string, result?: object) =>
     Effect.gen(function* () {
-      const cli = fakeClaudeCli(`printf '%s\\n' '${stderr}' >&2\nexit 1`);
+      const output = result === undefined ? "" : `${JSON.stringify(result)}\n`;
+      const cli = fakeClaudeCli(`printf '%s\\n' '${stderr}' >&2\nprintf '%s' '${output}'\nexit 1`);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => NodeFS.rmSync(NodePath.dirname(cli), { recursive: true, force: true })),
       );
@@ -992,6 +1005,19 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       assert.notInclude(unknown, "sk-private-123");
       // The exit status carries no private text and tells the user the CLI itself died.
       assert.include(unknown, "Claude Code process exited with code 1");
+
+      const reported = yield* startupFailureMessage("token=sk-private-123", {
+        type: "result",
+        subtype: "error_during_execution",
+        is_error: true,
+        // What Claude Code 2.1.326 writes.
+        errors: [
+          'Invalid proxy URL in HTTPS_PROXY: "user:pa ss-private-123@proxy" cannot be parsed',
+        ],
+        startup_failure_reason: "proxy_invalid",
+      });
+      assert.include(reported, "HTTPS_PROXY is not a valid proxy URL");
+      assert.notInclude(reported, "private-123");
 
       const missingConversation = yield* startupFailureMessage(
         "No conversation found with session ID: sk-private-123",

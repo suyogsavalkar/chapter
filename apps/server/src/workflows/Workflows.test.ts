@@ -51,6 +51,7 @@ import WorkflowOpenedRunReceiptsMigration from "../persistence/Migrations/122_Wo
 import WorkflowRunTagIndexMigration from "../persistence/Migrations/123_WorkflowRunTagIndex.ts";
 import WorkflowRunResultPreviewsMigration from "../persistence/Migrations/131_WorkflowRunResultPreviews.ts";
 import WorkflowStepMessageMigration from "../persistence/Migrations/182_WorkflowStepMessage.ts";
+import WorkflowTriggerSlotCorrectionMigration from "../persistence/Migrations/189_WorkflowTriggerSlotCorrection.ts";
 import * as WorkflowEngine from "./WorkflowEngine.ts";
 import {
   Issue,
@@ -1126,6 +1127,7 @@ const harness = Effect.fnUntraced(function* (
       Effect.andThen(WorkflowRunTagIndexMigration),
       Effect.andThen(WorkflowRunResultPreviewsMigration),
       Effect.andThen(WorkflowStepMessageMigration),
+      Effect.andThen(WorkflowTriggerSlotCorrectionMigration),
     ),
     database,
   );
@@ -3051,6 +3053,44 @@ it.effect("a daily schedule written another way after a restart keeps its next t
     assert.lengthOf(yield* boot(swept, standup("09:00")), 2);
     yield* TestClock.setTime(Date.parse(upcoming!.next_at) + 60_000);
     assert.lengthOf(yield* boot(swept, standup("09:00")), 2);
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
+it.effect("a clock that was behind during a restart does not repeat a scheduled run", () =>
+  Effect.gen(function* () {
+    const { boot, database } = yield* harness();
+    const day = 24 * 60 * 60_000;
+    const report = [
+      workflow(
+        "report",
+        { version: 1, payload: Tick, triggers: [every("1 day")] },
+        () => Effect.void,
+      ),
+    ] as never;
+    const sweep = boot(
+      Effect.flatMap(Workflows.Workflows, (workflows) => workflows.sweep),
+      report,
+    );
+    const saved = Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const [trigger] = yield* sql<{ next_at: string }>`SELECT next_at FROM workflow_triggers`;
+      const runs = yield* sql`SELECT run_id FROM workflow_runs`;
+      return { next: Date.parse(trigger!.next_at), runs: runs.length };
+    }).pipe(Effect.provide(database));
+
+    yield* sweep;
+    const first = (yield* saved).next;
+    yield* TestClock.setTime(first);
+    yield* sweep;
+    const ran = yield* saved;
+    assert.equal(ran.runs, 1);
+    yield* TestClock.setTime(first - day + 6 * 60_000);
+    yield* sweep;
+    const corrected = (yield* saved).next;
+    assert.isBelow(corrected, ran.next);
+    yield* TestClock.setTime(corrected + 60_000);
+    yield* sweep;
+    assert.deepStrictEqual(yield* saved, ran);
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 );
 

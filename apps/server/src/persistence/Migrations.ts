@@ -524,6 +524,28 @@ const migrationEntries = [
     "ActiveShellIndexThreadRole",
     () => import("./Migrations/183_ActiveShellIndexThreadRole.ts"),
   ],
+  [
+    184,
+    "DeletedThreadCleanupClaims",
+    () => import("./Migrations/184_DeletedThreadCleanupClaims.ts"),
+  ],
+  [
+    185,
+    "LatestAuthoredMessageIndex",
+    () => import("./Migrations/185_LatestAuthoredMessageIndex.ts"),
+  ],
+  [186, "FewerEventIndexWrites", () => import("./Migrations/186_FewerEventIndexWrites.ts")],
+  [187, "ResumingMessageIndex", () => import("./Migrations/187_ResumingMessageIndex.ts")],
+  [
+    188,
+    "ScheduledTaskSlotCorrection",
+    () => import("./Migrations/188_ScheduledTaskSlotCorrection.ts"),
+  ],
+  [
+    189,
+    "WorkflowTriggerSlotCorrection",
+    () => import("./Migrations/189_WorkflowTriggerSlotCorrection.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -531,12 +553,13 @@ export const migrationManifest = migrationEntries.map(([id, name]) => [id, name]
 // Startup screens warn before steps that scan or rewrite every turn item, event, or message.
 const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
   60, 62, 64, 66, 68, 69, 72, 73, 81, 82, 85, 86, 88, 92, 94, 95, 99, 130, 133, 134, 139, 149, 153,
-  161, 163, 165, 168, 181,
+  161, 163, 165, 168, 181, 185, 186, 187,
 ]);
 
 // The newest migration that can outlast the fixed 30-minute deadline of older service launchers on
 // a large database. Under one, a remote update refuses a large database with it pending. Move this
-// to a newer migration that rebuilds indexes over every turn item, event, or message.
+// to a newer migration that rebuilds indexes over every turn item, event, or message, unless it is
+// much cheaper: on a real database, 185-187 together read about a quarter of what 139 reads.
 export const LATEST_DEADLINE_BREAKING_MIGRATION_ID = 139;
 
 // Node accounts for the process's cgroup limit. Leave room for the WAL and other allocations.
@@ -718,7 +741,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   const executedMigrations: Array<readonly [id: number, name: string]> = [...previewMigrations];
   yield* Effect.gen(function* () {
     const prefetch =
-      latestRecordedId > 0 && pending.some(([id]) => id === 139 || id === 149 || id === 153)
+      latestRecordedId > 0 &&
+      pending.some(([id]) => id === 139 || id === 149 || id === 153 || id === 186)
         ? yield* migrationPrefetch()
         : undefined;
     for (const [index, [id, name]] of pending.entries()) {

@@ -136,12 +136,13 @@ it("starts an assistant from the header, on a picked machine when there are seve
   stack.defer(() => vi.mocked(useProjects).mockRestore());
   stack.defer(() => vi.mocked(useAssistantEnvironments).mockRestore());
   vi.mocked(openNewAssistantDialog).mockClear();
-  const sidebar = () => (
-    <SidebarProvider>
+  // The mocked hook cannot notify its reader, so a new machine count needs a new mount.
+  const sidebar = (machines: number) => (
+    <SidebarProvider key={machines}>
       <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
     </SidebarProvider>
   );
-  await using screen = await render(sidebar());
+  await using screen = await render(sidebar(1));
   const add = screen.getByRole("button", { name: "New assistant", exact: true });
 
   await userEvent.click(add);
@@ -151,7 +152,7 @@ it("starts an assistant from the header, on a picked machine when there are seve
     machine(laptop, "Laptop"),
     machine(studio, "Studio"),
   ]);
-  await screen.rerender(sidebar());
+  await screen.rerender(sidebar(2));
   await userEvent.click(add);
   await page.getByRole("menuitem", { name: "On Studio" }).click();
   expect(openNewAssistantDialog).toHaveBeenLastCalledWith({ environmentId: studio });

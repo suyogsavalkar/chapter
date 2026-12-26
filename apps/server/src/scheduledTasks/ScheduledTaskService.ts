@@ -88,10 +88,14 @@ import {
 import { MAX_OVERDUE_ARM_MS } from "../orchestration-v2/usageLimitRecovery.ts";
 import {
   currentFixedTimeSlot,
+  decodeSlotCorrection,
+  encodeSlotCorrection,
   isMissedFixedTimeRun,
   isSameSchedule,
+  makeSlotCorrections,
   nextScheduledRunAt,
   rezonedFixedTimeSlot,
+  type SlotCorrection,
 } from "./Schedule.ts";
 import {
   redactHeaders,
@@ -803,8 +807,14 @@ export const layer = Layer.effect(
         readonly secret: string | null;
         readonly secretChanged: boolean;
       },
-    ) =>
-      sql<{ task_id: string }>`
+    ) => {
+      const keepsSlot = sql`${keptSchedule === null ? 0 : 1} = 1
+        AND scheduled_tasks.schedule_json IN (
+          excluded.schedule_json,
+          ${keptSchedule === null ? null : JSON.stringify(keptSchedule)}
+        )
+        AND scheduled_tasks.enabled = excluded.enabled`;
+      return sql<{ task_id: string }>`
         INSERT INTO scheduled_tasks (
           task_id,
           title,
@@ -887,14 +897,10 @@ export const layer = Layer.effect(
           -- Keep a next_run_at that a finishing run moved during this save, unless
           -- another edit changed the schedule or enabled state meanwhile.
           next_run_at = CASE
-            WHEN ${keptSchedule === null ? 0 : 1} = 1
-              AND scheduled_tasks.schedule_json IN (
-                excluded.schedule_json,
-                ${keptSchedule === null ? null : JSON.stringify(keptSchedule)}
-              )
-              AND scheduled_tasks.enabled = excluded.enabled
-            THEN scheduled_tasks.next_run_at
-            ELSE excluded.next_run_at
+            WHEN ${keepsSlot} THEN scheduled_tasks.next_run_at ELSE excluded.next_run_at
+          END,
+          slot_correction_json = CASE
+            WHEN ${keepsSlot} THEN scheduled_tasks.slot_correction_json
           END,
           -- Only rotate changes a live token, so a save racing a rotation
           -- cannot bring the old URL back.
@@ -917,6 +923,7 @@ export const layer = Layer.effect(
             : taskError("Schedule task not found.", { taskId: task.id }),
         ),
       );
+    };
 
     const deleteRow = (id: ScheduledTaskId) =>
       sql
@@ -1021,23 +1028,31 @@ export const layer = Layer.effect(
         pendingDeliveryId?: string,
       ) {
         const now = yield* localNow;
-        const reread = yield* Effect.result(findTask(task.id));
-        if (Result.isSuccess(reread) && reread.success === null) return;
-        const source = Result.isSuccess(reread) && reread.success !== null ? reread.success : task;
         const runCommandIds = directRunCommandIds(task.id, DateTime.makeUnsafe(startedAtIso));
-        yield* sql`
-          UPDATE scheduled_tasks
-          SET last_run_status = 'failed',
-              last_run_error = ${message},
-              thread_id = ${recoveredThread(runCommandIds)},
-              next_run_at = ${nextRunAfterRun({ ...source, lastRunAt: startedAtIso }, now, keepCadence ? source.nextRunAt : null)},
-              updated_at = ${iso(now)},
-              run_count = run_count + CASE WHEN EXISTS (
-                SELECT 1 FROM scheduled_task_webhook_pending
-                WHERE delivery_id = ${pendingDeliveryId ?? null} AND state = 'running'
-              ) THEN 0 ELSE 1 END
-          WHERE task_id = ${task.id} AND last_run_status = 'running'
-        `;
+        // As when a run completes: read the origin first, then read and write the task in
+        // one transaction, so a pause, resume or edit cannot land in between.
+        const origin = yield* readWebhookOrigin;
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            const reread = yield* Effect.result(findTask(task.id, origin));
+            if (Result.isSuccess(reread) && reread.success === null) return;
+            const source =
+              Result.isSuccess(reread) && reread.success !== null ? reread.success : task;
+            yield* sql`
+              UPDATE scheduled_tasks
+              SET last_run_status = 'failed',
+                  last_run_error = ${message},
+                  thread_id = ${recoveredThread(runCommandIds)},
+                  next_run_at = ${nextRunAfterRun({ ...source, lastRunAt: startedAtIso }, now, keepCadence ? source.nextRunAt : null)},
+                  updated_at = ${iso(now)},
+                  run_count = run_count + CASE WHEN EXISTS (
+                    SELECT 1 FROM scheduled_task_webhook_pending
+                    WHERE delivery_id = ${pendingDeliveryId ?? null} AND state = 'running'
+                  ) THEN 0 ELSE 1 END
+              WHERE task_id = ${task.id} AND last_run_status = 'running'
+            `;
+          }),
+        );
         yield* notifyChanged;
       },
       (effect, task, _startedAtIso, _message, _keepCadence, _pendingDeliveryId) =>
@@ -1966,31 +1981,70 @@ export const layer = Layer.effect(
       if (updated.length > 0) yield* notifyChanged;
     });
 
-    // Saved slots are instants, so a zone change leaves them at the old zone's time of day.
-    const rezoneSlots = Effect.fn("ScheduledTaskService.rezoneSlots")(function* (
+    const slotCorrections = makeSlotCorrections();
+    // Saved slots are instants, so a zone change leaves them at the old zone's time of day,
+    // and a clock that was ahead leaves them further away than the schedule allows.
+    const correctSlots = Effect.fn("ScheduledTaskService.correctSlots")(function* (
       now: DateTime.Zoned,
     ) {
       const rows = yield* sql<{
         readonly task_id: string;
         readonly schedule_json: string;
         readonly next_run_at: string;
+        readonly last_run_at: string | null;
+        readonly last_run_status: string;
+        readonly slot_correction_json: string | null;
+        readonly saved_at: string;
       }>`
-        SELECT task_id, schedule_json, next_run_at FROM scheduled_tasks
-        WHERE enabled = 1 AND next_run_at IS NOT NULL AND last_run_status <> 'running'
+        SELECT task_id, schedule_json, next_run_at, last_run_at, last_run_status,
+          slot_correction_json,
+          -- A run that ends after the clock is put back still counted from its start.
+          MAX(updated_at, COALESCE(last_run_at, updated_at)) AS saved_at
+        FROM scheduled_tasks
+        WHERE enabled = 1 AND next_run_at IS NOT NULL
       `.pipe(NodeSqliteClient.readOnly);
+      const corrections: SlotCorrection[] = [];
       for (const row of rows) {
+        const savedCorrection = decodeSlotCorrection(row.slot_correction_json);
+        // Its slot is left alone, but a run started by hand can leave a corrected slot in place.
+        if (row.last_run_status === "running") {
+          if (savedCorrection !== null) corrections.push(savedCorrection);
+          continue;
+        }
         const schedule = yield* Effect.option(decodeScheduleJson(row.schedule_json));
         const saved = DateTime.make(row.next_run_at);
         if (Option.isNone(schedule) || Option.isNone(saved)) continue;
-        const slot = rezonedFixedTimeSlot(schedule.value, saved.value, now);
-        if (slot === null) continue;
+        const savedAt = Option.getOrUndefined(DateTime.make(row.saved_at));
+        const corrected = slotCorrections.correct({
+          schedule: schedule.value,
+          slot: saved.value,
+          correction: savedCorrection,
+          now,
+          savedAt,
+          lastRunAt:
+            row.last_run_at === null
+              ? undefined
+              : Option.getOrUndefined(DateTime.make(row.last_run_at)),
+        });
+        if (corrected.correction !== null) corrections.push(corrected.correction);
+        const slot = DateTime.Equivalence(corrected.slot, saved.value)
+          ? (rezonedFixedTimeSlot(schedule.value, saved.value, now) ?? saved.value)
+          : corrected.slot;
+        const moved = !DateTime.Equivalence(slot, saved.value);
+        const correctionJson =
+          corrected.correction === null ? null : encodeSlotCorrection(corrected.correction);
+        if (!moved && correctionJson === row.slot_correction_json) continue;
         yield* sql`
-          UPDATE scheduled_tasks SET next_run_at = ${iso(slot)}, updated_at = ${iso(now)}
+          UPDATE scheduled_tasks
+          SET slot_correction_json = ${correctionJson}
+            ${moved ? sql`, next_run_at = ${iso(slot)}, updated_at = ${iso(now)}` : sql``}
           WHERE task_id = ${row.task_id} AND next_run_at = ${row.next_run_at}
             AND schedule_json = ${row.schedule_json} AND last_run_status <> 'running'
+            AND slot_correction_json IS ${row.slot_correction_json}
         `;
-        yield* notifyChanged;
+        if (moved) yield* notifyChanged;
       }
+      slotCorrections.swept(corrections);
     });
     // Unset until the first poll, which also covers a zone change while the server was off.
     const slotsZone = yield* Ref.make<string | null>(null);
@@ -2000,13 +2054,23 @@ export const layer = Layer.effect(
         const nowMs = yield* Clock.currentTimeMillis;
         const now = DateTime.setZone(DateTime.makeUnsafe(nowMs), DateTime.zoneMakeLocal());
         const zone = DateTime.zoneToString(now.zone);
-        if ((yield* Ref.get(slotsZone)) !== zone) {
-          yield* rezoneSlots(now).pipe(
+        const clock = slotCorrections.observe(nowMs);
+        const previousZone = yield* Ref.get(slotsZone);
+        // Until the time catches up, a run started while the clock was ahead can still save its
+        // slot. That write ends the idle hint, so quiet polls skip the read.
+        if (
+          previousZone !== zone ||
+          clock.returned ||
+          (clock.behind && !(yield* dueTasks.isIdle(nowMs)))
+        ) {
+          yield* correctSlots(now).pipe(
             Effect.mapError((cause) =>
-              taskError("Could not move schedule tasks to the new time zone.", { cause }),
+              taskError("Could not correct the next run of schedule tasks.", { cause }),
             ),
           );
           yield* Ref.set(slotsZone, zone);
+          // Lists carry the zone's name, also when no slot moved.
+          if (previousZone !== null && previousZone !== zone) yield* notifyChanged;
         }
         if (yield* dueTasks.isIdle(nowMs)) return;
         const readVersion = yield* dueTasks.version;
@@ -2182,6 +2246,26 @@ export const layer = Layer.effect(
     }).pipe(
       Effect.catch((cause) =>
         Effect.logWarning("Could not reset interrupted schedule task runs", { cause }),
+      ),
+    );
+
+    // Older versions could leave a task on without its next run, which never comes due.
+    yield* Effect.gen(function* () {
+      const rows = yield* sql<ScheduledTaskRow>`
+        SELECT * FROM scheduled_tasks
+        WHERE enabled = 1 AND next_run_at IS NULL AND last_run_status <> 'running'
+      `.pipe(NodeSqliteClient.readOnly);
+      const now = yield* localNow;
+      for (const row of rows) {
+        const task = yield* Effect.option(decodeRow(row));
+        const next = Option.isSome(task) ? nextRunAfterRun(task.value, now) : null;
+        // Webhook tasks and used one-time tasks have none, and a one-time task is not sent late.
+        if (next === null || next <= iso(now)) continue;
+        yield* sql`UPDATE scheduled_tasks SET next_run_at = ${next} WHERE task_id = ${row.task_id}`;
+      }
+    }).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning("Could not restore missing schedule task runs", { cause }),
       ),
     );
 
@@ -2506,6 +2590,7 @@ export const layer = Layer.effect(
           UPDATE scheduled_tasks
           SET enabled = ${input.enabled ? 1 : 0},
               next_run_at = ${next},
+              slot_correction_json = NULL,
               updated_at = ${iso(now)}
           WHERE task_id = ${input.id}
           RETURNING task_id
