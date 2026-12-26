@@ -19,6 +19,7 @@ import {
 import {
   type CustomModelDefinition,
   createModelSelection,
+  isRuntimeModelDefaultAlias,
   normalizeCustomModelSlug,
   readCustomModelEntries,
   resolveSelectableModel,
@@ -32,7 +33,6 @@ import {
   getDefaultServerModel,
   getProviderModels,
   hasRuntimeModelCatalog,
-  isRuntimeModelDefaultAlias,
   resolveSelectableProvider,
 } from "./providerModels";
 import { ModelEsque } from "./components/chat/providerIconUtils";

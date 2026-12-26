@@ -11,6 +11,7 @@ import {
   describeUnavailableModelSelection,
   groupByProvider,
   isModelSelectionUnavailable,
+  newAssistantProviderOptions,
   resolveDefaultableModelSelection,
   resolveNewTaskModelSelection,
   resolveSelectableModelSelection,
@@ -41,6 +42,27 @@ describe("mobile model options", () => {
     } as unknown as ServerConfig;
     expect(buildModelOptions(pushed, null, undefined, null).map((option) => option.label)).toEqual([
       "GPT-7",
+    ]);
+  });
+
+  it("offers a new assistant a failed provider only while it keeps its earlier models", () => {
+    const failed = {
+      driver: "codex",
+      enabled: true,
+      installed: true,
+      status: "error",
+      auth: { status: "unknown" },
+      models: [{ slug: "gpt-6", name: "GPT-6", isCustom: false, capabilities: null }],
+    };
+    const config = {
+      providers: [
+        { ...failed, instanceId: "codex" },
+        { ...failed, instanceId: "codex_work", modelsRetained: true },
+      ],
+    } as unknown as ServerConfig;
+
+    expect(newAssistantProviderOptions(config, null).map(({ instanceId }) => instanceId)).toEqual([
+      "codex_work",
     ]);
   });
 

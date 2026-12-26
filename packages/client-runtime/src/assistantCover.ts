@@ -14,7 +14,11 @@ import {
 import { graphemeCutIndex } from "@t3tools/shared/String";
 import { msg, type Msg } from "gt-i18n";
 
-export { assistantCoverRole, suggestAssistantCover } from "@t3tools/shared/assistantCover";
+export {
+  ASSISTANT_COVER_ROLES,
+  assistantCoverRole,
+  suggestAssistantCover,
+} from "@t3tools/shared/assistantCover";
 export { ASSISTANT_COVER_TITLE_MAX_LENGTH } from "@t3tools/contracts/assistantCover";
 
 /** Whether a server stores covers. Offer the editor only where it does; others refuse the save. */
@@ -111,6 +115,16 @@ export const ASSISTANT_COVER_STYLE_LABELS: Record<AssistantCoverStyle, CoverLabe
   poster: msg({ context: "cover lettering" })`Poster`,
   repeat: msg({ context: "cover lettering, the title several times" })`Repeat`,
   heavy: msg({ context: "cover lettering" })`Bold`,
+};
+
+/** The looks to pick from when an assistant is made. */
+export const ASSISTANT_COVER_ROLE_LABELS: Record<AssistantCoverRole, CoverLabel> = {
+  "VC Scout": msg({ context: "an assistant's job" })`VC Scout`,
+  Analyst: msg({ context: "an assistant's job" })`Analyst`,
+  Editor: msg({ context: "an assistant's job, editing videos" })`Editor`,
+  Social: msg({ context: "an assistant's job, social media" })`Social`,
+  Research: msg({ context: "an assistant's job" })`Research`,
+  General: msg({ context: "an assistant's job, no specialty" })`General`,
 };
 
 /** The button that brings back the cover an assistant's name suggests. */
