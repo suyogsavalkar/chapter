@@ -133,7 +133,6 @@ import {
   selectThreadStartCheckpointInPagedHistory,
 } from "./chat/threadSelections";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
-import { assistantModelLabel } from "@t3tools/client-runtime/assistant-identity";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
@@ -2385,7 +2384,9 @@ export default function ChatView(props: ChatViewProps) {
       ? activePreviewMiniPlayer
       : null;
   const canvasPreview = useThreadPreviewCanvasSource(activeThreadRef, shownPreviewMiniPlayer);
-  const detailsCardThread = embedded ? null : activeThreadRef;
+  // A calm header has no toggle for the details card, so the card waits for its shortcut there.
+  const calmHeader = isAssistantChat && !showCodingTools;
+  const detailsCardThread = embedded || calmHeader ? null : activeThreadRef;
   const threadPanelInlineOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, detailsCardThread, "inline"),
   );
@@ -4164,7 +4165,7 @@ export default function ChatView(props: ChatViewProps) {
     <PanelLayoutControls
       {...panelToggleControlProps}
       showTerminalControl={showCodingTools}
-      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
+      showThreadPanelControl={!inlineRightPanelOwnsTitleBar && !calmHeader}
     />
   );
   const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
@@ -4244,12 +4245,13 @@ export default function ChatView(props: ChatViewProps) {
               />
             ) : null}
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
-            {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
+            {inlineRightPanelOwnsTitleBar && !calmHeader ? threadPanelHeaderControl : null}
             <ChatHeader
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               isAssistant={isAssistantChat}
+              showThreadActionsButton={!calmHeader}
               {...(isAssistantChat
                 ? {
                     avatar: (
@@ -4268,12 +4270,6 @@ export default function ChatView(props: ChatViewProps) {
                               .toggleAssistantDetailsSurface(activeThreadRef),
                         }
                       : {}),
-                    assistantSubtitle: assistantModelLabel(
-                      providerStatuses.find(
-                        ({ instanceId }) => instanceId === activeThread.modelSelection.instanceId,
-                      ),
-                      activeThread.modelSelection.model,
-                    ),
                   }
                 : {})}
               activeThreadTitle={activeThread.title}

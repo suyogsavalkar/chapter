@@ -86,6 +86,8 @@ export interface TimelineRowSharedState {
   renderHtmlRender: ((row: Extract<TimelineRow, { kind: "html-render" }>) => ReactNode) | undefined;
   /** Replaces the icon of the line that shows work in progress. The slot is 24px. */
   liveAvatar?: ReactNode;
+  /** Replies sit in bubbles and only live work shows; see `showsConversationTimeline`. */
+  conversation: boolean;
   /** Unset, expanded rows read detail and command output from the environment. */
   turnItemSource: TurnItemSource | undefined;
   subagentRequests?: ReadonlyMap<ThreadId, "approval" | "user_input"> | undefined;

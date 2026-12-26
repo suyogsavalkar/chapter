@@ -32,7 +32,7 @@ export function AppBarAvatarTitle(props: {
         <Text
           numberOfLines={1}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
-          className="font-t3-bold text-base text-foreground"
+          className="font-t3-bold text-lg text-foreground"
         >
           {props.title}
         </Text>

@@ -65,12 +65,12 @@ interface ChatHeaderProps {
   isServerThread: boolean;
   /** Draws the assistant's identity, centered, in place of the project breadcrumb. */
   isAssistant?: boolean;
-  /** Under the assistant's name, such as "Codex · GPT-6". */
-  assistantSubtitle?: string | undefined;
   /** The assistant's 24px cover. Defaults to Skip's mark. */
   avatar?: ReactNode;
   /** Clicking the assistant's name opens its details; without it, the thread action menu. */
   onOpenAssistantDetails?: (() => void) | undefined;
+  /** False leaves an assistant's thread actions to the header's context menu. */
+  showThreadActionsButton?: boolean;
   activeProject: EnvironmentProject | null;
   /** Where the thread came from: its parent, the thread it was forked from or that launched it. */
   originTitle: string | null;
@@ -101,9 +101,9 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadLinkOrigin,
   isServerThread,
   isAssistant,
-  assistantSubtitle,
   avatar,
   onOpenAssistantDetails,
+  showThreadActionsButton = true,
   activeProject,
   originTitle,
   originDescription,
@@ -347,7 +347,10 @@ export const ChatHeader = memo(function ChatHeader({
         autoFocus
         dir="auto"
         aria-label={gt`Thread title`}
-        className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring"
+        className={cn(
+          "min-w-0 flex-1 rounded-sm bg-transparent text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring",
+          isAssistant ? "text-base font-semibold" : "text-sm font-medium",
+        )}
         defaultValue={renamingTitle}
         onBlur={(event) => {
           if (renameCommittedRef.current) return;
@@ -393,11 +396,10 @@ export const ChatHeader = memo(function ChatHeader({
       >
         <div className="flex min-w-0 items-center gap-2 overflow-hidden text-sm font-medium">
           {originLink}
-          {linkOriginBadge}
         </div>
-        <div className="flex min-w-0 flex-col items-center">
+        <div className="flex min-w-0 justify-center">
           {renameInput !== null ? (
-            <div className="flex h-7 w-56 max-w-full items-center">{renameInput}</div>
+            <div className="flex h-8 w-56 max-w-full items-center">{renameInput}</div>
           ) : (
             <SharedTooltipTrigger
               render={
@@ -412,7 +414,7 @@ export const ChatHeader = memo(function ChatHeader({
                   aria-haspopup={opensDetails ? undefined : "menu"}
                   onClick={opensDetails ? openDetailsFromTitle : openMenuFromTitle}
                   onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
-                  className="inline-flex h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card ps-1.5 pe-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="inline-flex h-8 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-full border border-border bg-card ps-1.5 pe-3 text-base font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 />
               }
               label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
@@ -428,14 +430,9 @@ export const ChatHeader = memo(function ChatHeader({
               />
             </SharedTooltipTrigger>
           )}
-          {assistantSubtitle ? (
-            <span className="max-w-full truncate text-xs leading-3 text-muted-foreground">
-              {assistantSubtitle}
-            </span>
-          ) : null}
         </div>
         <div className={cn("flex items-center gap-2", rightPanelOpen ? "pr-10" : "pr-24")}>
-          {opensDetails && renamingTitle === null ? (
+          {showThreadActionsButton && opensDetails && renamingTitle === null ? (
             <Button
               size="icon-xs"
               variant="ghost-muted"

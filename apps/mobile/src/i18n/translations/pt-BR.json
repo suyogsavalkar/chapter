@@ -482,6 +482,7 @@
   "2e6db84334410288": "Converter em conversa normal",
   "8e568cbdc11c3158": "Converter em assistente",
   "c790f2be9de5db2e": "Assistant details",
+  "bf0d72f1d1aae1e4": "Close details",
   "3bcac46e6636e88c": [["count", "plural", { "one": [["count"], " núcleo"], "other": [["count"], " núcleos"] }]],
   "a2412ead2d9184c9": "Não foi possível arquivar a thread",
   "aaf8d3347f250eb2": "Não foi possível excluir a thread",

@@ -218,14 +218,19 @@ export function appendAcceptedThreadMessages(
 /**
  * Ends the feed with the rows a starting run will fill, while its last row is a sent message no
  * run has picked up: the fold slot and the live activity row, under the activity row's own key.
- * The run's rows then replace them in place instead of being inserted.
+ * The run's rows then replace them in place instead of being inserted. A conversation has no fold
+ * slot, and no fold to show that a run is already working.
  */
 export function createPendingTurnAppender() {
   let fold: PendingFoldFeedEntry | null = null;
   let activity: Extract<ThreadFeedEntry, { readonly type: "thinking" }> | null = null;
   return (
     feed: ReadonlyArray<PendingThreadFeedEntry>,
-    options: { readonly zen: boolean },
+    options: {
+      readonly zen: boolean;
+      readonly conversation: boolean;
+      readonly working: boolean;
+    },
     resolve: MessageResolver = mSource,
   ): ReadonlyArray<PendingThreadFeedEntry | PendingFoldFeedEntry> => {
     const last = feed.at(-1);
@@ -235,10 +240,11 @@ export function createPendingTurnAppender() {
       last.pendingMessage === undefined ||
       last.pendingMessage.creation !== undefined ||
       isCompactionCommandMessage(last.message) ||
+      (options.conversation && options.working) ||
       feed.some(
         (entry) =>
           (entry.type === "run-fold" && entry.workingSince !== undefined) ||
-          entry.type === "thinking",
+          entry.id === LIVE_ACTIVITY_ROW_ID,
       )
     ) {
       return feed;
@@ -253,7 +259,7 @@ export function createPendingTurnAppender() {
         label,
       };
     }
-    if (options.zen) return [...feed, activity];
+    if (options.zen || options.conversation) return [...feed, activity];
     if (fold?.messageId !== last.id) {
       fold = {
         type: "pending-fold",

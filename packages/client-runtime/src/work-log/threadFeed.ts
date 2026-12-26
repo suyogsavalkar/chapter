@@ -34,6 +34,7 @@ import {
   calmTimelineKeepsStep,
   calmTimelineSummarizesNotice,
   calmWorkSummary,
+  conversationKeepsWork,
   countFailedSteps,
   withFailedSteps,
 } from "./calmTimeline.ts";
@@ -253,6 +254,8 @@ type RawThreadFeedEntry = (
       readonly itemId: TurnItemId;
       readonly revision: string;
       readonly app: McpAppReference;
+      /** The tool that made the card failed. */
+      readonly failed?: true;
     }
 ) & { readonly historyEndOrdinal?: number | undefined };
 
@@ -467,6 +470,7 @@ const presentedActivityGroupsCache = new WeakMap<
     readonly failedRun: boolean;
     readonly windowsHost: boolean;
     readonly calm: boolean;
+    readonly finishedWork: FinishedWork | undefined;
     readonly locale: string | undefined;
     readonly rows: ReadonlyArray<ThreadFeedEntry>;
   }
@@ -1798,26 +1802,30 @@ function deriveThreadFeedRunFolds(
   retainedAnswerIds: ReadonlySet<string>,
   foldAgents: boolean,
   calm: boolean,
+  conversation: boolean,
 ): ReadonlyMap<string, ThreadFeedRunFold> {
   const { groupsByRunId, runlessKey, wakeEntryIds } = groupFeedEntriesByRun(
     feed,
     separateSubagentWakeRunIds(latestRun),
   );
   const activeRunId = unsettledRunId(latestRun);
-  const foldLabel = (label: string, hidden: ReadonlyArray<ThreadFeedEntry>) =>
-    calm
-      ? withFailedSteps(
-          label,
-          countFailedSteps(
-            hidden.flatMap((entry) =>
-              entry.type === "activity-group"
-                ? entry.activities.map((activity) => activity.workEntry)
-                : [],
-            ),
-          ),
-          resolve,
-        )
-      : label;
+  const foldLabel = (label: string, hidden: ReadonlyArray<ThreadFeedEntry>) => {
+    if (!calm) return label;
+    const activities = hidden.flatMap((entry) =>
+      entry.type === "activity-group" && !(conversation && isAgentGroup(entry))
+        ? entry.activities
+        : [],
+    );
+    const work = activities.map((activity) => activity.workEntry);
+    if (!conversation) return withFailedSteps(label, countFailedSteps(work), resolve);
+    if (work.length > 0) return calmWorkSummary(work, resolve);
+    const agents = hidden.flatMap((entry) =>
+      entry.type === "activity-group" && isAgentGroup(entry)
+        ? entry.activities.map(({ projectedItem }) => projectedItem.item)
+        : [],
+    );
+    return agents.length > 0 ? subagentGroupSummary(agents, resolve).label : label;
+  };
   const foldsByAnchorId = new Map<string, ThreadFeedRunFold>();
   for (const [runId, group] of groupsByRunId) {
     const hasItem = (matches: (item: OrchestrationV2TurnItem) => boolean) =>
@@ -1911,7 +1919,7 @@ function deriveThreadFeedRunFolds(
             );
       return total === null || spanMs === null ? null : total + spanMs;
     }, 0);
-    const duration = elapsedMs === null ? null : formatDuration(elapsedMs, resolve);
+    const duration = elapsedMs === null || conversation ? null : formatDuration(elapsedMs, resolve);
     const interrupted =
       stopped ||
       (latestRunMatches &&
@@ -1941,7 +1949,7 @@ function deriveThreadFeedRunFolds(
           runId: steerFoldRunId(runId, steer.id),
           entries,
           label:
-            segmentMs !== null
+            segmentMs !== null && !conversation
               ? resolve(msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }}`)
               : resolve(msg("Continued")),
         };
@@ -2142,6 +2150,7 @@ function presentationRestart(
     previous.display.revealedMessageId !== display.revealedMessageId ||
     previous.display.windowsHost !== display.windowsHost ||
     previous.display.calm !== display.calm ||
+    previous.display.conversation !== display.conversation ||
     previous.display.hasSubagents !== display.hasSubagents ||
     previous.display.environmentId !== display.environmentId ||
     previous.display.childThreadInputs !== display.childThreadInputs ||
@@ -2466,6 +2475,8 @@ export interface ThreadFeedDisplay {
   readonly windowsHost?: boolean;
   /** Work reads as plain summaries and replies never fold; see `showsCalmTimeline`. */
   readonly calm?: boolean;
+  /** Finished work leaves the chat; needs `calm`. See `showsConversationTimeline`. */
+  readonly conversation?: boolean;
 }
 
 const DEFAULT_THREAD_FEED_DISPLAY: ThreadFeedDisplay = {
@@ -2477,6 +2488,52 @@ function isAgentGroup(entry: ThreadFeedEntry): entry is ThreadFeedActivityGroup 
   return (
     entry.type === "activity-group" && entry.activities[0]?.projectedItem.item.type === "subagent"
   );
+}
+
+/** What a conversation shows of finished work: none of it, its failures, or a line for all of it. */
+type FinishedWork = "hidden" | "failures" | "shown";
+
+function keepsFinishedWork(
+  finishedWork: FinishedWork,
+  work: ReadonlyArray<WorkLogPresentationEntry>,
+): boolean {
+  return finishedWork !== "hidden" && conversationKeepsWork(finishedWork === "shown" ? null : work);
+}
+
+/**
+ * By entry id, for the entries that belong to a turn. A reply inside a fold is a cut-off draft, so
+ * it does not count as the turn's reply.
+ */
+function finishedWorkByEntryId(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  latestRun: ThreadFeedLatestRun | null,
+  runlessWorkActive: boolean,
+  folds: Iterable<ThreadFeedRunFold>,
+): Map<string, FinishedWork> {
+  const folded = new Set([...folds].flatMap((fold) => [...fold.hiddenEntryIds]));
+  const activeRunId = unsettledRunId(latestRun);
+  const { groupsByRunId, runlessKey } = groupFeedEntriesByRun(
+    feed,
+    separateSubagentWakeRunIds(latestRun),
+  );
+  const byEntryId = new Map<string, FinishedWork>();
+  for (const [runId, group] of groupsByRunId) {
+    const active = runId === activeRunId || (runlessWorkActive && runId === runlessKey);
+    const lastReplyIndex = group.entries.findLastIndex((entry) =>
+      entry.type === "message"
+        ? (entry.message.text.trim().length > 0 || entry.message.attachments.length > 0) &&
+          !folded.has(entry.id)
+        : // A failed tool's card is no answer to that failure.
+          entry.type !== "activity-group" && !(entry.type === "mcp-app" && entry.failed),
+    );
+    for (const [index, entry] of group.entries.entries()) {
+      byEntryId.set(
+        entry.id,
+        active || index < lastReplyIndex ? "hidden" : lastReplyIndex < 0 ? "shown" : "failures",
+      );
+    }
+  }
+  return byEntryId;
 }
 
 function mobileAgentRows(
@@ -2581,6 +2638,7 @@ export function deriveThreadFeedPresentation(
   const { toolCallVisibility, revealedMessageId } = display;
   const windowsHost = display.windowsHost ?? false;
   const calm = display.calm ?? false;
+  const conversation = display.conversation ?? false;
   const isWorking = activeWorkStartedAt !== null && latestRun?.status !== "preparing";
   const activeRunId = unsettledRunId(latestRun);
   const failedRunIds = failedFeedRunIds(feed, latestRun);
@@ -2709,11 +2767,47 @@ export function deriveThreadFeedPresentation(
         ]),
         display.hasSubagents === true,
         calm,
+        conversation,
       );
+  const finishedWork = conversation
+    ? finishedWorkByEntryId(
+        sourceFeed,
+        latestRun,
+        isWorking && runlessWorkActive,
+        foldsByAnchorId.values(),
+      )
+    : null;
+  const droppedFoldRunIds = new Set<RunId>();
+  if (finishedWork !== null) {
+    const entryById = new Map(sourceFeed.map((entry) => [entry.id, entry]));
+    for (const fold of foldsByAnchorId.values()) {
+      const kept = [...fold.hiddenEntryIds].some((id) => {
+        const entry = entryById.get(id);
+        // A failed agent keeps its own card.
+        const work =
+          entry?.type === "activity-group"
+            ? entry.activities.flatMap(({ projectedItem, workEntry }) =>
+                projectedItem.item.type === "subagent" ? [] : [workEntry],
+              )
+            : [];
+        return keepsFinishedWork(finishedWork.get(id) ?? "shown", work);
+      });
+      if (!kept) droppedFoldRunIds.add(fold.runId);
+    }
+  }
+  // A dropped fold has no row to close it with, so an expanded one stays collapsed too.
+  const isRunExpanded = (runId: RunId) =>
+    expandedRunIds.has(runId) && !droppedFoldRunIds.has(runId);
   const collapsedEntryIds = new Set<string>();
   for (const fold of foldsByAnchorId.values()) {
-    if (!expandedRunIds.has(fold.runId)) {
+    if (!isRunExpanded(fold.runId)) {
       for (const entryId of fold.hiddenEntryIds) collapsedEntryIds.add(entryId);
+    }
+  }
+  if (conversation && revealedMessageId !== null) {
+    for (const entry of sourceFeed) {
+      if (threadFeedEntryMatchesSource(entry, revealedMessageId))
+        collapsedEntryIds.delete(entry.id);
     }
   }
   // The working run's fold row shows its live timer where "Worked for" lands once it settles.
@@ -2725,8 +2819,10 @@ export function deriveThreadFeedPresentation(
       : undefined;
   const liveRunId =
     activeRunId ?? (runlessPrompt ? RunId.make(`runless:${runlessPrompt.id}`) : null);
+  // A conversation's live trace says it is working, so it has no such row.
   let liveFold =
     !zen &&
+    !conversation &&
     isWorking &&
     activeWorkStartedAt !== null &&
     liveRunId !== null &&
@@ -2757,7 +2853,7 @@ export function deriveThreadFeedPresentation(
         runId,
         mobileAgentRows(
           agents,
-          !zen && (!foldIds.has(runId) || expandedRunIds.has(runId)),
+          !zen && (!foldIds.has(runId) || isRunExpanded(runId)),
           display,
           `agents:${runId}`,
           expandedWorkGroupIds,
@@ -2830,7 +2926,7 @@ export function deriveThreadFeedPresentation(
       activeTailGroup?.type === "activity-group" &&
       activeTailGroup.id === entry.id &&
       entry.runId === activeRunId;
-    if (fold) {
+    if (fold && !droppedFoldRunIds.has(fold.runId)) {
       const expanded = expandedRunIds.has(fold.runId);
       const agents = agentsByRun.get(fold.runId);
       const historyEndOrdinal = expanded
@@ -2936,6 +3032,7 @@ export function deriveThreadFeedPresentation(
         failedRunIds.has(visibleEntry.runId),
       windowsHost,
       calm,
+      finishedWork === null ? undefined : (finishedWork.get(visibleEntry.id) ?? "shown"),
       resolve,
       locale,
     );
@@ -3169,6 +3266,8 @@ function appendPresentedFeedEntry(
   failedRun: boolean,
   windowsHost: boolean,
   calm: boolean,
+  /** Set only for a conversation. */
+  finishedWork: FinishedWork | undefined,
   resolve: M,
   locale: string | undefined,
 ): void {
@@ -3215,6 +3314,7 @@ function appendPresentedFeedEntry(
     cached.failedRun !== failedRun ||
     cached.windowsHost !== windowsHost ||
     cached.calm !== calm ||
+    cached.finishedWork !== finishedWork ||
     cached.locale !== locale ||
     cached.rows.some(
       (row) => row.type === "work-toggle" && expandedWorkGroupIds.has(row.groupId) !== row.expanded,
@@ -3231,10 +3331,21 @@ function appendPresentedFeedEntry(
       failedRun,
       windowsHost,
       calm,
+      finishedWork,
       resolve,
       locale,
     );
-    cached = { activeRunId, isWorking, activeTail, failedRun, windowsHost, calm, locale, rows };
+    cached = {
+      activeRunId,
+      isWorking,
+      activeTail,
+      failedRun,
+      windowsHost,
+      calm,
+      finishedWork,
+      locale,
+      rows,
+    };
     presentedActivityGroupsCache.set(entry, cached);
   }
   for (const row of cached.rows) {
@@ -3252,6 +3363,8 @@ function appendActivityGroupRows(
   failedRun: boolean,
   windowsHost: boolean,
   calm: boolean,
+  /** Set only for a conversation. */
+  finishedWork: FinishedWork | undefined,
   resolve: M,
   locale: string | undefined,
 ): void {
@@ -3292,6 +3405,7 @@ function appendActivityGroupRows(
       activeTail && isTrailingRun,
       windowsHost,
       calm,
+      finishedWork,
       resolve,
       locale,
     );
@@ -3337,6 +3451,8 @@ function appendToolGroupRows(
   activeTail: boolean,
   windowsHost: boolean,
   calm: boolean,
+  /** Set only for a conversation. */
+  finishedWork: FinishedWork | undefined,
   resolve: M,
   locale: string | undefined,
 ): void {
@@ -3356,7 +3472,7 @@ function appendToolGroupRows(
   const singleActivity = activities.length === 1 ? latestActivity : null;
   let thought = "";
   let streamingThoughtItemId: TurnItemId | undefined;
-  if (live && !expanded && !calm) {
+  if (live && !expanded && (!calm || finishedWork !== undefined)) {
     for (let index = activities.length - 1; index >= 0; index -= 1) {
       const activity = activities[index]!;
       if (activity.workEntry.itemType !== "reasoning") continue;
@@ -3377,6 +3493,16 @@ function appendToolGroupRows(
   }
   const workEntries = activities.map((activity) => activity.workEntry);
   const keptStep = singleActivity !== null && calmTimelineKeepsStep(singleActivity.workEntry);
+  if (
+    finishedWork !== undefined &&
+    !keptStep &&
+    !active &&
+    !shimmer &&
+    // The step that just failed shows until the turn moves past it.
+    !keepsFinishedWork(live ? "failures" : finishedWork, workEntries)
+  ) {
+    return;
+  }
   const summary = calm
     ? keptStep
       ? calmStepLabel(latestActivity.workEntry, resolve)
@@ -3884,6 +4010,9 @@ export function buildThreadFeed(
         itemId: row.sourceItemId,
         revision: turnItemDetailRevision(item),
         app,
+        ...(workEntryDisplayIndicatesToolFailure(activity.workEntry)
+          ? { failed: true as const }
+          : {}),
       });
     }
     projectedEntriesCache.set(row, { attemptId, supersededAtMs, locale, entries: rowEntries });

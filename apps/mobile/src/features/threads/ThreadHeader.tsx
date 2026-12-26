@@ -4,10 +4,7 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
-import {
-  assistantHeaderSubtitle,
-  assistantModelLabel,
-} from "@t3tools/client-runtime/assistant-identity";
+import { assistantHeaderSubtitle } from "@t3tools/client-runtime/assistant-identity";
 import { canChangeThreadRole } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -179,6 +176,11 @@ export function ThreadHeader(props: {
       onPress: props.onOpenAssistantDetails,
     });
   }
+  const calmAssistant = assistant !== null && !props.showCodingTools;
+  if (calmAssistant && props.activityMenu) {
+    // The bar has no overflow menu then. Its details item is already at the top of this one.
+    titleMenu.push(...props.activityMenu.items.filter((item) => item.id !== "thread-assistant"));
+  }
   if (assistant) {
     titleMenu.push({
       id: "coding-tools",
@@ -198,8 +200,18 @@ export function ThreadHeader(props: {
   }
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
+  const detailsVisible = props.inspectorMode === "assistant" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
-  if (props.hasThreadCwd) {
+  if (calmAssistant) {
+    if (props.onOpenAssistantDetails) {
+      actions.push({
+        accessibilityLabel: detailsVisible ? gt`Close details` : gt`Assistant details`,
+        icon: "sidebar.right",
+        selected: detailsVisible,
+        onPress: detailsVisible ? toggleAuxiliaryPane : props.onOpenAssistantDetails,
+      });
+    }
+  } else if (props.hasThreadCwd) {
     actions.push({
       accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
       icon: "folder",
@@ -229,25 +241,19 @@ export function ThreadHeader(props: {
       },
     });
   }
+  const activityMenu = calmAssistant ? null : props.activityMenu;
   const threadMenu =
-    gitMenu && props.activityMenu
-      ? { ...gitMenu, items: [...props.activityMenu.items, ...gitMenu.items] }
-      : (gitMenu ?? props.activityMenu);
+    gitMenu && activityMenu
+      ? { ...gitMenu, items: [...activityMenu.items, ...gitMenu.items] }
+      : (gitMenu ?? activityMenu);
   const menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu != null);
 
-  const subtitle =
-    assistant && !props.showCodingTools
-      ? assistantHeaderSubtitle({
-          subtitle: props.subtitle,
-          roleLabel: m(msg({ context: "badge, a persistent assistant" })`Assistant`),
-          modelLabel: assistantModelLabel(
-            serverConfig?.providers.find(
-              ({ instanceId }) => instanceId === assistant.modelSelection.instanceId,
-            ),
-            assistant.modelSelection.model,
-          ),
-        })
-      : props.subtitle;
+  const subtitle = assistant
+    ? assistantHeaderSubtitle(
+        props.subtitle,
+        m(msg({ context: "badge, a persistent assistant" })`Assistant`),
+      )
+    : props.subtitle;
 
   const bar = (
     <AppBar

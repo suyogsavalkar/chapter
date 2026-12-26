@@ -9,10 +9,16 @@ import {
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
+import {
+  buildThreadFeed,
+  deriveThreadFeedPresentation,
+  type ThreadFeedEntry,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import {
   appendAcceptedThreadMessages,
   appendPendingThreadMessages,
+  createPendingTurnAppender,
   createThreadFeedGrouping,
   selectPendingAcknowledgedMessages,
 } from "./pending-thread-feed";
@@ -70,6 +76,60 @@ describe("pending timeline messages", () => {
     expect(steers[1]?.userMessageGrouping.continuesSteer).toBe(true);
     expect(singleSteer[1]?.userMessageGrouping.continuesSteer).toBe(false);
     expect(steers[1]).not.toBe(singleSteer[1]);
+  });
+
+  it("adds one live row to a conversation, and none while a run already works", () => {
+    const startedAt = "2026-09-06T09:59:00.000Z";
+    const runId = RunId.make("run");
+    const now = DateTime.makeUnsafe(startedAt);
+    const [tool] = deriveThreadFeedPresentation(
+      buildThreadFeed([
+        {
+          position: 0,
+          visibility: "local",
+          sourceThreadId: ThreadId.make("thread"),
+          sourceItemId: TurnItemId.make("tool"),
+          item: {
+            id: TurnItemId.make("tool"),
+            type: "command_execution",
+            threadId: ThreadId.make("thread"),
+            runId,
+            nodeId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            status: "running",
+            title: null,
+            input: "ls",
+            startedAt: now,
+            completedAt: null,
+            updatedAt: now,
+          },
+        },
+      ]),
+      { runId, status: "running", startedAt, completedAt: null },
+      new Set(),
+      new Set(),
+      startedAt,
+      false,
+      undefined,
+      { toolCallVisibility: "showAll", revealedMessageId: null, calm: true, conversation: true },
+    );
+    if (tool?.type !== "work-toggle") throw new Error("Expected the running tool's row");
+    const append = createPendingTurnAppender();
+    const rows = (presented: ReadonlyArray<ThreadFeedEntry>, working: boolean) =>
+      append(appendPendingThreadMessages(presented, [], [pending("queued")]), {
+        zen: false,
+        conversation: true,
+        working,
+      }).map((row) => row.id);
+    expect(rows([tool], true)).toEqual(["live-activity-row", "queued"]);
+    expect(rows([tool], false)).toEqual(["live-activity-row", "queued"]);
+    // A streaming reply leaves a working conversation without a live row.
+    expect(rows([], true)).toEqual(["queued"]);
+    expect(rows([], false)).toEqual(["queued", "live-activity-row"]);
   });
 
   it("moves the assistant footer when a later answer arrives in the same run", () => {
