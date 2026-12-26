@@ -127,7 +127,7 @@ function ThreadGroupsRow() {
       serverScoped
       {...searchableSetting("thread-groups")}
       settingKeys={["threadGroupsEnabled"]}
-      description={gt`In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate.`}
+      description={gt`In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Tasks stay separate.`}
       control={
         <ScopedSwitch
           settingKeys={["threadGroupsEnabled"]}
@@ -454,7 +454,7 @@ function DeleteOldToolCallsRow() {
       serverScoped
       {...searchableSetting("delete-old-tool-calls")}
       settingKeys={["deleteOldToolCalls"]}
-      description={gt`Permanently delete tool calls and reasoning after a subagent is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.`}
+      description={gt`Permanently delete tool calls and reasoning after a task is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.`}
       control={
         <ScopedSwitch
           settingKeys={["deleteOldToolCalls"]}

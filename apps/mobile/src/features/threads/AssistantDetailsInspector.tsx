@@ -253,7 +253,9 @@ function AssistantModelRow(props: {
   const selection = useComposerDraftSettings(draftKey).modelSelection ?? thread.modelSelection;
   const modelOption =
     buildModelOptions(serverConfig, selection, selection.instanceId, thread.projectId).find(
-      (option) => option.selection.model === selection.model,
+      (option) =>
+        option.selection.instanceId === selection.instanceId &&
+        option.selection.model === selection.model,
     ) ?? null;
   const openSettings = () => {
     const present = () =>

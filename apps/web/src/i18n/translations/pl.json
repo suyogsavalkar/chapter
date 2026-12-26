@@ -836,7 +836,7 @@
   "cf8ae88059c0f90f": "Pull request",
   "aa9d6b9fc5e5238a": "Powiązane zgłoszenia",
   "f6ee86dff72ea9ff": "Dostawca",
-  "bbb06b41a032f146": "Działające podagenty",
+  "94e28c48e3ca85f0": "Running tasks",
   "62d0b7045746d0a3": "Czas i status",
   "064952735a6b1186": "Odstęp",
   "671bbeb40c37e051": "Dodaj dynamiczne przepływy pracy do aplikacji mobilnej",
@@ -1395,9 +1395,9 @@
   "bea831d808c58a30": "Aktualizacja serwera nie powiodła się:",
   "3dabf6e04ae8b41a": "Narzędzia Chapter",
   "4794fd5ae2302a97": ["Zawsze dozwolone: ", ["count"]],
+  "1b2ed6cd96e2ab17": [["count", "plural", { "one": ["Kicked off ", ["count"], " task"], "other": ["Kicked off ", ["count"], " tasks"] }]],
+  "099a8a4c7c2e2b85": [["count", "plural", { "one": ["Ran ", ["count"], " task"], "other": ["Ran ", ["count"], " tasks"] }]],
   "7d58eea9b7b3617b": "Nie udało się zsynchronizować danych środowiska.",
-  "1f18ce565b54190e": [["count", "plural", { "few": ["Uruchomiono ", ["count"], " subagenty"], "many": ["Uruchomiono ", ["count"], " subagentów"], "one": ["Uruchomiono ", ["count"], " subagenta"], "other": ["Uruchomiono ", ["count"], " subagentów"] }]],
-  "8dcc303435fdb484": [["count", "plural", { "few": ["Wykonano ", ["count"], " subagenty"], "many": ["Wykonano ", ["count"], " subagentów"], "one": ["Wykonano ", ["count"], " subagenta"], "other": ["Wykonano ", ["count"], " subagentów"] }]],
   "a70213a92747bc79": [["count"], " pracuje"],
   "5cd31e4a180d5252": [["count"], " gotowe"],
   "b68af0dcf56ec1c2": [["count"], " nieudanych"],
@@ -1408,7 +1408,7 @@
   "d842d00ea0b81447": "Gałąź",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Workspace",
-  "63288c286cbe98fd": [["count", "plural", { "=1": "Oczekiwanie na subagenta", "few": ["Oczekiwanie na ", ["count"], " subagenty"], "many": ["Oczekiwanie na ", ["count"], " subagentów"], "one": ["Oczekiwanie na ", ["count"], " subagenta"], "other": ["Oczekiwanie na ", ["count"], " subagentów"] }]],
+  "326b140ada4f0dc5": [["count", "plural", { "=1": "Waiting on a task", "other": ["Waiting on ", ["count"], " tasks"] }]],
   "cb0cedce492117a7": "Z pamięci podręcznej",
   "37c2334897cd002b": ["Faza ", ["number"]],
   "9549028c19657d3b": "Przepływ pracy",
@@ -1442,8 +1442,7 @@
   "ca61934875e62c42": "Uruchamianie",
   "4124c529476df32b": [["label"], " ", ["elapsed"]],
   "afb937fdab286709": [["label"], " za ", ["elapsed"]],
-  "2e3539a242bc0579": "subagent",
-  "31dc3f2217048e35": [["count", "plural", { "few": [["count"], " subagenty"], "many": [["count"], " subagentów"], "one": [["count"], " subagent"], "other": [["count"], " subagentów"] }]],
+  "742abce8332b0aa7": "task",
   "9f2be60c5c4088af": "polecenie",
   "3edf35ec15da6fc2": [["count", "plural", { "few": [["count"], " polecenia"], "many": [["count"], " poleceń"], "one": [["count"], " polecenie"], "other": [["count"], " poleceń"] }]],
   "4ef14ea53a1ee0ae": "monitor",
@@ -1458,8 +1457,8 @@
   "4b4347a583a51a97": "Czeka na ciebie",
   "2b33fbdee40824e8": "Czeka na ciebie",
   "94d9357656f20c22": ["Czeka na ciebie · ", ["tasks"]],
-  "d0a56145cb89b208": "Oczekiwanie na subagenta",
-  "b20c254fc4f4c948": "Działa subagent",
+  "adcc7794e7463e12": "Waiting on a task",
+  "21cea0cb4daad191": "Running a task",
   "70e182db5b885c48": "Oczekiwanie na polecenie",
   "fa2df246a03a7c18": "Wykonywanie polecenia",
   "026237597d7cf82d": "Oczekiwanie na monitor",
@@ -1531,24 +1530,15 @@
   "8d962e28492f3fd6": [["minutes"], "m"],
   "410d2dafa1c24692": [["hours"], "h"],
   "82e06f1c9780e8ed": [["days"], "d"],
-  "758efd84eae21704": [
+  "4120db8c05f9cb69": [["kind", "select", { "other": [["need", "select", { "approval": "Task needs approval", "input": "Task needs input", "other": "Task needs you" }]], "sideChat": [["need", "select", { "approval": "Side chat needs approval", "input": "Side chat needs input", "other": "Side chat needs you" }]] }]],
+  "7e0aa91a4168d1f8": [
     [
       "kind",
       "select",
       {
-        "other": [["need", "select", { "approval": "Subagent wymaga zatwierdzenia", "input": "Subagent wymaga odpowiedzi", "other": "Subagent potrzebuje Ciebie" }]],
-        "sideChat": [["need", "select", { "approval": "Czat boczny wymaga zatwierdzenia", "input": "Czat boczny wymaga odpowiedzi", "other": "Czat boczny potrzebuje Ciebie" }]]
-      }
-    ]
-  ],
-  "7aeb4495850c05f1": [
-    [
-      "kind",
-      "select",
-      {
-        "other": [["need", "select", { "approval": [["count"], " wątki wymagają zatwierdzenia"], "input": [["count"], " wątki wymagają odpowiedzi"], "other": [["count"], " wątki potrzebują Ciebie"] }]],
-        "sideChat": [["need", "select", { "approval": [["count"], " czaty boczne wymagają zatwierdzenia"], "input": [["count"], " czaty boczne wymagają odpowiedzi"], "other": [["count"], " czaty boczne potrzebują Ciebie"] }]],
-        "subagent": [["need", "select", { "approval": [["count"], " subagenty wymagają zatwierdzenia"], "input": [["count"], " subagenty wymagają odpowiedzi"], "other": [["count"], " subagenty potrzebują Ciebie"] }]]
+        "other": [["need", "select", { "approval": [["count"], " threads need approval"], "input": [["count"], " threads need input"], "other": [["count"], " threads need you"] }]],
+        "sideChat": [["need", "select", { "approval": [["count"], " side chats need approval"], "input": [["count"], " side chats need input"], "other": [["count"], " side chats need you"] }]],
+        "subagent": [["need", "select", { "approval": [["count"], " tasks need approval"], "input": [["count"], " tasks need input"], "other": [["count"], " tasks need you"] }]]
       }
     ]
   ],
@@ -5543,7 +5533,7 @@
   "b929b38be4ab615e": ["Zamknij informację o gotowości dostawcy ", ["provider"]],
   "544eb530acf27298": ["Zamknij informację o wyłączeniu dostawcy ", ["provider"]],
   "4c47bc8dea0162ad": "Otwórz konfigurację dostawcy",
-  "cca1b18e73991009": ["Subagent ", ["model"], ": ", ["status"]],
+  "a01cc8a0b4c29faa": [["model"], " task: ", ["status"]],
   "ae51240f58f43cb1": "Działa samodzielnie",
   "6e213186f9f6f071": "Otwórz element nadrzędny",
   "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
@@ -9828,10 +9818,10 @@
   "7649181bd2173f19": "Automatyczne",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Grupuj wątki panelu bocznego w foldery projektów. Przypięte wątki zostają na górze, a Uśpione i Dokończone pod folderami.",
+  "5893fe902b713d96": "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Tasks stay separate.",
   "36cb362e5532a52c": "Wyłącz nieciekawy panel boczny",
   "2538540e3b2f58ed": "Włącz nieciekawy panel boczny",
   "ccc1e5c173b087a2": "Nieciekawy panel boczny (grupowanie po projekcie)",
-  "163de303cac06994": "Na pasku bocznym wybierz „Dodaj do grupy…” lub „Przenieś do grupy…” (w „Uporządkuj”, jeśli jest widoczne). Forki i wątki uruchomione przez agenta dołączają automatycznie. Subagenci pozostają osobno.",
   "2f50aa20dc2b1bf0": "Grupy wątków",
   "5e44213d3518a6cd": "beta grupa powiązane wątki panel boczny komputery dodaj do grupy przenieś do grupy organizuj uporządkuj według tematu projekty forki subagenci",
   "d15c3375b72fa1de": "Pokazuj wątki w folderach w dwóch wierszach: tytuł, a pod nim elementy, które umieścisz na karcie wątku na pasku bocznym w sekcji Wygląd.",
@@ -9852,7 +9842,7 @@
   "bfe8496c33b2169d": "Kompaktowanie w tle",
   "b6745650e6469e6b": "Na Macu nowe worktree są klonowane z checkoutu przechowywanego w folderze katalogu domowego Chapter, zamiast zapisywać każdy plik po kolei. Gdy nie jest to możliwe, używany jest zwykły checkout gita. Wyłączenie usuwa ten cache.",
   "eaa192350a5a77de": "Szybki checkout worktree",
-  "770555c758a61386": "Trwale usuwa wywołania narzędzi i rozumowanie, gdy subagent jest nieaktywny przez 2 dni, a inny wątek przez 30 dni, oraz długie dane wejściowe i wyjściowe narzędzi sprzed kompaktowania po 2 dniach. Wiadomości i odpowiedzi pozostają. Działa tylko wtedy, gdy baza danych przekracza 1 GiB.",
+  "3a31180275004086": "Permanently delete tool calls and reasoning after a task is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.",
   "5d4bc25be26e6736": "Usuwaj stare wywołania narzędzi",
   "438623164fe8ee89": "To są funkcje EKSPERYMENTALNE.",
   "4ce090096269a1dc": "To, co tu jest, może w każdej chwili przestać działać, zmienić się lub zniknąć",

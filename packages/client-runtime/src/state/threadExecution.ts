@@ -743,19 +743,19 @@ const BACKGROUND_WORK_KINDS: Record<
   BackgroundWorkKind,
   {
     readonly order: number;
-    readonly singular: string;
+    readonly singular: string | Msg;
     readonly count: (values: { count: number }) => string | Msg;
   }
 > = {
   subagent: {
     order: 0,
-    singular: msg("subagent"),
+    singular: msg({ context: "one piece of handed-off work" })`task`,
     count: ({ count }: { count: number }) =>
       msg`${plural(
         { count },
         {
-          one: part`${{ count }} subagent`,
-          other: part`${{ count }} subagents`,
+          one: part`${{ count }} task`,
+          other: part`${{ count }} tasks`,
         },
       )}`,
   },
@@ -1081,7 +1081,7 @@ export function splitPendingBackgroundWork(
 function backgroundWorkSingleTitle(kind: BackgroundWorkKind, waiting: boolean, resolve: M): string {
   switch (kind) {
     case "subagent":
-      return waiting ? resolve(msg("Waiting on a subagent")) : resolve(msg("Running a subagent"));
+      return waiting ? resolve(msg("Waiting on a task")) : resolve(msg("Running a task"));
     case "command":
       return waiting ? resolve(msg("Waiting on a command")) : resolve(msg("Running a command"));
     case "monitor":

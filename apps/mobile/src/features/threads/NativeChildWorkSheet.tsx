@@ -80,7 +80,9 @@ function NativeChild(props: { readonly child: OrchestrationV2NativeChildWork }) 
   const { child } = props;
   return (
     <View className="gap-2">
-      <Text className="font-t3-bold text-sm text-foreground">{child.role || gt`Subagent`}</Text>
+      <Text className="font-t3-bold text-sm text-foreground">
+        {child.role || gt({ context: "one piece of handed-off work" })`Task`}
+      </Text>
       <Text selectable className="font-sans text-sm text-foreground-secondary">
         {child.prompt}
       </Text>

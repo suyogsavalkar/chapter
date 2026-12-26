@@ -968,7 +968,7 @@ function ThreadRouteContent(
   // A linked environment's delegated task names its parent; other linked work its origin.
   const headerOriginLabel =
     delegatedFrom !== null
-      ? gt`Subagent of ${{ title: delegatedFromThread?.title ?? delegatedFrom.title }}`
+      ? gt`Task of ${{ title: delegatedFromThread?.title ?? delegatedFrom.title }}`
       : selectedThread?.linkOrigin
         ? gt`From ${{ origin: selectedThread.linkOrigin.label }}`
         : null;
@@ -1814,7 +1814,10 @@ function ThreadRouteContent(
         onSendMessage={composer.onSendMessage}
         offersSideChat={composer.sideChatUnavailableReason === null}
         modelPickerInDetails={
-          isAssistantThread(selectedThread) && !showCodingTools && !props.inspectorPresentation
+          // A queued message has its own model, which only this composer edits.
+          isAssistantThread(selectedThread) &&
+          composer.queuedRunEdit === null &&
+          !props.inspectorPresentation
         }
         onSendCommand={composer.onSendCommand}
         onReconnectEnvironment={handleReconnectEnvironment}

@@ -483,7 +483,7 @@
   "cf8ae88059c0f90f": "풀 리퀘스트",
   "aa9d6b9fc5e5238a": "연결된 이슈",
   "f6ee86dff72ea9ff": "제공자",
-  "bbb06b41a032f146": "실행 중인 하위 에이전트",
+  "94e28c48e3ca85f0": "Running tasks",
   "62d0b7045746d0a3": "시간과 상태",
   "064952735a6b1186": "간격",
   "671bbeb40c37e051": "모바일에 동적 워크플로 추가",
@@ -983,9 +983,9 @@
   "bea831d808c58a30": "서버 업데이트에 실패했습니다:",
   "3dabf6e04ae8b41a": "Chapter 도구",
   "4794fd5ae2302a97": ["항상 허용 ", ["count"], "개"],
+  "1b2ed6cd96e2ab17": [["count", "plural", { "one": ["Kicked off ", ["count"], " task"], "other": ["Kicked off ", ["count"], " tasks"] }]],
+  "099a8a4c7c2e2b85": [["count", "plural", { "one": ["Ran ", ["count"], " task"], "other": ["Ran ", ["count"], " tasks"] }]],
   "7d58eea9b7b3617b": "환경 데이터를 동기화할 수 없습니다.",
-  "1f18ce565b54190e": [["count", "plural", { "other": ["서브에이전트 ", ["count"], "개 시작함"] }]],
-  "8dcc303435fdb484": [["count", "plural", { "other": ["서브에이전트 ", ["count"], "개 실행함"] }]],
   "a70213a92747bc79": [["count"], "개 작업 중"],
   "5cd31e4a180d5252": [["count"], "개 완료"],
   "b68af0dcf56ec1c2": [["count"], "개 실패"],
@@ -996,7 +996,7 @@
   "d842d00ea0b81447": "브랜치",
   "b92ed6e2a1ff7185": "워크트리",
   "4e224d52b9ff3685": "작업 영역",
-  "63288c286cbe98fd": [["count", "plural", { "=1": "서브에이전트 대기 중", "other": ["서브에이전트 ", ["count"], "개 대기 중"] }]],
+  "326b140ada4f0dc5": [["count", "plural", { "=1": "Waiting on a task", "other": ["Waiting on ", ["count"], " tasks"] }]],
   "cb0cedce492117a7": "캐시됨",
   "37c2334897cd002b": [["number"], "단계"],
   "9549028c19657d3b": "워크플로",
@@ -1030,8 +1030,7 @@
   "ca61934875e62c42": "시작 중",
   "4124c529476df32b": [["label"], " ", ["elapsed"]],
   "afb937fdab286709": [["label"], " (", ["elapsed"], ")"],
-  "2e3539a242bc0579": "서브에이전트",
-  "31dc3f2217048e35": [["count", "plural", { "other": ["서브에이전트 ", ["count"], "개"] }]],
+  "742abce8332b0aa7": "task",
   "9f2be60c5c4088af": "명령",
   "3edf35ec15da6fc2": [["count", "plural", { "other": ["명령 ", ["count"], "개"] }]],
   "4ef14ea53a1ee0ae": "모니터",
@@ -1046,8 +1045,8 @@
   "4b4347a583a51a97": "조치 필요",
   "2b33fbdee40824e8": "조치 필요",
   "94d9357656f20c22": ["사용자 작업 대기 중 · ", ["tasks"]],
-  "d0a56145cb89b208": "서브에이전트 대기 중",
-  "b20c254fc4f4c948": "서브에이전트 실행 중",
+  "adcc7794e7463e12": "Waiting on a task",
+  "21cea0cb4daad191": "Running a task",
   "70e182db5b885c48": "명령 대기 중",
   "fa2df246a03a7c18": "명령 실행 중",
   "026237597d7cf82d": "모니터 대기 중",
@@ -1119,24 +1118,15 @@
   "8d962e28492f3fd6": [["minutes"], "분"],
   "410d2dafa1c24692": [["hours"], "시간"],
   "82e06f1c9780e8ed": [["days"], "일"],
-  "758efd84eae21704": [
+  "4120db8c05f9cb69": [["kind", "select", { "other": [["need", "select", { "approval": "Task needs approval", "input": "Task needs input", "other": "Task needs you" }]], "sideChat": [["need", "select", { "approval": "Side chat needs approval", "input": "Side chat needs input", "other": "Side chat needs you" }]] }]],
+  "7e0aa91a4168d1f8": [
     [
       "kind",
       "select",
       {
-        "other": [["need", "select", { "approval": "서브에이전트에 승인이 필요합니다", "input": "서브에이전트에 입력이 필요합니다", "other": "서브에이전트가 응답을 기다립니다" }]],
-        "sideChat": [["need", "select", { "approval": "사이드 채팅에 승인이 필요합니다", "input": "사이드 채팅에 입력이 필요합니다", "other": "사이드 채팅이 응답을 기다립니다" }]]
-      }
-    ]
-  ],
-  "7aeb4495850c05f1": [
-    [
-      "kind",
-      "select",
-      {
-        "other": [["need", "select", { "approval": ["스레드 ", ["count"], "개에 승인이 필요합니다"], "input": ["스레드 ", ["count"], "개에 입력이 필요합니다"], "other": ["스레드 ", ["count"], "개가 응답을 기다립니다"] }]],
-        "sideChat": [["need", "select", { "approval": ["사이드 채팅 ", ["count"], "개에 승인이 필요합니다"], "input": ["사이드 채팅 ", ["count"], "개에 입력이 필요합니다"], "other": ["사이드 채팅 ", ["count"], "개가 응답을 기다립니다"] }]],
-        "subagent": [["need", "select", { "approval": ["서브에이전트 ", ["count"], "개에 승인이 필요합니다"], "input": ["서브에이전트 ", ["count"], "개에 입력이 필요합니다"], "other": ["서브에이전트 ", ["count"], "개가 응답을 기다립니다"] }]]
+        "other": [["need", "select", { "approval": [["count"], " threads need approval"], "input": [["count"], " threads need input"], "other": [["count"], " threads need you"] }]],
+        "sideChat": [["need", "select", { "approval": [["count"], " side chats need approval"], "input": [["count"], " side chats need input"], "other": [["count"], " side chats need you"] }]],
+        "subagent": [["need", "select", { "approval": [["count"], " tasks need approval"], "input": [["count"], " tasks need input"], "other": [["count"], " tasks need you"] }]]
       }
     ]
   ],
@@ -4336,7 +4326,7 @@
   "b929b38be4ab615e": [["provider"], " 제공자 준비 알림 닫기"],
   "544eb530acf27298": [["provider"], " 제공자 사용 안 함 알림 닫기"],
   "4c47bc8dea0162ad": "제공자 설정 열기",
-  "cca1b18e73991009": [["model"], " 서브에이전트: ", ["status"]],
+  "a01cc8a0b4c29faa": [["model"], " task: ", ["status"]],
   "ae51240f58f43cb1": "독립적으로 실행",
   "6e213186f9f6f071": "상위 항목 열기",
   "660cc8dae49b790d": "대기 중인 메시지를 보낼 수 없습니다",
@@ -8410,10 +8400,10 @@
   "7649181bd2173f19": "자동",
   "9d32746c0e493ffb": "베타",
   "305873990baf4738": "사이드바 스레드를 프로젝트 폴더로 묶습니다. 고정된 스레드는 맨 위에, 다시 알림과 정리됨은 폴더 아래에 유지됩니다.",
+  "5893fe902b713d96": "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Tasks stay separate.",
   "36cb362e5532a52c": "단순 사이드바 끄기",
   "2538540e3b2f58ed": "단순 사이드바 켜기",
   "ccc1e5c173b087a2": "단순 사이드바(프로젝트별 그룹화)",
-  "163de303cac06994": "사이드바에서 ‘그룹에 추가…’ 또는 ‘그룹으로 이동…’을 선택하세요. ‘그룹 및 프로젝트’가 있으면 그 안에 있습니다. 포크와 에이전트가 시작한 스레드는 자동으로 추가됩니다. 서브에이전트는 별도로 유지됩니다.",
   "2f50aa20dc2b1bf0": "스레드 그룹",
   "5e44213d3518a6cd": "베타 그룹 관련 스레드 사이드바 머신 그룹에 추가 그룹으로 이동 분류 그룹 및 프로젝트 주제별 프로젝트 포크 서브에이전트",
   "d15c3375b72fa1de": "폴더 스레드를 두 줄로 표시합니다. 제목 아래에 모양 설정에서 사이드바 스레드 카드에 배치한 항목이 표시됩니다.",
@@ -8434,7 +8424,7 @@
   "bfe8496c33b2169d": "백그라운드 압축",
   "b6745650e6469e6b": "Mac에서 모든 파일을 쓰는 대신 Chapter 홈 폴더에 캐시된 체크아웃에서 새 워크트리를 복제합니다. 불가능하면 Git의 일반 체크아웃을 사용합니다. 끄면 캐시가 삭제됩니다.",
   "eaa192350a5a77de": "빠른 워크트리 체크아웃",
-  "770555c758a61386": "서브에이전트는 2일, 다른 스레드는 30일 동안 활동이 없으면 도구 호출과 추론을 영구적으로 삭제하고, 압축 이전의 긴 도구 입력과 출력은 압축 2일 후에 삭제합니다. 메시지와 답변은 유지됩니다. 데이터베이스가 1 GiB를 넘을 때만 실행됩니다.",
+  "3a31180275004086": "Permanently delete tool calls and reasoning after a task is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.",
   "5d4bc25be26e6736": "오래된 도구 호출 삭제",
   "438623164fe8ee89": "이 기능들은 ‘실험적’ 기능입니다.",
   "4ce090096269a1dc": "여기 있는 기능은 언제든지 작동하지 않거나 변경되거나 사라질 수 있습니다",

@@ -525,7 +525,7 @@
   "cf8ae88059c0f90f": "Pull request",
   "aa9d6b9fc5e5238a": "Issues vinculadas",
   "f6ee86dff72ea9ff": "Proveedor",
-  "bbb06b41a032f146": "Subagentes en ejecución",
+  "94e28c48e3ca85f0": "Running tasks",
   "62d0b7045746d0a3": "Hora y estado",
   "064952735a6b1186": "Espaciador",
   "671bbeb40c37e051": "Añadir flujos de trabajo dinámicos a la app móvil",
@@ -1042,9 +1042,9 @@
   "bea831d808c58a30": "Falló la actualización del servidor:",
   "3dabf6e04ae8b41a": "Herramientas de Chapter",
   "4794fd5ae2302a97": ["Siempre permitidas: ", ["count"]],
+  "1b2ed6cd96e2ab17": [["count", "plural", { "one": ["Kicked off ", ["count"], " task"], "other": ["Kicked off ", ["count"], " tasks"] }]],
+  "099a8a4c7c2e2b85": [["count", "plural", { "one": ["Ran ", ["count"], " task"], "other": ["Ran ", ["count"], " tasks"] }]],
   "7d58eea9b7b3617b": "No se pudieron sincronizar los datos del entorno.",
-  "1f18ce565b54190e": [["count", "plural", { "one": ["Se inició ", ["count"], " subagente"], "other": ["Se iniciaron ", ["count"], " subagentes"] }]],
-  "8dcc303435fdb484": [["count", "plural", { "one": ["Se ejecutó ", ["count"], " subagente"], "other": ["Se ejecutaron ", ["count"], " subagentes"] }]],
   "a70213a92747bc79": [["count"], " trabajando"],
   "5cd31e4a180d5252": [["count"], " terminados"],
   "b68af0dcf56ec1c2": [["count"], " fallidos"],
@@ -1055,7 +1055,7 @@
   "d842d00ea0b81447": "Rama",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Espacio de trabajo",
-  "63288c286cbe98fd": [["count", "plural", { "=1": "Esperando a un subagente", "other": ["Esperando a ", ["count"], " subagentes"] }]],
+  "326b140ada4f0dc5": [["count", "plural", { "=1": "Waiting on a task", "other": ["Waiting on ", ["count"], " tasks"] }]],
   "cb0cedce492117a7": "En caché",
   "37c2334897cd002b": ["Fase ", ["number"]],
   "9549028c19657d3b": "Flujo de trabajo",
@@ -1089,8 +1089,7 @@
   "ca61934875e62c42": "Iniciando",
   "4124c529476df32b": [["label"], " ", ["elapsed"]],
   "afb937fdab286709": [["label"], " en ", ["elapsed"]],
-  "2e3539a242bc0579": "subagente",
-  "31dc3f2217048e35": [["count", "plural", { "one": [["count"], " subagente"], "other": [["count"], " subagentes"] }]],
+  "742abce8332b0aa7": "task",
   "9f2be60c5c4088af": "comando",
   "3edf35ec15da6fc2": [["count", "plural", { "one": [["count"], " comando"], "other": [["count"], " comandos"] }]],
   "4ef14ea53a1ee0ae": "monitor",
@@ -1105,8 +1104,8 @@
   "4b4347a583a51a97": "Te necesita",
   "2b33fbdee40824e8": "Te necesita",
   "94d9357656f20c22": ["Esperándote · ", ["tasks"]],
-  "d0a56145cb89b208": "Esperando a un subagente",
-  "b20c254fc4f4c948": "Ejecutando un subagente",
+  "adcc7794e7463e12": "Waiting on a task",
+  "21cea0cb4daad191": "Running a task",
   "70e182db5b885c48": "Esperando a un comando",
   "fa2df246a03a7c18": "Ejecutando un comando",
   "026237597d7cf82d": "Esperando a un monitor",
@@ -1178,24 +1177,15 @@
   "8d962e28492f3fd6": [["minutes"], " min"],
   "410d2dafa1c24692": [["hours"], " h"],
   "82e06f1c9780e8ed": [["days"], " d"],
-  "758efd84eae21704": [
+  "4120db8c05f9cb69": [["kind", "select", { "other": [["need", "select", { "approval": "Task needs approval", "input": "Task needs input", "other": "Task needs you" }]], "sideChat": [["need", "select", { "approval": "Side chat needs approval", "input": "Side chat needs input", "other": "Side chat needs you" }]] }]],
+  "7e0aa91a4168d1f8": [
     [
       "kind",
       "select",
       {
-        "other": [["need", "select", { "approval": "El subagente necesita aprobación", "input": "El subagente necesita una respuesta", "other": "El subagente te necesita" }]],
-        "sideChat": [["need", "select", { "approval": "El chat lateral necesita aprobación", "input": "El chat lateral necesita una respuesta", "other": "El chat lateral te necesita" }]]
-      }
-    ]
-  ],
-  "7aeb4495850c05f1": [
-    [
-      "kind",
-      "select",
-      {
-        "other": [["need", "select", { "approval": [["count"], " hilos necesitan aprobación"], "input": [["count"], " hilos necesitan una respuesta"], "other": [["count"], " hilos te necesitan"] }]],
-        "sideChat": [["need", "select", { "approval": [["count"], " chats laterales necesitan aprobación"], "input": [["count"], " chats laterales necesitan una respuesta"], "other": [["count"], " chats laterales te necesitan"] }]],
-        "subagent": [["need", "select", { "approval": [["count"], " subagentes necesitan aprobación"], "input": [["count"], " subagentes necesitan una respuesta"], "other": [["count"], " subagentes te necesitan"] }]]
+        "other": [["need", "select", { "approval": [["count"], " threads need approval"], "input": [["count"], " threads need input"], "other": [["count"], " threads need you"] }]],
+        "sideChat": [["need", "select", { "approval": [["count"], " side chats need approval"], "input": [["count"], " side chats need input"], "other": [["count"], " side chats need you"] }]],
+        "subagent": [["need", "select", { "approval": [["count"], " tasks need approval"], "input": [["count"], " tasks need input"], "other": [["count"], " tasks need you"] }]]
       }
     ]
   ],
@@ -5056,7 +5046,7 @@
   "b929b38be4ab615e": ["Descartar el aviso de ", ["provider"], " listo"],
   "544eb530acf27298": ["Descartar el aviso de ", ["provider"], " desactivado"],
   "4c47bc8dea0162ad": "Abrir la configuración del proveedor",
-  "cca1b18e73991009": ["Subagente ", ["model"], ": ", ["status"]],
+  "a01cc8a0b4c29faa": [["model"], " task: ", ["status"]],
   "ae51240f58f43cb1": "Se ejecuta por su cuenta",
   "6e213186f9f6f071": "Abrir el principal",
   "660cc8dae49b790d": "No se pudo enviar el mensaje en cola",
@@ -9199,10 +9189,10 @@
   "7649181bd2173f19": "Automático",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Agrupa los hilos de la barra lateral en carpetas de proyecto. Los hilos fijados quedan arriba, y Pospuestos y Resueltos quedan debajo de las carpetas.",
+  "5893fe902b713d96": "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Tasks stay separate.",
   "36cb362e5532a52c": "Desactivar la barra lateral simple",
   "2538540e3b2f58ed": "Activar la barra lateral simple",
   "ccc1e5c173b087a2": "Barra lateral simple (agrupar por proyecto)",
-  "163de303cac06994": "En la barra lateral, elige «Añadir a un grupo…» o «Mover a un grupo…» (en «Organizar» si aparece). Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
   "2f50aa20dc2b1bf0": "Grupos de hilos",
   "5e44213d3518a6cd": "beta grupo hilos relacionados barra lateral máquinas añadir a un grupo mover a un grupo organizar por tema proyectos bifurcaciones subagentes",
   "d15c3375b72fa1de": "Muestra los hilos de las carpetas en dos líneas: el título y, debajo, los elementos que colocas en la tarjeta de hilo de la barra lateral en Apariencia.",
@@ -9223,7 +9213,7 @@
   "bfe8496c33b2169d": "Compactación en segundo plano",
   "b6745650e6469e6b": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de Chapter en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
   "eaa192350a5a77de": "Checkout rápido de worktrees",
-  "770555c758a61386": "Elimina de forma permanente las llamadas a herramientas y el razonamiento cuando un subagente lleva 2 días inactivo u otro hilo lleva 30 días, y las entradas y salidas largas de herramientas anteriores a una compactación después de 2 días. Los mensajes y las respuestas se conservan. Solo se ejecuta cuando la base de datos supera 1 GiB.",
+  "3a31180275004086": "Permanently delete tool calls and reasoning after a task is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.",
   "5d4bc25be26e6736": "Eliminar llamadas a herramientas antiguas",
   "438623164fe8ee89": "Estas funciones son EXPERIMENTALES.",
   "4ce090096269a1dc": "Lo que hay aquí puede fallar, cambiar o desaparecer en cualquier momento",

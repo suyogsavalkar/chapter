@@ -249,9 +249,11 @@ export function ComposerControlsBar(props: {
       footer={
         <ComposerPickerFooter
           traits={props.showCodingTools ? traitsInput : null}
-          runtimeMode={compatibleRuntimeMode}
-          runtimeModeOptions={compatibleRuntimeModeOptions}
-          onRuntimeModeChange={handleRuntimeModeChange}
+          permissions={{
+            runtimeMode: compatibleRuntimeMode,
+            options: compatibleRuntimeModeOptions,
+            onChange: handleRuntimeModeChange,
+          }}
         />
       }
       terminalOpen={terminalOpen}

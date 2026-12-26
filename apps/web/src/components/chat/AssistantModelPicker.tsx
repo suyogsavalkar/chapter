@@ -28,8 +28,10 @@ import { deriveLockedProvider } from "../ChatView.logic";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "../settings/settingsLayout";
 import {
   ComposerEffortColumn,
+  ComposerPickerFooter,
   describeComposerEffort,
   hasEverydayOptions,
+  hasSpeedOptions,
 } from "./ComposerModelEffort";
 import { resolveComposerTraitsInput } from "./composerProviderState";
 import { ProviderModelPicker } from "./ProviderModelPicker";
@@ -173,6 +175,11 @@ export function AssistantModelPicker(props: {
         effortColumn={
           showCodingTools || hasEverydayOptions(traits) ? (
             <ComposerEffortColumn traits={traits} showCodingOptions={showCodingTools} />
+          ) : null
+        }
+        footer={
+          showCodingTools && hasSpeedOptions(traits) ? (
+            <ComposerPickerFooter traits={traits} />
           ) : null
         }
         getModelDisabledReason={getModelDisabledReason}

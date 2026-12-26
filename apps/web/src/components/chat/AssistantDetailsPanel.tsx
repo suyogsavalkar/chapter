@@ -34,6 +34,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AssistantModelPicker } from "./AssistantModelPicker";
+import { onAssistantDetailsRequested } from "./assistantModelPickerTrigger";
 
 export interface AssistantCoverEditorProps {
   readonly threadRef: ScopedThreadRef;
@@ -115,19 +116,40 @@ export function AssistantDetailsPanel(props: AssistantDetailsPanelProps) {
       : undefined);
   const canShowEditor =
     effectiveCoverEditor !== undefined && shell !== null && isAssistantThread(shell);
-  const [editorState, setEditorState] = useState({ open: false, session: 0 });
-  if (editorState.open && !canShowEditor) {
-    setEditorState({ open: false, session: editorState.session });
+  // Set aside, the editor stays mounted behind the details, so opening the model picker from the
+  // composer keeps an unsaved cover for the next "Edit cover".
+  const [editorState, setEditorState] = useState<{
+    readonly view: "closed" | "open" | "setAside";
+    readonly session: number;
+  }>({ view: "closed", session: 0 });
+  if (editorState.view !== "closed" && !canShowEditor) {
+    setEditorState({ view: "closed", session: editorState.session });
   }
   const activeSession = editorState.session;
-  const openEditor = () => setEditorState((prev) => ({ open: true, session: prev.session + 1 }));
+  const openEditor = () =>
+    setEditorState((prev) => ({
+      view: "open",
+      session: prev.view === "setAside" ? prev.session : prev.session + 1,
+    }));
   const closeEditorForSession = (session: number) =>
-    setEditorState((prev) => (prev.session === session ? { ...prev, open: false } : prev));
+    setEditorState((prev) => (prev.session === session ? { ...prev, view: "closed" } : prev));
+  const closeCurrent = () => closeEditorForSession(activeSession);
+  const editing = editorState.view === "open" && canShowEditor;
 
-  if (editorState.open && canShowEditor && effectiveCoverEditor) {
-    const closeCurrent = () => closeEditorForSession(activeSession);
-    return (
-      <div key={activeSession} className="flex min-h-0 flex-1 flex-col">
+  const editor =
+    editorState.view !== "closed" && canShowEditor && effectiveCoverEditor ? (
+      <div
+        key={activeSession}
+        ref={
+          editing
+            ? onAssistantDetailsRequested(() =>
+                setEditorState((prev) => ({ ...prev, view: "setAside" })),
+              )
+            : undefined
+        }
+        data-assistant-cover-editor={editing || undefined}
+        className={editing ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+      >
         <div className="flex shrink-0 items-center p-2">
           <Button variant="ghost-muted" size="xs" onClick={closeCurrent}>
             <ArrowLeftIcon />
@@ -138,14 +160,18 @@ export function AssistantDetailsPanel(props: AssistantDetailsPanelProps) {
           {effectiveCoverEditor({ threadRef, onDone: closeCurrent })}
         </ScrollArea>
       </div>
-    );
-  }
+    ) : null;
   return (
-    <AssistantDetails
-      threadRef={threadRef}
-      renderAvatar={props.renderAvatar}
-      onEditCover={canShowEditor ? openEditor : undefined}
-    />
+    <>
+      {editor}
+      {editing ? null : (
+        <AssistantDetails
+          threadRef={threadRef}
+          renderAvatar={props.renderAvatar}
+          onEditCover={canShowEditor ? openEditor : undefined}
+        />
+      )}
+    </>
   );
 }
 

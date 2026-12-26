@@ -795,16 +795,16 @@ describe("MessagesTimeline work rows", () => {
     );
     await using screen = await renderElement(timeline(parent));
     const work = screen.getByRole("button", { name: /Working/ });
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
+    await vi.waitFor(() => expect(screen.buttons("Open Task")).toHaveLength(3));
     await screen.getByRole("button", { name: "Show 1 more" }).click();
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(4));
+    await vi.waitFor(() => expect(screen.buttons("Open Task")).toHaveLength(4));
     await screen.getByRole("button", { name: "Show less" }).click();
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
+    await vi.waitFor(() => expect(screen.buttons("Open Task")).toHaveLength(3));
     await work.click();
     await expect.element(work).toHaveAttribute("aria-expanded", "false");
     await vi.waitFor(() => {
       expect(screen.text()).toContain("4 active agents");
-      expect(screen.buttons("Open Subagent")).toHaveLength(0);
+      expect(screen.buttons("Open Task")).toHaveLength(0);
     });
 
     await screen.rerender(timeline(fork));

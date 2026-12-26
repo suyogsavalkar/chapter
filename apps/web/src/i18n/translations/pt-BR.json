@@ -535,7 +535,7 @@
   "cf8ae88059c0f90f": "Pull request",
   "aa9d6b9fc5e5238a": "Issues vinculadas",
   "f6ee86dff72ea9ff": "Provedor",
-  "bbb06b41a032f146": "Subagentes em execução",
+  "94e28c48e3ca85f0": "Running tasks",
   "62d0b7045746d0a3": "Tempo e status",
   "064952735a6b1186": "Espaçador",
   "671bbeb40c37e051": "Adicionar fluxos de trabalho dinâmicos ao app móvel",
@@ -1056,9 +1056,9 @@
   "bea831d808c58a30": "Falha ao atualizar o servidor:",
   "3dabf6e04ae8b41a": "Ferramentas do Chapter",
   "4794fd5ae2302a97": ["Sempre permitidas: ", ["count"]],
+  "1b2ed6cd96e2ab17": [["count", "plural", { "one": ["Kicked off ", ["count"], " task"], "other": ["Kicked off ", ["count"], " tasks"] }]],
+  "099a8a4c7c2e2b85": [["count", "plural", { "one": ["Ran ", ["count"], " task"], "other": ["Ran ", ["count"], " tasks"] }]],
   "7d58eea9b7b3617b": "Não foi possível sincronizar os dados do ambiente.",
-  "1f18ce565b54190e": [["count", "plural", { "one": [["count"], " subagente iniciado"], "other": [["count"], " subagentes iniciados"] }]],
-  "8dcc303435fdb484": [["count", "plural", { "one": [["count"], " subagente executado"], "other": [["count"], " subagentes executados"] }]],
   "a70213a92747bc79": [["count"], " trabalhando"],
   "5cd31e4a180d5252": [["count"], " concluídos"],
   "b68af0dcf56ec1c2": [["count"], " com falha"],
@@ -1069,7 +1069,7 @@
   "d842d00ea0b81447": "Branch",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Workspace",
-  "63288c286cbe98fd": [["count", "plural", { "=1": "Aguardando um subagente", "other": ["Aguardando ", ["count"], " subagentes"] }]],
+  "326b140ada4f0dc5": [["count", "plural", { "=1": "Waiting on a task", "other": ["Waiting on ", ["count"], " tasks"] }]],
   "cb0cedce492117a7": "Em cache",
   "37c2334897cd002b": ["Fase ", ["number"]],
   "9549028c19657d3b": "Workflow",
@@ -1103,8 +1103,7 @@
   "ca61934875e62c42": "Iniciando",
   "4124c529476df32b": [["label"], " ", ["elapsed"]],
   "afb937fdab286709": [["label"], " em ", ["elapsed"]],
-  "2e3539a242bc0579": "subagente",
-  "31dc3f2217048e35": [["count", "plural", { "one": [["count"], " subagente"], "other": [["count"], " subagentes"] }]],
+  "742abce8332b0aa7": "task",
   "9f2be60c5c4088af": "comando",
   "3edf35ec15da6fc2": [["count", "plural", { "one": [["count"], " comando"], "other": [["count"], " comandos"] }]],
   "4ef14ea53a1ee0ae": "monitor",
@@ -1119,8 +1118,8 @@
   "4b4347a583a51a97": "Precisa de você",
   "2b33fbdee40824e8": "Precisa de você",
   "94d9357656f20c22": ["Aguardando você · ", ["tasks"]],
-  "d0a56145cb89b208": "Aguardando um subagente",
-  "b20c254fc4f4c948": "Executando um subagente",
+  "adcc7794e7463e12": "Waiting on a task",
+  "21cea0cb4daad191": "Running a task",
   "70e182db5b885c48": "Aguardando um comando",
   "fa2df246a03a7c18": "Executando um comando",
   "026237597d7cf82d": "Aguardando um monitor",
@@ -1192,24 +1191,15 @@
   "8d962e28492f3fd6": [["minutes"], " min"],
   "410d2dafa1c24692": [["hours"], "h"],
   "82e06f1c9780e8ed": [["days"], "d"],
-  "758efd84eae21704": [
+  "4120db8c05f9cb69": [["kind", "select", { "other": [["need", "select", { "approval": "Task needs approval", "input": "Task needs input", "other": "Task needs you" }]], "sideChat": [["need", "select", { "approval": "Side chat needs approval", "input": "Side chat needs input", "other": "Side chat needs you" }]] }]],
+  "7e0aa91a4168d1f8": [
     [
       "kind",
       "select",
       {
-        "other": [["need", "select", { "approval": "O subagente precisa de aprovação", "input": "O subagente precisa de uma resposta", "other": "O subagente precisa de você" }]],
-        "sideChat": [["need", "select", { "approval": "O chat paralelo precisa de aprovação", "input": "O chat paralelo precisa de uma resposta", "other": "O chat paralelo precisa de você" }]]
-      }
-    ]
-  ],
-  "7aeb4495850c05f1": [
-    [
-      "kind",
-      "select",
-      {
-        "other": [["need", "select", { "approval": [["count"], " threads precisam de aprovação"], "input": [["count"], " threads precisam de uma resposta"], "other": [["count"], " threads precisam de você"] }]],
-        "sideChat": [["need", "select", { "approval": [["count"], " chats paralelos precisam de aprovação"], "input": [["count"], " chats paralelos precisam de uma resposta"], "other": [["count"], " chats paralelos precisam de você"] }]],
-        "subagent": [["need", "select", { "approval": [["count"], " subagentes precisam de aprovação"], "input": [["count"], " subagentes precisam de uma resposta"], "other": [["count"], " subagentes precisam de você"] }]]
+        "other": [["need", "select", { "approval": [["count"], " threads need approval"], "input": [["count"], " threads need input"], "other": [["count"], " threads need you"] }]],
+        "sideChat": [["need", "select", { "approval": [["count"], " side chats need approval"], "input": [["count"], " side chats need input"], "other": [["count"], " side chats need you"] }]],
+        "subagent": [["need", "select", { "approval": [["count"], " tasks need approval"], "input": [["count"], " tasks need input"], "other": [["count"], " tasks need you"] }]]
       }
     ]
   ],
@@ -5020,7 +5010,7 @@
   "b929b38be4ab615e": ["Dispensar aviso de provedor ", ["provider"], " pronto"],
   "544eb530acf27298": ["Dispensar aviso de provedor ", ["provider"], " desativado"],
   "4c47bc8dea0162ad": "Abrir a configuração do provedor",
-  "cca1b18e73991009": ["Subagente ", ["model"], ": ", ["status"]],
+  "a01cc8a0b4c29faa": [["model"], " task: ", ["status"]],
   "ae51240f58f43cb1": "Roda por conta própria",
   "6e213186f9f6f071": "Abrir thread pai",
   "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
@@ -9160,10 +9150,10 @@
   "7649181bd2173f19": "Automático",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Agrupa as threads da barra lateral em pastas de projeto. As threads fixadas ficam no topo, e Adiadas e Concluídas ficam abaixo das pastas.",
+  "5893fe902b713d96": "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Tasks stay separate.",
   "36cb362e5532a52c": "Desativar a barra lateral sem graça",
   "2538540e3b2f58ed": "Ativar a barra lateral sem graça",
   "ccc1e5c173b087a2": "Barra lateral sem graça (agrupar por projeto)",
-  "163de303cac06994": "Na barra lateral, escolha “Adicionar ao grupo…” ou “Mover para o grupo…” (em “Organizar”, se aparecer). Forks e threads iniciadas pelo agente entram automaticamente. Os subagentes ficam separados.",
   "2f50aa20dc2b1bf0": "Grupos de threads",
   "5e44213d3518a6cd": "beta grupo threads relacionadas barra lateral máquinas adicionar ao grupo mover para o grupo organizar por assunto tema projetos forks subagentes",
   "d15c3375b72fa1de": "Mostra as threads das pastas em duas linhas: o título e, abaixo, os itens que você coloca no cartão de thread da barra lateral em Aparência.",
@@ -9184,7 +9174,7 @@
   "bfe8496c33b2169d": "Compactação em segundo plano",
   "b6745650e6469e6b": "No Mac, clona novos worktrees a partir de um checkout em cache na pasta Chapter home em vez de gravar cada arquivo. Usa o checkout normal do Git quando não consegue. Desativar exclui o cache.",
   "eaa192350a5a77de": "Checkout rápido de worktree",
-  "770555c758a61386": "Exclui permanentemente chamadas de ferramenta e raciocínio quando um subagente fica 2 dias inativo ou outra thread fica 30 dias, e as entradas e saídas longas de ferramentas anteriores a uma compactação após 2 dias. Mensagens e respostas permanecem. Só é executado quando o banco de dados passa de 1 GiB.",
+  "3a31180275004086": "Permanently delete tool calls and reasoning after a task is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.",
   "5d4bc25be26e6736": "Excluir chamadas de ferramenta antigas",
   "438623164fe8ee89": "Estes recursos são EXPERIMENTAIS.",
   "4ce090096269a1dc": "O que está aqui pode parar de funcionar, mudar ou desaparecer a qualquer momento",

@@ -1497,10 +1497,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const hiddenThread = use(HiddenThreadContext);
   // The window that shows this composer: a thread pop-out's keys and focus are its own.
   const view = useOwnerWindow();
-  // An assistant beside another chat shares that chat's panel, which has no details of its own.
+  // A queued message has its own model, which only this composer edits. An assistant beside another
+  // chat shares that chat's panel, which has no details of its own.
   const modelPickerInDetails =
     props.assistantName !== undefined &&
-    !props.showCodingTools &&
+    !isEditingQueuedMessage &&
     (hiddenThread || !backgroundThread);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to keydown, window blur and the desktop paste-as-text event to arm plain-text paste
   useEffect(() => {

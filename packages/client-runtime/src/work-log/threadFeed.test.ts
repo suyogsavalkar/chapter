@@ -1997,7 +1997,7 @@ describe("buildThreadFeed", () => {
       return row?.type === "thinking" && row.waitingOnSubagents ? row.label : undefined;
     };
     expect(present([]).map((row) => row.type)).toEqual(["message", "activity-group", "run-fold"]);
-    expect(thinkingLabel(present([], "zen"))).toBe("Waiting on 2 subagents");
+    expect(thinkingLabel(present([], "zen"))).toBe("Waiting on 2 tasks");
     expect(
       thinkingLabel(
         present([
@@ -2009,7 +2009,7 @@ describe("buildThreadFeed", () => {
           },
         ]),
       ),
-    ).toBe("Waiting on 2 subagents");
+    ).toBe("Waiting on 2 tasks");
     expect(
       thinkingLabel(
         present([

@@ -26,8 +26,8 @@ export function subagentGroupSummary(
           msg`${plural(
             { count: members.length },
             {
-              one: part`Kicked off ${{ count: members.length }} subagent`,
-              other: part`Kicked off ${{ count: members.length }} subagents`,
+              one: part`Kicked off ${{ count: members.length }} task`,
+              other: part`Kicked off ${{ count: members.length }} tasks`,
             },
           )}`,
         )
@@ -35,8 +35,8 @@ export function subagentGroupSummary(
           msg`${plural(
             { count: members.length },
             {
-              one: part`Ran ${{ count: members.length }} subagent`,
-              other: part`Ran ${{ count: members.length }} subagents`,
+              one: part`Ran ${{ count: members.length }} task`,
+              other: part`Ran ${{ count: members.length }} tasks`,
             },
           )}`,
         ),

@@ -317,9 +317,9 @@ export function childThreadInputsTitle(
           other: part`${select(
             { need },
             {
-              input: "Subagent needs input",
-              approval: "Subagent needs approval",
-              other: "Subagent needs you",
+              input: "Task needs input",
+              approval: "Task needs approval",
+              other: "Task needs you",
             },
           )}`,
         },
@@ -341,9 +341,9 @@ export function childThreadInputsTitle(
         subagent: part`${select(
           { need },
           {
-            input: part`${{ count: String(count) }} subagents need input`,
-            approval: part`${{ count: String(count) }} subagents need approval`,
-            other: part`${{ count: String(count) }} subagents need you`,
+            input: part`${{ count: String(count) }} tasks need input`,
+            approval: part`${{ count: String(count) }} tasks need approval`,
+            other: part`${{ count: String(count) }} tasks need you`,
           },
         )}`,
         other: part`${select(
