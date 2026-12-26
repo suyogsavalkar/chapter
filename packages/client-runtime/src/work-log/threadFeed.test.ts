@@ -2291,10 +2291,10 @@ describe("buildThreadFeed", () => {
       prompt: "check",
       result: null,
     };
-    expect(settledLines([userMessage(at(1)), agent])).toEqual(["message", "Ran 1 subagent"]);
+    expect(settledLines([userMessage(at(1)), agent])).toEqual(["message", "Ran 1 task"]);
     expect(settledLines([userMessage(at(1)), agent], { runs: [runId] })).toEqual([
       "message",
-      "Ran 1 subagent",
+      "Ran 1 task",
       "activity-group",
     ]);
 
