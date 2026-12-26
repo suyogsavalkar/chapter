@@ -67,12 +67,16 @@ test(
       await useClaudeWithoutCodex(T3_HOME, origin);
       await useClaudeWithoutCodex(SECOND_HOME, host);
 
+      // Chapter's settings navigation has its own Advanced button.
+      const advanced = screen
+        .getByRole("region", "Settings content", { exact: true })
+        .getByRole("button", "Advanced", { exact: true });
       const cleanupSwitch = screen.getByRole("switch", "Use a separate cleanup model");
       const openCleanup = async () => {
         await t3.open("/settings/voice");
         await screen.getByRole("switch", "Clean up transcripts").waitFor();
         if (!(await cleanupSwitch.isVisible())) {
-          await screen.getByRole("button", "Advanced", { exact: true }).tap();
+          await advanced.tap();
         }
         await expect(cleanupSwitch).toBeEnabled();
       };
@@ -107,7 +111,6 @@ test(
 
       const writerSwitch = screen.getByRole("switch", "Use a separate source control writer model");
       await t3.open("/settings/source-control");
-      const advanced = screen.getByRole("button", "Advanced", { exact: true });
       await advanced.waitFor();
       if (!(await writerSwitch.isVisible())) await advanced.tap();
       await expect(writerSwitch).toBeEnabled();
