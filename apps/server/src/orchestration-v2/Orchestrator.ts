@@ -2728,6 +2728,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       { readonly taskIds: ReadonlySet<OrchestrationV2Subagent["id"]>; readonly workSeen: boolean }
     >
   >();
+  // Parent runs whose wake was offered again at once because the work that refused it had ended.
+  const wakesRetriedWhenIdle = new Set<RunId>();
 
   const offerDelegatedCompletionDelivery =
     /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
@@ -19342,6 +19344,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         observedByRunId: null,
       });
     }
+    const retriedWhenIdle = wakesRetriedWhenIdle.delete(parentRun.id);
     // The timed retries come first: the refusal can clear, such as by a restored setting, while the
     // work still runs.
     if (reopenedForRetry && retryPlan !== undefined && retryPlan.delayMs === undefined) {
@@ -19355,7 +19358,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
       // Held before the probe, so work that ends in between still releases the wake.
       hold(true);
-      if (!(yield* threadHasBackgroundWork(threadId))) hold(false);
+      if (!(yield* threadHasBackgroundWork(threadId))) {
+        // No update may follow work that already ended, so the settle below offers the wake once
+        // more. A provider that refuses that too would refuse forever: wait for something to change.
+        if (retriedWhenIdle) hold(false);
+        else {
+          const others = new Map(heldDelegatedWakes.get(threadId));
+          others.delete(parentRun.id);
+          if (others.size === 0) heldDelegatedWakes.delete(threadId);
+          else heldDelegatedWakes.set(threadId, others);
+          wakesRetriedWhenIdle.add(parentRun.id);
+        }
+      }
     }
     yield* settleDelegatedCompletionTasks({
       projection,

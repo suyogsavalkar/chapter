@@ -757,17 +757,30 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
         ...refuseWake,
         Story.advance("30 seconds"),
         ...refuseWake,
-
+        // No work shows by then, so one more start follows at once and nothing repeats after it.
+        ...refuseWake,
+        Story.advance("10 minutes"),
+        Story.runs(parent, ["completed", "failed", "failed", "failed", "failed"]),
         Story.projection(parent, (p) => {
-          assert.notEqual(p.subagents[0]?.completionDelivery?.state, "delivered");
+          assert.equal(p.subagents[0]?.completionDelivery?.state, "claimed");
+        }),
+
+        Story.when(Thread.send(parent, "How is it going?")),
+        Story.turnStarts(parent, /How is it going\?/),
+        Story.call(Provider.steerTurn, { threadId: parent, text: /CHECKS_PASSED/ }),
+        Story.succeed(Provider.steerTurn),
+        Story.emit(Provider.turnCompleted(parent)),
+        Story.runs(parent, ["completed", "failed", "failed", "failed", "failed", "completed"]),
+        Story.projection(parent, (p) => {
+          assert.equal(p.subagents[0]?.completionDelivery?.state, "delivered");
         }),
       );
     },
   );
 
   const releases: ReadonlyArray<
-    "refusal-clears" | "work-ends" | "turn-starts" | "sibling-finishes"
-  > = ["refusal-clears", "work-ends", "turn-starts", "sibling-finishes"];
+    "refusal-clears" | "work-ends" | "work-ends-early" | "turn-starts" | "sibling-finishes"
+  > = ["refusal-clears", "work-ends", "work-ends-early", "turn-starts", "sibling-finishes"];
   it.effect.each(releases)(
     "[#66258] delivers a wake refused for background work once when %s",
     (release) => {
@@ -832,24 +845,40 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
                 Story.emit(Provider.backgroundTasks(parent, [])),
                 Story.turnStarts(parent, /CHECKS_PASSED/),
               ]
-            : release === "sibling-finishes"
+            : release === "work-ends-early"
               ? [
-                  ...heldAfterRetries,
-                  // A new result is tried at once, with its own retries, and carries the held one.
-                  Story.emit(Provider.assistantMessage(sibling, "LINT_PASSED")),
-                  Story.emit(Provider.turnCompleted(sibling)),
+                  ...refuseWake,
+                  Story.advance("30 seconds"),
+                  // The work ends after the last refusal, before the wake is held for it.
                   Story.call(Provider.startTurn, { threadId: parent, text: /CHECKS_PASSED/ }),
-                  Story.fail(Provider.startTurn, Provider.startError("transient session busy")),
-                  Story.advance("5 seconds"),
-                  Story.turnStarts(parent, /CHECKS_PASSED[^]*LINT_PASSED/),
+                  Story.emit(Provider.backgroundTasks(parent, [])),
+                  Story.projection(parent, () => {
+                    working = false;
+                  }),
+                  Story.fail(
+                    Provider.startTurn,
+                    Provider.startError(new ClaudeBackgroundWorkBlocksQueryReplacementError()),
+                  ),
+                  Story.turnStarts(parent, /CHECKS_PASSED/),
                 ]
-              : [
-                  ...heldAfterRetries,
-                  Story.when(Thread.send(parent, "How is it going?")),
-                  Story.turnStarts(parent, /How is it going\?/),
-                  Story.call(Provider.steerTurn, { threadId: parent, text: /CHECKS_PASSED/ }),
-                  Story.succeed(Provider.steerTurn),
-                ]),
+              : release === "sibling-finishes"
+                ? [
+                    ...heldAfterRetries,
+                    // A new result is tried at once, with its own retries, and carries the held one.
+                    Story.emit(Provider.assistantMessage(sibling, "LINT_PASSED")),
+                    Story.emit(Provider.turnCompleted(sibling)),
+                    Story.call(Provider.startTurn, { threadId: parent, text: /CHECKS_PASSED/ }),
+                    Story.fail(Provider.startTurn, Provider.startError("transient session busy")),
+                    Story.advance("5 seconds"),
+                    Story.turnStarts(parent, /CHECKS_PASSED[^]*LINT_PASSED/),
+                  ]
+                : [
+                    ...heldAfterRetries,
+                    Story.when(Thread.send(parent, "How is it going?")),
+                    Story.turnStarts(parent, /How is it going\?/),
+                    Story.call(Provider.steerTurn, { threadId: parent, text: /CHECKS_PASSED/ }),
+                    Story.succeed(Provider.steerTurn),
+                  ]),
         Story.emit(Provider.turnCompleted(parent)),
         Story.runs(
           parent,
