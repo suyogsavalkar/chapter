@@ -5,6 +5,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import type { ResolvedMcpServer } from "@t3tools/contracts/agentTools";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -37,6 +38,8 @@ const oauthServer = (
     readonly discovery?: "standard" | "oidc-appended" | "challenge";
     /** Metadata past the size T3 reads. */
     readonly oversizedMetadata?: boolean;
+    /** Takes the address of a client's metadata document as its client ID. */
+    readonly clientMetadata?: boolean;
   } = {},
 ) =>
   Effect.acquireRelease(
@@ -47,6 +50,9 @@ const oauthServer = (
           readonly url: string;
           readonly grants: Array<string>;
           readonly tokenRequests: Array<TokenRequest>;
+          /** The client ID each token request named. */
+          readonly tokenClientIds: Array<string | null>;
+          readonly registrations: Array<string>;
           /** What the next refresh answers; a normal grant when unset. */
           refresh: { readonly status: number; readonly body: unknown } | undefined;
           /** A refresh with a set answer says it arrived, and sends it once released. */
@@ -56,6 +62,8 @@ const oauthServer = (
           const discovery = options.discovery ?? "standard";
           const grants: Array<string> = [];
           const tokenRequests: Array<TokenRequest> = [];
+          const tokenClientIds: Array<string | null> = [];
+          const registrations: Array<string> = [];
           const server = NodeHttp.createServer((request, response) => {
             let body = "";
             request.on("data", (chunk) => (body += chunk));
@@ -99,12 +107,19 @@ const oauthServer = (
                   ...(options.basicOnly
                     ? { token_endpoint_auth_methods_supported: ["client_secret_basic"] }
                     : {}),
+                  ...(options.clientMetadata
+                    ? { client_id_metadata_document_supported: true }
+                    : {}),
                 });
               }
-              if (path === "/register") return json(201, { client_id: "registered" });
+              if (path === "/register") {
+                registrations.push(body);
+                return json(201, { client_id: "registered" });
+              }
               if (path === "/token") {
                 const form = new URLSearchParams(body);
                 grants.push(form.get("grant_type") ?? "");
+                tokenClientIds.push(form.get("client_id"));
                 tokenRequests.push({
                   grant: form.get("grant_type") ?? "",
                   basic: (request.headers.authorization ?? "").startsWith("Basic "),
@@ -132,6 +147,8 @@ const oauthServer = (
             url: "",
             grants,
             tokenRequests,
+            tokenClientIds,
+            registrations,
             refresh: undefined as { readonly status: number; readonly body: unknown } | undefined,
             held: undefined as
               | { readonly arrived: () => void; readonly release: Promise<void> }
@@ -556,5 +573,90 @@ it.effect("authenticates a confidential client with Basic when the server lists 
     assert.deepStrictEqual(mock.tokenRequests, [
       { grant: "authorization_code", basic: true, secretInBody: false },
     ]);
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+const METADATA_URL = "https://chapter.example/oauth/client.json";
+
+it.effect("signs in as its metadata document where the server takes one, without registering", () =>
+  Effect.gen(function* () {
+    const mock = yield* oauthServer({ clientMetadata: true });
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    const server: ResolvedMcpServer = {
+      name: "documented",
+      transport: { type: "http", url: mock.url, headers: [] },
+    };
+    const { authorizationUrl } = yield* oauth.start(server).pipe(
+      Effect.provideService(HostProcess.Environment, {
+        CHAPTER_MCP_OAUTH_CLIENT_METADATA_URL: METADATA_URL,
+        T3CODE_MCP_OAUTH_CLIENT_METADATA_URL: "https://other.example/client.json",
+      }),
+    );
+    assert.strictEqual(new URL(authorizationUrl).searchParams.get("client_id"), METADATA_URL);
+    yield* oauth.complete(server, approve(authorizationUrl).toString());
+    assert.isTrue(yield* oauth.holdsToken(server));
+
+    // The first token is near expiry: the refresh names the same client, even with the setting gone.
+    assert.strictEqual(yield* oauth.accessToken(server), "second");
+    assert.deepStrictEqual(mock.tokenClientIds, [METADATA_URL, METADATA_URL]);
+    assert.deepStrictEqual(mock.registrations, []);
+
+    // A client set up in settings since retires the grant, as it does a registered one.
+    const configured: ResolvedMcpServer = {
+      ...server,
+      transport: { type: "http", url: mock.url, headers: [], oauth: { clientId: "mine" } },
+    };
+    assert.isFalse(yield* oauth.holdsToken(configured));
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("registers itself when its metadata document can't be used", () =>
+  Effect.gen(function* () {
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    const clientIdFor = Effect.fnUntraced(function* (metadataUrl: string, supported: boolean) {
+      const mock = yield* oauthServer({ clientMetadata: supported });
+      const { authorizationUrl } = yield* oauth
+        .start({ name: "fallback", transport: { type: "http", url: mock.url, headers: [] } })
+        .pipe(
+          Effect.provideService(HostProcess.Environment, {
+            T3CODE_MCP_OAUTH_CLIENT_METADATA_URL: metadataUrl,
+          }),
+        );
+      assert.lengthOf(mock.registrations, metadataUrl === METADATA_URL && supported ? 0 : 1);
+      return new URL(authorizationUrl).searchParams.get("client_id");
+    });
+    // The upstream name works too, so each refusal below is about the address itself.
+    assert.strictEqual(yield* clientIdFor(METADATA_URL, true), METADATA_URL);
+    assert.strictEqual(yield* clientIdFor(METADATA_URL, false), "registered");
+    for (const unusable of [
+      "not a url",
+      "http://127.0.0.1/client.json",
+      "https://chapter.example",
+      "https://chapter.example/",
+      "https://user:secret@chapter.example/client.json",
+      "https://chapter.example/client.json#",
+      "https://chapter.example/oauth/../client.json",
+    ]) {
+      assert.strictEqual(yield* clientIdFor(unusable, true), "registered", unusable);
+    }
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("prefers the client set up in settings to its metadata document", () =>
+  Effect.gen(function* () {
+    const mock = yield* oauthServer({ clientMetadata: true });
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    const { authorizationUrl } = yield* oauth
+      .start({
+        name: "configured",
+        transport: { type: "http", url: mock.url, headers: [], oauth: { clientId: "mine" } },
+      })
+      .pipe(
+        Effect.provideService(HostProcess.Environment, {
+          CHAPTER_MCP_OAUTH_CLIENT_METADATA_URL: METADATA_URL,
+        }),
+      );
+    assert.strictEqual(new URL(authorizationUrl).searchParams.get("client_id"), "mine");
+    assert.deepStrictEqual(mock.registrations, []);
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );

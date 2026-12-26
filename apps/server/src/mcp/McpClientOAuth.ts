@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -72,6 +73,7 @@ interface Discovery {
   readonly authorizationEndpoint: string;
   readonly tokenEndpoint: string;
   readonly registrationEndpoint: string | undefined;
+  readonly clientIdMetadataDocumentSupported: boolean;
   readonly scopes: ReadonlyArray<string>;
   readonly basicAuthOnly: boolean;
 }
@@ -155,6 +157,29 @@ function parsePasted(text: string): URL | undefined {
 const sameIdentifier = (left: string, right: string) =>
   left.replace(/\/$/, "") === right.replace(/\/$/, "");
 
+/**
+ * The address of Chapter's Client ID Metadata Document, which serves as its client ID wherever a
+ * server accepts one. That document must list `http://127.0.0.1/callback` as a redirect; the port
+ * varies per sign-in (RFC 8252 §7.3). Unset or unusable, Chapter registers itself instead.
+ */
+const clientMetadataUrl = HostProcess.Environment.pipe(
+  Effect.map((environment) => {
+    const text =
+      environment.CHAPTER_MCP_OAUTH_CLIENT_METADATA_URL?.trim() ||
+      environment.T3CODE_MCP_OAUTH_CLIENT_METADATA_URL?.trim() ||
+      "";
+    const url = parseCredentialDestination(text);
+    // Servers compare the ID with the document's own as text, so only a URL already in its
+    // normal form passes; that also rules out dot segments. A bare `#` leaves `hash` empty.
+    return url?.protocol === "https:" &&
+      url.pathname !== "/" &&
+      url.href === text &&
+      !text.includes("#")
+      ? text
+      : undefined;
+  }),
+);
+
 const configuredOAuth = (server: ResolvedMcpServer) =>
   server.transport.type === "http" ? server.transport.oauth : undefined;
 const configuredSecret = (server: ResolvedMcpServer) =>
@@ -231,6 +256,7 @@ function discoveryFrom(
     // Like the token endpoint, wherever the issuer's verified metadata puts it: registration
     // sends no secret, and any secret it issues is the issuer's own.
     registrationEndpoint: endpoint(authServer?.registration_endpoint),
+    clientIdMetadataDocumentSupported: authServer?.client_id_metadata_document_supported === true,
     scopes: Array.isArray(scopes)
       ? scopes.filter((scope): scope is string => typeof scope === "string")
       : [],
@@ -521,10 +547,15 @@ const make = Effect.gen(function* () {
     const redirectUri = `http://127.0.0.1:${port}/callback`;
     const registered =
       server.transport.type === "http" ? server.transport.oauth?.clientId : undefined;
+    const metadataUrl = discovery.clientIdMetadataDocumentSupported
+      ? yield* clientMetadataUrl
+      : undefined;
     let client: { readonly clientId: string; readonly issuedClientSecret: string | undefined };
     if (registered !== undefined) {
       if (!configuredIssuerAllowed(server, discovery.issuer)) return yield* refuseTrust(server);
       client = { clientId: registered, issuedClientSecret: undefined };
+    } else if (metadataUrl !== undefined) {
+      client = { clientId: metadataUrl, issuedClientSecret: undefined };
     } else if (discovery.registrationEndpoint !== undefined) {
       client = yield* register(server, discovery.registrationEndpoint, redirectUri);
     } else {
