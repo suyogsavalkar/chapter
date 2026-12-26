@@ -922,7 +922,7 @@ describe("Spec: Server MCP and Tools Selective Invalidation", () => {
           [WS_METHODS.mcpServerIcons]: 2,
         }),
 
-        // Sign-in completion and manual revision bump refresh gateway + icons, leaving tools untouched.
+        // Local and remote sign-in completions refresh gateway + icons, leaving tools untouched.
         Server.runCommand(host, "mcpGatewaySignInComplete", {
           server: "linear",
           callbackUrl: "http://127.0.0.1:4321/callback?code=ok",
@@ -935,7 +935,7 @@ describe("Spec: Server MCP and Tools Selective Invalidation", () => {
           [WS_METHODS.mcpServerIcons]: 3,
         }),
 
-        Server.bumpMcpGatewayRevision(host),
+        Server.pushMcpSignIn(host),
         Server.expectAtom(host, "mcpGatewayServers"),
         Server.expectAtom(host, "mcpServerIcons"),
         Server.expectRpc(host, {

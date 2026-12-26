@@ -295,6 +295,8 @@ export function applyServerConfigProjection(
           source: "live",
         };
       });
+    case "mcpSignInChanged":
+      return Option.map(current, (projection) => ({ ...projection, latestEvent: event }));
     case "environmentThemesUpdated":
       return Option.map(current, (projection) => ({
         config: {

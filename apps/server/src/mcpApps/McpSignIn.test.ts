@@ -26,6 +26,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
@@ -306,6 +307,7 @@ const withHarness = <A, E>(
   const layerOAuth = Layer.succeed(
     McpClientOAuth.McpClientOAuth,
     McpClientOAuth.McpClientOAuth.of({
+      cancel: () => Effect.void,
       start: (server) => {
         startCount += 1;
         const untrusted = options.untrusted || (options.untrustedAfterFirst && startCount > 1);
@@ -417,7 +419,17 @@ it.effect("signs a gateway server in through T3, then reopens the idle agent thr
         Effect.gen(function* () {
           const started = yield* service.start(input);
           assert.strictEqual(started.authorizationUrl, "https://logs.example/authorize");
-          yield* service.complete({ ...input, callbackUrl });
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const changes = yield* service.subscribeChanges;
+              const { signedInAt } = yield* service.complete({ ...input, callbackUrl });
+              const change = yield* Stream.runHead(changes);
+              assert.deepStrictEqual(Option.getOrThrow(change), {
+                kind: "changed",
+                thread: { threadId: input.threadId, server: input.server, signedInAt },
+              });
+            }),
+          );
           assert.deepStrictEqual(calls.t3Completed, [callbackUrl]);
           assert.deepStrictEqual(calls.native, []);
           assert.strictEqual(calls.released(), 1);
@@ -611,6 +623,7 @@ const withToolsHarness = <A, E, R = never>(
   const layerOAuth = Layer.succeed(
     McpClientOAuth.McpClientOAuth,
     McpClientOAuth.McpClientOAuth.of({
+      cancel: () => Effect.void,
       // `old`'s token endpoint is down: its status can't be read, but the grant is kept.
       status: (server) =>
         Effect.succeed(

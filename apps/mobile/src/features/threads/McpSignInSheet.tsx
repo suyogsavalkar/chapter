@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSubscribe, useAtomValue } from "@effect/atom-react";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type {
   EnvironmentId,
@@ -7,7 +7,11 @@ import type {
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { writeAgentMcpServerOff } from "@t3tools/client-runtime/state/server";
+import {
+  gatewaySignInConfirmed,
+  matchesMcpSignIn,
+  writeAgentMcpServerOff,
+} from "@t3tools/client-runtime/state/server";
 import { isT3McpServer } from "@t3tools/shared/agentTools";
 import {
   type AtomCommandResult,
@@ -16,7 +20,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -91,6 +95,8 @@ export function McpSignInSheet(props: {
     reportFailure: false,
     reportDefect: false,
   });
+  const cancel = useAtomCommand(serverEnvironment.mcpSignInCancel, { reportFailure: false });
+  const pending = useRef<{ id: string; cancel: () => void } | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [callbackUrl, setCallbackUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -98,8 +104,18 @@ export function McpSignInSheet(props: {
   // A result that lands after the sheet closed must not open a browser or report anything.
   const closed = useRef(false);
   const [open, setOpen] = useState(true);
-  const close = () => {
+  const dismiss = useCallback(() => {
     closed.current = true;
+    pending.current?.cancel();
+    pending.current = null;
+  }, []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leaving the screen releases the environment's loopback listener
+  useEffect(() => {
+    closed.current = false;
+    return dismiss;
+  }, [dismiss]);
+  const close = () => {
+    dismiss();
     setOpen(false);
   };
 
@@ -112,9 +128,33 @@ export function McpSignInSheet(props: {
   };
   // The command marks the server signed in for the thread, which every notice about it shows.
   const signedIn = () => {
+    if (closed.current) return;
+    pending.current = null;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     close();
   };
+  useAtomSubscribe(serverEnvironment.mcpSignInChangeAtom(props.environmentId), (change) => {
+    if (!change || closed.current) return;
+    if (!matchesMcpSignIn(change, target, pending.current?.id)) return;
+    if (change.kind === "failed") {
+      pending.current = null;
+      setUrl(null);
+      setCallbackUrl("");
+      setError(change.detail);
+      setBusy(false);
+    } else {
+      signedIn();
+    }
+  });
+  useAtomSubscribe(
+    serverEnvironment.mcpGatewayServers({
+      environmentId: props.environmentId,
+      input: gateway && target.projectId !== undefined ? { projectId: target.projectId } : {},
+    }),
+    (result) => {
+      if (gatewaySignInConfirmed(result, target)) signedIn();
+    },
+  );
   const openSignInPage = async () => {
     setBusy(true);
     setError(null);
@@ -123,6 +163,13 @@ export function McpSignInSheet(props: {
       const result = gateway
         ? await startGateway({ environmentId: props.environmentId, input: gatewayInput })
         : await start({ environmentId: props.environmentId, input: target });
+      const id = result._tag === "Success" ? result.value.loopbackId : undefined;
+      if (id !== undefined) {
+        const stop = () =>
+          void cancel({ environmentId: props.environmentId, input: { loopbackId: id } });
+        if (closed.current) return stop();
+        pending.current = { id, cancel: stop };
+      }
       if (closed.current) return;
       if (result._tag === "Failure") {
         setBusy(false);
@@ -168,7 +215,7 @@ export function McpSignInSheet(props: {
       open={open}
       onShown={props.onShown}
       onClose={() => {
-        closed.current = true;
+        dismiss();
         props.onClose();
       }}
     >

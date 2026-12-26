@@ -51,6 +51,8 @@ export type ProviderMcpSignInStartInput = typeof ProviderMcpSignInStartInput.Typ
 export const ProviderMcpSignInStartResult = Schema.Struct({
   /** The page to approve the sign-in on; null when the server needs none any more. */
   authorizationUrl: Schema.NullOr(SignInUrl),
+  /** Present only when the environment is listening for this browser redirect. Never OAuth state. */
+  loopbackId: Schema.optionalKey(TrimmedNonEmptyString),
   /** The environment's time when it found the server already signed in. */
   signedInAt: Schema.NullOr(IsoDateTime),
 });
@@ -153,7 +155,10 @@ export const McpGatewaySignOutInput = Schema.Struct({
 });
 export type McpGatewaySignOutInput = typeof McpGatewaySignOutInput.Type;
 
-export const McpGatewaySignInStartResult = Schema.Struct({ authorizationUrl: SignInUrl });
+export const McpGatewaySignInStartResult = Schema.Struct({
+  authorizationUrl: SignInUrl,
+  loopbackId: ProviderMcpSignInStartResult.fields.loopbackId,
+});
 export type McpGatewaySignInStartResult = typeof McpGatewaySignInStartResult.Type;
 
 export const McpGatewaySignInCompleteInput = Schema.Struct({

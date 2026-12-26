@@ -623,6 +623,41 @@ it.effect("completes sign-in automatically when the browser visits the loopback 
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
+it.effect("only the current attempt can cancel or decline a loopback sign-in", () =>
+  Effect.gen(function* () {
+    const mock = yield* oauthServer();
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    const server: ResolvedMcpServer = {
+      name: "notion",
+      transport: { type: "http", url: mock.url, headers: [] },
+    };
+    const first = yield* oauth.start(server);
+    assert.isDefined(first.loopbackId);
+    yield* oauth.cancel(first.loopbackId!);
+    const http = yield* HttpClient.HttpClient;
+    assert.isTrue(yield* Effect.isFailure(http.get(approve(first.authorizationUrl).toString())));
+    const failures: Array<string> = [];
+    const second = yield* oauth.start(server, {
+      onFailed: (id, detail) =>
+        Effect.sync(() => {
+          failures.push(id, detail);
+        }),
+    });
+    yield* oauth.cancel(first.loopbackId!);
+    const denied = approve(second.authorizationUrl);
+    denied.searchParams.delete("code");
+    denied.searchParams.set("error", "access_denied");
+    const stray = new URL(denied);
+    stray.searchParams.set("state", "unrelated");
+    assert.strictEqual((yield* http.get(stray.toString())).status, 400);
+    assert.deepStrictEqual(failures, []);
+    assert.strictEqual((yield* http.get(denied.toString())).status, 400);
+    assert.deepStrictEqual(failures, [second.loopbackId, "The sign-in to notion was declined."]);
+    assert.isTrue(yield* Effect.isFailure(http.get(denied.toString())));
+    assert.strictEqual(yield* oauth.status(server), "signedOut");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
 it.effect("reads no metadata past its size limit", () =>
   Effect.gen(function* () {
     const mock = yield* oauthServer({ oversizedMetadata: true });

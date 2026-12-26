@@ -6,10 +6,12 @@ import {
   thrownErrorMessage,
   withI18nMessage,
 } from "../errors/translatable.ts";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { McpGatewayServers } from "@t3tools/contracts/provider";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
+  type McpSignInChange,
   type ServerConfig,
   type ServerFeatureFlags,
   type ServerLifecycleStreamReadyEvent,
@@ -89,7 +91,11 @@ import {
 import type { RpcSession } from "../rpc/session.ts";
 import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
+import {
+  bumpMcpGatewayRevision,
+  markMcpSignedIn,
+  mcpGatewayRevision,
+} from "./mcpGatewayRevision.ts";
 
 import * as EnvironmentServers from "./environmentServers.ts";
 import {
@@ -1047,6 +1053,41 @@ export async function writeAgentMcpServerOff<A>(
   }
 }
 
+interface McpSignInTarget {
+  readonly server: string;
+  readonly projectId?: ProjectId | undefined;
+  readonly threadId?: ThreadId;
+}
+
+export function matchesMcpSignIn(
+  change: McpSignInChange,
+  target: McpSignInTarget,
+  loopbackId: string | undefined,
+) {
+  return (
+    (loopbackId !== undefined && change.loopbackId === loopbackId) ||
+    (change.kind === "changed" &&
+      change.thread !== undefined &&
+      change.thread.threadId === target.threadId &&
+      change.thread.server === target.server)
+  );
+}
+
+export function gatewaySignInConfirmed(
+  result: AsyncResult.AsyncResult<McpGatewayServers, unknown>,
+  target: McpSignInTarget,
+) {
+  return (
+    result._tag === "Success" &&
+    !result.waiting &&
+    result.value.projectId === target.projectId &&
+    (target.threadId === undefined || result.value.enabled) &&
+    result.value.servers.some(
+      (entry) => entry.name === target.server && entry.signIn === "signed-in",
+    )
+  );
+}
+
 /**
  * The config subscription's options come from `EnvironmentServers.layer`, which takes the
  * session's own options so only one config subscription opens per environment.
@@ -1094,12 +1135,35 @@ export function createServerEnvironmentAtoms<R, E>(
     (subscription) =>
       subscription.omitKeybindings !== true && subscription.keybindingsOverridesOnly === true,
   );
+  const mcpSignInChangeAtom = Atom.family((_environmentId: EnvironmentId) =>
+    Atom.make<McpSignInChange | null>(null),
+  );
   const configProjectionStreamFamily = Atom.family((environmentId: EnvironmentId) =>
-    runtime.atom(
+    runtime.atom((get) =>
       Stream.unwrap(
         Effect.map(EnvironmentServers.EnvironmentServers, (servers) =>
           servers.projection(environmentId),
         ),
+      ).pipe(
+        Stream.tap((projection) => {
+          const event = Option.getOrUndefined(projection)?.latestEvent;
+          if (event?.type !== "mcpSignInChanged") return Effect.void;
+          return Effect.sync(() => {
+            const change = event.payload;
+            get.registry.set(mcpSignInChangeAtom(environmentId), change);
+            if (change.kind === "changed") {
+              if (change.thread !== undefined) {
+                markMcpSignedIn(
+                  get.registry,
+                  environmentId,
+                  change.thread,
+                  change.thread.signedInAt,
+                );
+              }
+              bumpMcpGatewayRevision(get.registry, environmentId);
+            }
+          });
+        }),
       ),
     ),
   );
@@ -1607,6 +1671,11 @@ export function createServerEnvironmentAtoms<R, E>(
     agentMcpServers: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:agent-mcp-servers",
       tag: WS_METHODS.toolsAgentMcpServers,
+    }),
+    mcpSignInChangeAtom,
+    mcpSignInCancel: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:mcp-sign-in-cancel",
+      tag: WS_METHODS.mcpSignInCancel,
     }),
     mcpGatewaySignInStart: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:mcp-gateway-sign-in-start",

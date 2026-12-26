@@ -38,7 +38,6 @@ import { vi } from "vite-plus/test";
 
 import { errorDisplayMessage, errorI18nMessage } from "../../src/errors/translatable.ts";
 import { EnvironmentRpcSubscriptionObserver } from "../../src/rpc/client.ts";
-import { bumpMcpGatewayRevision } from "../../src/state/mcpGatewayRevision.ts";
 import { runAtomCommand } from "../../src/state/runtime.ts";
 import { refreshUsage } from "../../src/state/usage.ts";
 import * as EnvironmentServers from "../../src/state/environmentServers.ts";
@@ -672,9 +671,18 @@ export const Server = {
     });
   },
 
-  bumpMcpGatewayRevision(host: HostRef): StoryStep {
-    return doStep(`bump MCP gateway revision on ${host.environmentId}`, (state) => {
-      bumpMcpGatewayRevision(booted(state).registry, host.environmentId);
+  pushMcpSignIn(host: HostRef): StoryStep {
+    return doStep(`complete MCP sign-in on ${host.environmentId}`, (state) => {
+      const { atoms, registry } = booted(state);
+      const change = atoms.mcpSignInChangeAtom(host.environmentId);
+      state.host(host).pushServerConfig({
+        version: 1,
+        type: "mcpSignInChanged",
+        payload: { kind: "changed", loopbackId: "attempt" },
+      });
+      return awaitAtom(registry, change, (event) => event?.loopbackId === "attempt").pipe(
+        Effect.asVoid,
+      );
     });
   },
 

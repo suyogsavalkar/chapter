@@ -123,9 +123,11 @@ export function McpSessionSignIn({
   const complete = useAtomCommand(threadEnvironment.mcpSignInComplete, { reportFailure: false });
   const input = target && { ...target, server };
   const { begin, dialog } = useMcpSignInDialog(
+    environmentId,
     input
       ? {
           server,
+          threadId: input.threadId,
           start: async () => {
             const result = await start({ environmentId, input });
             return result._tag === "Failure"
@@ -133,7 +135,7 @@ export function McpSessionSignIn({
                   ok: false,
                   message: formatEnvironmentQueryError(result.cause, await getMessages()),
                 }
-              : { ok: true, value: result.value.authorizationUrl };
+              : { ok: true, value: result.value };
           },
           complete: async (callbackUrl) => {
             const result = await complete({ environmentId, input: { ...input, callbackUrl } });

@@ -584,6 +584,7 @@ export const WS_METHODS = {
   mcpGatewayServers: "mcpGateway.servers",
   mcpServerIcons: "mcpGateway.serverIcons",
   mcpGatewaySignInStart: "mcpGateway.signIn.start",
+  mcpSignInCancel: "mcp.signIn.cancel",
   mcpGatewaySignInComplete: "mcpGateway.signIn.complete",
   mcpGatewaySignOut: "mcpGateway.signOut",
   providerMcpSignInComplete: "provider.mcpSignIn.complete",
@@ -2072,6 +2073,12 @@ const WsMcpGatewaySignInStartRpc = Rpc.make(WS_METHODS.mcpGatewaySignInStart, {
   error: Schema.Union([ProviderMcpSignInError, EnvironmentAuthorizationError]),
 });
 
+const WsMcpSignInCancelRpc = Rpc.make(WS_METHODS.mcpSignInCancel, {
+  payload: Schema.Struct({ loopbackId: TrimmedNonEmptyString }),
+  success: Schema.Void,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsMcpGatewaySignInCompleteRpc = Rpc.make(WS_METHODS.mcpGatewaySignInComplete, {
   payload: McpGatewaySignInCompleteInput,
   success: ProviderMcpSignInCompleteResult,
@@ -2583,6 +2590,8 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
     settingsDefaultsDigest: Schema.optional(TrimmedNonEmptyString),
     /** Opt-in protects older clients that reject unknown theme event types. */
     environmentThemes: Schema.optional(Schema.Boolean),
+    /** Older clients reject unknown config events. */
+    mcpSignInChanges: Schema.optional(Schema.Boolean),
     usageLimitSources: Schema.optional(Schema.Boolean),
     hostPressure: Schema.optional(Schema.Boolean),
     /** Advertise client handling before the server offers /usage-limits, or older clients send it as a prompt. */
@@ -3009,6 +3018,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsMcpGatewayServersRpc,
   WsMcpServerIconsRpc,
   WsMcpGatewaySignInStartRpc,
+  WsMcpSignInCancelRpc,
   WsMcpGatewaySignInCompleteRpc,
   WsMcpGatewaySignOutRpc,
   WsSubscribeVcsStatusRpc,
