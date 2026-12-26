@@ -63,12 +63,22 @@ agent like any other key:
       "url": "https://gmailmcp.googleapis.com/mcp/v1",
       "oauth": {
         "clientId": "1234-abc.apps.googleusercontent.com",
-        "clientSecret": "${GMAIL_CLIENT_SECRET}"
+        "clientSecret": "${GMAIL_CLIENT_SECRET}",
+        "issuer": "https://accounts.google.com",
+        "tokenEndpoint": "https://oauth2.googleapis.com/token"
       }
     }
   }
 }
 ```
+
+For a Google server, first enable its API and its Workspace MCP service in your Google Cloud project;
+Gmail's are `gmail.googleapis.com` and `gmailmcp.googleapis.com`. Then create a **Desktop app** OAuth
+client with **Use this client for an AI-powered agent** selected, and use its ID and secret.
+
+Chapter only sends a client's secret to the server's own address unless `issuer` and `tokenEndpoint`
+name where it signs in. The Google and GitHub connectors in **Settings → Connectors** fill both in for
+you.
 
 Chapter signs in to such servers itself through its MCP gateway, and every agent that gets your
 servers reaches them through Chapter, which keeps the sign-in out of the agent's config. If an agent

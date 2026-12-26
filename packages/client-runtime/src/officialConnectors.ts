@@ -1,11 +1,11 @@
-import type { McpServerConfig } from "@t3tools/contracts/agentTools";
+import { suggestMcpServerName, type McpServerConfig } from "@t3tools/contracts/agentTools";
 import type { McpGatewayServer } from "@t3tools/contracts/provider";
+import type { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { parseUrl } from "@t3tools/shared/url";
 import { msg, type Msg } from "gt-i18n";
 
 import { draftOf, type McpServerDraft } from "./mcpServerForm.ts";
-import type { ToolsEnvironment } from "./toolsMatrix.ts";
-import { configOf } from "./toolsSettings.ts";
+import { configOf, offersMcpSignIn, saveMcpServerPatch } from "./toolsSettings.ts";
 
 export type OfficialConnectorCategory =
   | "productivity"
@@ -22,7 +22,7 @@ export type OfficialConnectorAuthMode = "oauth-auto" | "oauth-client" | "none";
 
 /** A remote MCP server its own vendor hosts, offered as a preset. */
 export interface OfficialConnector {
-  /** Also the name its server is saved under. */
+  /** Also the name its server is saved under, unless another server has it. */
   readonly id: string;
   readonly name: string;
   readonly description: string | Msg;
@@ -54,7 +54,7 @@ const GOOGLE_OAUTH_DEFAULTS = {
 } as const;
 
 const GOOGLE_SETUP_HINT = msg(
-  "Create an OAuth client in Google Cloud and enter its client ID and secret. Google's issuer and token endpoint are filled in for you.",
+  "In Google Cloud, enable the service's API and its Workspace MCP service. Then create a Desktop app OAuth client with “Use this client for an AI-powered agent” selected and enter its client ID and secret. Google's issuer and token endpoint are filled in for you.",
 );
 
 export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
@@ -119,8 +119,10 @@ export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
     authMode: "oauth-client",
     accentColor: "#24292F",
     monogram: "Gh",
+    oauthIssuer: "https://github.com/login/oauth",
+    oauthTokenEndpoint: "https://github.com/login/oauth/access_token",
     setupHint: msg(
-      "Create a GitHub OAuth app and enter its client ID and secret. To use a personal access token instead, switch OAuth client to Automatic and add an Authorization header.",
+      "Create a GitHub OAuth app and enter its client ID and secret. GitHub's issuer and token endpoint are filled in for you. To use a personal access token instead, switch OAuth client to Automatic and add an Authorization header.",
     ),
   },
   {
@@ -166,7 +168,7 @@ export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
   {
     id: "gmail",
     name: "Gmail",
-    description: msg("Search your email and draft replies."),
+    description: msg("Read, compose, manage and delete Gmail messages."),
     category: "communication",
     url: "https://gmailmcp.googleapis.com/mcp/v1",
     authMode: "oauth-client",
@@ -203,9 +205,42 @@ export function officialConnectorToConfig(connector: OfficialConnector): McpServ
   return { enabled: true, transport: { type: "http", url: connector.url, headers: [] } };
 }
 
-/** A new server's form, filled in as far as the connector allows. */
-export function officialConnectorToDraft(connector: OfficialConnector): McpServerDraft {
-  const draft = draftOf(connector.id, officialConnectorToConfig(connector).transport);
+/** The name to save a connector under: its server's when it has one, else a free one. */
+export function nextConnectorServerName(
+  connector: OfficialConnector,
+  configs: Readonly<Record<string, McpServerConfig>>,
+): string {
+  return (
+    configuredServerName(connector, configs) ??
+    suggestMcpServerName(connector.id, new Set(Object.keys(configs)))
+  );
+}
+
+/**
+ * Adds a connector's server. Where the environment supports it, the save fails instead of replacing
+ * a server that another client added under the same name in the meantime.
+ */
+export const addConnectorPatch = (
+  name: string,
+  config: McpServerConfig,
+  supportsAddIfAbsent: boolean,
+): ServerSettingsPatch =>
+  supportsAddIfAbsent
+    ? { addMcpServer: { name, server: config } }
+    : saveMcpServerPatch(name, config, undefined);
+
+/**
+ * A new server's form, filled in as far as the connector allows. `configs` are the environment's
+ * servers, whose names the draft avoids.
+ */
+export function officialConnectorToDraft(
+  connector: OfficialConnector,
+  configs?: Readonly<Record<string, McpServerConfig>>,
+): McpServerDraft {
+  const draft = draftOf(
+    configs === undefined ? connector.id : nextConnectorServerName(connector, configs),
+    officialConnectorToConfig(connector).transport,
+  );
   return {
     ...draft,
     oauth: {
@@ -217,16 +252,24 @@ export function officialConnectorToDraft(connector: OfficialConnector): McpServe
   };
 }
 
+/** With `url`, the connector at that address, whatever the server is called; else the one named `name`. */
 export function findOfficialConnector(name: string, url?: string): OfficialConnector | undefined {
-  const byId = OFFICIAL_CONNECTORS.find((connector) => connector.id === name);
-  if (byId !== undefined || url === undefined) return byId;
+  if (url === undefined) return OFFICIAL_CONNECTORS.find((connector) => connector.id === name);
   const address = canonicalConnectorUrl(url);
   return address === null
     ? undefined
     : OFFICIAL_CONNECTORS.find((connector) => canonicalConnectorUrl(connector.url) === address);
 }
 
-/** `configured`: added, but Chapter holds no sign-in and the server isn't known to want one. */
+/** Whether the server carries its own credential, so agents reach it without Chapter's sign-in. */
+export const hasExplicitAuthHeader = ({ transport }: McpServerConfig): boolean =>
+  transport.type === "http" &&
+  transport.headers.some(({ name }) => name.trim().toLowerCase() === "authorization");
+
+/**
+ * `configured`: added, but Chapter holds no sign-in it can use and none is known to be missing: the
+ * server wants none, has its own Authorization header, or the MCP gateway can't serve it.
+ */
 export type OfficialConnectorStatus =
   | "available"
   | "connected"
@@ -237,36 +280,40 @@ export type OfficialConnectorStatus =
 
 function connectorStatus(
   config: McpServerConfig,
-  signIn: McpGatewayServer["signIn"] | undefined,
+  gatewayServer: McpGatewayServer | null,
 ): OfficialConnectorStatus {
   // A server that's turned off can still hold a sign-in, but agents don't get it.
   if (!config.enabled) return "disabled";
-  switch (signIn) {
+  if (gatewayServer?.signIn === "unreachable") return "unreachable";
+  // Sign-ins only work through the gateway, whether Chapter holds one or not.
+  if (gatewayServer === null || gatewayServer.unavailable !== undefined) return "configured";
+  switch (gatewayServer.signIn) {
     case "signed-in":
       return "connected";
     case "signed-out":
-      return "needs-sign-in";
-    case "unreachable":
-      return "unreachable";
+      return hasExplicitAuthHeader(config) ? "configured" : "needs-sign-in";
     case "no-sign-in":
-    case undefined:
       return "configured";
   }
 }
 
-/** The saved server that stands for a connector: the one under its id, else one at its address. */
+/**
+ * The saved server that stands for a connector: one at its address, by preference under its id. A
+ * name alone proves nothing, since any server can be saved as `linear`.
+ */
 function configuredServerName(
   connector: OfficialConnector,
   configs: Readonly<Record<string, McpServerConfig>>,
 ): string | undefined {
-  if (configOf(configs, connector.id) !== undefined) return connector.id;
   const address = canonicalConnectorUrl(connector.url);
-  return Object.entries(configs).find(
-    ([, { transport }]) =>
-      address !== null &&
-      transport.type === "http" &&
-      canonicalConnectorUrl(transport.url) === address,
-  )?.[0];
+  const names = Object.entries(configs).flatMap(([name, { transport }]) =>
+    address !== null &&
+    transport.type === "http" &&
+    canonicalConnectorUrl(transport.url) === address
+      ? [name]
+      : [],
+  );
+  return names.includes(connector.id) ? connector.id : names[0];
 }
 
 export function resolveOfficialConnectorState(
@@ -286,7 +333,7 @@ export function resolveOfficialConnectorState(
   }
   const gatewayServer = gatewayServers.find((server) => server.name === serverName) ?? null;
   return {
-    status: connectorStatus(config, gatewayServer?.signIn),
+    status: connectorStatus(config, gatewayServer),
     serverName,
     config,
     gatewayServer,
@@ -325,36 +372,61 @@ export interface OfficialConnectorSummary {
   readonly status: OfficialConnectorStatus | "loading";
   /** The server to open for it; null while none is added. */
   readonly serverName: string | null;
+  /** Every name it has where it's in `status`: environments can save it under different ones. */
+  readonly serverNames: ReadonlyArray<string>;
   readonly icon: string | undefined;
-  /** How many environments are in `status`. */
+  /** How many environments are in `status` under `serverName`. */
   readonly count: number;
+  /** How many environments are in `status` under any name. */
+  readonly totalMatching: number;
+  /** Whether the user can sign in to `serverName` from here. */
+  readonly canSignIn: boolean;
+}
+
+/** What a summary reads of an environment; `ToolsEnvironment` has it all. */
+export interface OfficialConnectorEnvironment {
+  readonly settings: Pick<ServerSettings, "mcpServers"> | null;
+  readonly gateway: {
+    readonly data?: { readonly servers: ReadonlyArray<McpGatewayServer> } | null | undefined;
+  };
+  /** Whether this connection may sign in there; assumed when absent. */
+  readonly canManage?: boolean;
 }
 
 /** One state for a connector that each environment may have added, or not, by itself. */
 export function summarizeOfficialConnector(
   connector: OfficialConnector,
-  environments: ReadonlyArray<Pick<ToolsEnvironment, "settings" | "gateway">>,
+  environments: ReadonlyArray<OfficialConnectorEnvironment>,
 ): OfficialConnectorSummary {
-  const states = environments.flatMap(({ settings, gateway }) =>
-    settings === null
-      ? []
-      : [
-          resolveOfficialConnectorState(
-            connector,
-            settings.mcpServers,
-            gateway.data?.servers ?? [],
-          ),
-        ],
-  );
+  const states = environments.flatMap(({ settings, gateway, canManage }) => {
+    if (settings === null) return [];
+    const state = resolveOfficialConnectorState(
+      connector,
+      settings.mcpServers,
+      gateway.data?.servers ?? [],
+    );
+    const canSignIn =
+      state.status === "needs-sign-in" &&
+      canManage !== false &&
+      state.gatewayServer !== null &&
+      offersMcpSignIn(state.gatewayServer);
+    return [{ ...state, canSignIn }];
+  });
   const status =
     CONNECTOR_SUMMARY_ORDER.find((candidate) =>
       states.some((state) => state.status === candidate),
     ) ?? (states.length === 0 ? "loading" : "available");
   const matching = states.filter((state) => state.status === status);
+  // Under different names, open the server the user can act on.
+  const chosen = matching.find((state) => state.canSignIn) ?? matching[0];
+  const serverName = chosen?.serverName ?? null;
   return {
     status,
-    serverName: matching[0]?.serverName ?? null,
+    serverName,
+    serverNames: [...new Set(matching.flatMap((state) => state.serverName ?? []))],
     icon: states.find((state) => state.gatewayServer?.icon !== undefined)?.gatewayServer?.icon,
-    count: matching.length,
+    count: matching.filter((state) => state.serverName === serverName).length,
+    totalMatching: matching.length,
+    canSignIn: chosen?.canSignIn ?? false,
   };
 }

@@ -271,6 +271,61 @@ it.effect("sends a configured client secret only to the sign-in server settings 
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
+it.effect("signs a GitHub OAuth app in only where settings name GitHub's sign-in server", () =>
+  Effect.gen(function* () {
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    // As GitHub publishes them: the server is on another origin than its sign-in.
+    const issuer = "https://github.com/login/oauth";
+    const documents = new Map<string, unknown>([
+      [
+        "https://api.githubcopilot.com/.well-known/oauth-protected-resource/mcp/",
+        { resource: "https://api.githubcopilot.com/mcp/", authorization_servers: [issuer] },
+      ],
+      [
+        "https://github.com/.well-known/oauth-authorization-server/login/oauth",
+        {
+          issuer,
+          authorization_endpoint: `${issuer}/authorize`,
+          token_endpoint: `${issuer}/access_token`,
+        },
+      ],
+    ]);
+    const start = (pins: { readonly issuer?: string; readonly tokenEndpoint?: string }) =>
+      oauth
+        .start({
+          name: "github",
+          transport: {
+            type: "http",
+            url: "https://api.githubcopilot.com/mcp/",
+            headers: [],
+            oauth: {
+              clientId: "mine",
+              clientSecret: { value: "client-secret", sensitive: true },
+              ...pins,
+            },
+          },
+        })
+        .pipe(
+          Effect.provideService(FetchHttpClient.Fetch, async (input) => {
+            const document = documents.get(String(input));
+            return document === undefined
+              ? new Response(null, { status: 404 })
+              : Response.json(document);
+          }),
+        );
+
+    assert.isTrue((yield* Effect.flip(start({}))).untrusted);
+    // The connector preset's values.
+    const { authorizationUrl } = yield* start({
+      issuer,
+      tokenEndpoint: "https://github.com/login/oauth/access_token",
+    });
+    const page = new URL(authorizationUrl);
+    assert.strictEqual(page.origin + page.pathname, `${issuer}/authorize`);
+    assert.strictEqual(page.searchParams.get("client_id"), "mine");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
 it.effect("ignores metadata that names another issuer", () =>
   Effect.gen(function* () {
     const mock = yield* oauthServer({ issuer: "https://issuer.example" });

@@ -218,5 +218,14 @@ describe("MCP server form", () => {
     await saveServerDraft(own, { ...ownDraft, eager: true }, { ...commands, canSetStartup: false });
     const kept = { setProjectMcpServer: { projectId, name: "files", server: mode.config } };
     expect(patches).toEqual([kept, kept]);
+    // A new server never replaces one added meanwhile, where supported; an edit always replaces.
+    patches.length = 0;
+    const guarded = { ...commands, canSetStartup: false, supportsAddIfAbsent: true };
+    await saveServerDraft({ kind: "add" }, draft, guarded);
+    await saveServerDraft(mode, draft, guarded);
+    expect(patches).toEqual([
+      { addMcpServer: { name: "files", server: mode.config } },
+      { mcpServers },
+    ]);
   });
 });

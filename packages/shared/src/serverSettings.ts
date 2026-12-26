@@ -454,6 +454,7 @@ export function applyServerSettingsPatch(
     usagePriceOverrides: usagePriceOverridesPatch,
     usageModelAliases: usageModelAliasesPatch,
     mcpServers: mcpServersPatch,
+    addMcpServer,
     removeProjectMcpServer,
     setProjectMcpServer: projectMcpServer,
     rememberCodexMcpToolApproval,
@@ -739,6 +740,15 @@ export function applyServerSettingsPatch(
     // transport, or keep a variable the client removed.
     ...(mcpServersPatch !== undefined
       ? { mcpServers: mergeSettingsEntries(current.mcpServers, mcpServersPatch) }
+      : {}),
+    // A taken name keeps its server; the settings service refuses a different one.
+    ...(addMcpServer !== undefined && !Object.hasOwn(current.mcpServers, addMcpServer.name)
+      ? {
+          mcpServers: mergeSettingsEntries(current.mcpServers, {
+            ...mcpServersPatch,
+            [addMcpServer.name]: addMcpServer.server,
+          }),
+        }
       : {}),
     ...(patch.disabledSkills !== undefined ? { disabledSkills: patch.disabledSkills } : {}),
     ...(patch.sourceControlWriterModelSelection !== undefined

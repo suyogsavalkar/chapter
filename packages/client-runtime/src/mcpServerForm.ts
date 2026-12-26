@@ -389,11 +389,14 @@ export async function saveServerDraft(
     save,
     hasServer,
     canSetStartup,
+    supportsAddIfAbsent = false,
   }: McpServerCommands & {
     /** Whether the environment has the server now, not when the form last rendered. */
     readonly hasServer: (name: string) => boolean;
     /** False while a policy decides startup, since the environment would refuse the whole save. */
     readonly canSetStartup: boolean;
+    /** The environment's `addMcpServerIfAbsent`: a new server then never replaces one just added. */
+    readonly supportsAddIfAbsent?: boolean;
   },
 ): Promise<{
   readonly name: string;
@@ -432,7 +435,9 @@ export async function saveServerDraft(
     name,
     config,
     result: await save({
-      mcpServers: { [name]: config },
+      ...(supportsAddIfAbsent && mode.kind !== "edit"
+        ? { addMcpServer: { name, server: config } }
+        : { mcpServers: { [name]: config } }),
       ...(setsStartup ? { setMcpServerEager: { name, eager: draft.eager } } : {}),
     }),
   };

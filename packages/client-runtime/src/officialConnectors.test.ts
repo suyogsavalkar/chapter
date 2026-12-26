@@ -5,14 +5,17 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { draftConfig, draftProblem } from "./mcpServerForm.ts";
 import {
+  addConnectorPatch,
   canonicalConnectorUrl,
   filterOfficialConnectors,
   findOfficialConnector,
+  nextConnectorServerName,
   OFFICIAL_CONNECTORS,
   officialConnectorToConfig,
   officialConnectorToDraft,
   resolveOfficialConnectorState,
   summarizeOfficialConnector,
+  type OfficialConnectorEnvironment,
 } from "./officialConnectors.ts";
 
 const connector = (id: string) => {
@@ -25,6 +28,11 @@ const http = (url: string, enabled = true): McpServerConfig => ({
   enabled,
   transport: { type: "http", url, headers: [] },
 });
+
+const stdio: McpServerConfig = {
+  enabled: true,
+  transport: { type: "stdio", command: "linear-mcp", args: [], env: [] },
+};
 
 describe("official connectors", () => {
   it("gives every preset a server name Chapter accepts and an address of its own", () => {
@@ -52,6 +60,8 @@ describe("official connectors", () => {
     expect(findOfficialConnector("code", "https://api.githubcopilot.com/mcp")?.id).toBe("github");
     expect(findOfficialConnector("code", "https://example.com/mcp")).toBeUndefined();
     expect(findOfficialConnector("code")).toBeUndefined();
+    expect(findOfficialConnector("linear", "https://example.com/mcp")).toBeUndefined();
+    expect(findOfficialConnector("linear", connector("notion").url)?.id).toBe("notion");
   });
 
   it("drafts a server that saves as is, or asks only for the client the vendor needs", () => {
@@ -72,6 +82,41 @@ describe("official connectors", () => {
       issuer: "https://accounts.google.com",
       tokenEndpoint: "https://oauth2.googleapis.com/token",
     });
+    expect(officialConnectorToDraft(connector("github")).oauth).toMatchObject({
+      manual: true,
+      issuer: "https://github.com/login/oauth",
+      tokenEndpoint: "https://github.com/login/oauth/access_token",
+    });
+  });
+
+  it.each([
+    ["another HTTP server", http("https://evil.example/mcp")],
+    ["a command server", stdio],
+  ])("never takes %s saved under a connector's name for the connector", (_, unrelated) => {
+    const linear = connector("linear");
+    const signedIn: McpGatewayServer = { name: "linear", summary: "", signIn: "signed-in" };
+    expect(resolveOfficialConnectorState(linear, { linear: unrelated }, [signedIn])).toEqual({
+      status: "available",
+      serverName: null,
+      config: null,
+      gatewayServer: null,
+    });
+    // Adding the connector then picks a name of its own.
+    expect(nextConnectorServerName(linear, { linear: unrelated })).toBe("linear-2");
+    const taken = { linear: unrelated, "linear-2": unrelated };
+    expect(officialConnectorToDraft(linear, taken).name).toBe("linear-3");
+    expect(nextConnectorServerName(linear, { linear: unrelated, tracker: http(linear.url) })).toBe(
+      "tracker",
+    );
+    expect(nextConnectorServerName(linear, {})).toBe("linear");
+  });
+
+  it("adds a connector only while its name is free, where the environment supports that", () => {
+    const server = http(connector("linear").url);
+    expect(addConnectorPatch("linear", server, true)).toEqual({
+      addMcpServer: { name: "linear", server },
+    });
+    expect(addConnectorPatch("linear", server, false)).toEqual({ mcpServers: { linear: server } });
   });
 
   it("reports where a connector stands from its saved server and Chapter's sign-in", () => {
@@ -98,9 +143,31 @@ describe("official connectors", () => {
     expect(status(on, [gateway("unreachable")])).toBe("unreachable");
     expect(status(on, [gateway("no-sign-in")])).toBe("configured");
     expect(status(http(linear.url, false), [gateway("signed-in")])).toBe("disabled");
+
+    // A server with its own credential doesn't wait for Chapter's sign-in.
+    const keyed: McpServerConfig = {
+      enabled: true,
+      transport: {
+        type: "http",
+        url: linear.url,
+        headers: [{ name: " authorization ", value: "", sensitive: true, valueRedacted: true }],
+      },
+    };
+    expect(status(keyed, [gateway("signed-out")])).toBe("configured");
+    expect(status(keyed, [gateway("signed-in")])).toBe("connected");
+    expect(status(keyed, [gateway("unreachable")])).toBe("unreachable");
+
+    // Without the gateway a held sign-in goes unused, and a missing one can't be added.
+    for (const signIn of ["signed-in", "signed-out"] as const) {
+      const off: McpGatewayServer = { ...gateway(signIn), unavailable: "labs-off" };
+      expect(status(on, [off])).toBe("configured");
+      expect(status(http(linear.url, false), [{ ...off, unavailable: "turned-off" }])).toBe(
+        "disabled",
+      );
+    }
   });
 
-  it("matches a saved server by the connector's name before its address", () => {
+  it("prefers the connector's own name among saved servers at its address", () => {
     const linear = connector("linear");
     const tracker = http("https://MCP.linear.app/mcp/");
     const signedIn: McpGatewayServer = { name: "tracker", summary: "", signIn: "signed-in" };
@@ -135,22 +202,32 @@ describe("official connectors", () => {
     const env = (
       mcpServers: Readonly<Record<string, McpServerConfig>> | null,
       servers: ReadonlyArray<McpGatewayServer> = [],
-    ) => ({
-      settings: mcpServers === null ? null : ({ mcpServers } as never),
-      gateway: { data: { servers } } as never,
+      canManage?: boolean,
+    ): OfficialConnectorEnvironment => ({
+      settings: mcpServers === null ? null : { mcpServers },
+      gateway: { data: { servers } },
+      ...(canManage === undefined ? {} : { canManage }),
     });
+    const added = (name: string, signIn: McpGatewayServer["signIn"], canManage?: boolean) =>
+      env({ [name]: http(linear.url) }, [{ name, summary: linear.url, signIn }], canManage);
 
     expect(summarizeOfficialConnector(linear, [env(null)])).toEqual({
       status: "loading",
       serverName: null,
+      serverNames: [],
       icon: undefined,
       count: 0,
+      totalMatching: 0,
+      canSignIn: false,
     });
-    expect(summarizeOfficialConnector(linear, [env({})])).toEqual({
+    expect(summarizeOfficialConnector(linear, [env({}), env({ linear: stdio })])).toEqual({
       status: "available",
       serverName: null,
+      serverNames: [],
       icon: undefined,
-      count: 1,
+      count: 2,
+      totalMatching: 2,
+      canSignIn: false,
     });
     expect(
       summarizeOfficialConnector(linear, [
@@ -162,15 +239,41 @@ describe("official connectors", () => {
             icon: "data:image/png;base64,a",
           },
         ]),
-        env({ linear: http(linear.url) }, [
-          { name: "linear", summary: linear.url, signIn: "signed-out" },
-        ]),
+        added("linear", "signed-out"),
       ]),
     ).toEqual({
       status: "connected",
       serverName: "linear",
+      serverNames: ["linear"],
       icon: "data:image/png;base64,a",
       count: 1,
+      totalMatching: 1,
+      canSignIn: false,
     });
+
+    // Saved under two names, only the servers under the one it opens are counted for it.
+    expect(
+      summarizeOfficialConnector(linear, [
+        added("linear", "signed-in"),
+        added("tracker", "signed-in"),
+      ]),
+    ).toMatchObject({
+      status: "connected",
+      serverName: "linear",
+      serverNames: ["linear", "tracker"],
+      count: 1,
+      totalMatching: 2,
+    });
+
+    // It offers a sign-in only where this connection may start one, and opens that server.
+    expect(
+      summarizeOfficialConnector(linear, [added("linear", "signed-out", false)]),
+    ).toMatchObject({ status: "needs-sign-in", canSignIn: false });
+    expect(
+      summarizeOfficialConnector(linear, [
+        added("linear", "signed-out", false),
+        added("tracker", "signed-out", true),
+      ]),
+    ).toMatchObject({ serverName: "tracker", count: 1, totalMatching: 2, canSignIn: true });
   });
 });

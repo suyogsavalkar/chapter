@@ -2271,6 +2271,7 @@ export const ServerSettingsOperation = Schema.Literals([
   "normalize",
   "check-exists",
   "create-provider-instance",
+  "add-mcp-server",
   "read-file",
   "read-provider-history",
   "read-project-settings",
@@ -2302,6 +2303,8 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
     managedBy: Schema.optional(Schema.String),
     /** For `use-disallowed-provider`: the provider's name as users know it. */
     providerLabel: Schema.optional(Schema.String),
+    /** For `add-mcp-server`: the name another server already has. */
+    mcpServerName: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -2314,6 +2317,9 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
         this.managedBy,
         this.providerLabel ?? this.providerInstanceId ?? "this",
       );
+    }
+    if (this.operation === "add-mcp-server") {
+      return `An MCP server named "${this.mcpServerName ?? ""}" already exists with a different configuration.`;
     }
     const provider =
       this.providerInstanceId === undefined ? "" : ` for provider ${this.providerInstanceId}`;
@@ -2560,6 +2566,11 @@ export const ServerSettingsPatch = Schema.Struct({
    * sent back with `valueRedacted` and no value keeps its stored secret.
    */
   mcpServers: Schema.optionalKey(Schema.Record(McpServerName, Schema.NullOr(McpServerConfig))),
+  /**
+   * Add one server under the settings write lock, only while its name is free. Sending the saved
+   * server again changes nothing; a different server under that name fails the whole patch.
+   */
+  addMcpServer: Schema.optionalKey(Schema.Struct({ name: McpServerName, server: McpServerConfig })),
   /** Remove just this server under the settings write lock, preserving concurrent project edits. */
   removeProjectMcpServer: Schema.optionalKey(
     Schema.Struct({ projectId: ProjectId, name: McpServerName }),
@@ -2620,7 +2631,8 @@ export function requiredScopesForServerSettingsPatch(
       key === "secretProviders" ||
       key === "autoUpdateProviders" ||
       // A server is a command T3 runs for every agent, like a provider binary.
-      key === "mcpServers"
+      key === "mcpServers" ||
+      key === "addMcpServer"
     ) {
       changesProviders = true;
     } else {

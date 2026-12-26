@@ -80,6 +80,8 @@ export interface ToolsEnvironment extends MatrixEnvironment {
   readonly agentMcpServerUpdates: boolean;
   /** Takes edits to a project's own server. */
   readonly projectMcpServerEdits: boolean;
+  /** Takes a new server only while its name is free. */
+  readonly addMcpServerIfAbsent: boolean;
   /** Changing servers and reading other agents' configs both need the providers permission. */
   readonly canManage: boolean;
   readonly canWriteSettings: boolean;
@@ -138,6 +140,7 @@ export function createToolsEnvironmentsAtom(input: {
         policy: config?.managedPolicy,
         agentMcpServerUpdates: config?.environment.capabilities.agentMcpServerUpdates === true,
         projectMcpServerEdits: config?.environment.capabilities.projectMcpServerEdits === true,
+        addMcpServerIfAbsent: config?.environment.capabilities.addMcpServerIfAbsent === true,
         canManage,
         canWriteSettings:
           session !== null &&

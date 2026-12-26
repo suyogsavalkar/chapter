@@ -17,7 +17,7 @@ Permission modes never stop an agent from asking clarifying questions. Subagent 
 
 When Codex asks to run a built-in Chapter tool, such as starting a delegate, choose **Always allow in this project** to remember your approval for that tool and Codex instance. New threads in the same project use the saved approval.
 
-Open **Settings → Tools → Chapter tools** to revoke an approval. On mobile, open **Settings → Threads → Chapter tools**. **Reset all** clears the approvals shown by your current filters.
+Open **Settings → Connectors → Chapter tools** to revoke an approval. On mobile, open **Settings → Threads → Chapter tools**. **Reset all** clears the approvals shown by your current filters.
 
 ## Git push hooks below Full access
 

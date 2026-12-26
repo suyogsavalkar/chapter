@@ -26,7 +26,10 @@ import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2"
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  requiredScopesForServerSettingsPatch,
+} from "@t3tools/contracts/settings";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -544,6 +547,22 @@ describe("settings mutation authorization", () => {
             },
           }).pipe(Effect.flip),
         ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+        const addMcpServer = {
+          name: "docs",
+          server: {
+            enabled: true,
+            transport: { type: "stdio" as const, command: "docs-mcp", args: [], env: [] },
+          },
+        };
+        expect(
+          yield* client[WS_METHODS.serverUpdateSettings]({ patch: { addMcpServer } }).pipe(
+            Effect.flip,
+          ),
+        ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+        // Like saving one through `mcpServers`, it needs no settings grant.
+        expect(requiredScopesForServerSettingsPatch({ addMcpServer })).toEqual([
+          AuthProvidersManageScope,
+        ]);
         expect(
           yield* client[WS_METHODS.serverUpdateSettings]({
             patch: {
