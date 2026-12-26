@@ -8,7 +8,6 @@ import {
 } from "@t3tools/client-runtime/assistant-cover";
 import {
   EMPTY_NEW_ASSISTANT_FORM,
-  NEW_ASSISTANT_INSTRUCTIONS_MAX_LENGTH,
   NEW_ASSISTANT_NAME_MAX_LENGTH,
   newAssistantCover,
   newAssistantCoverInput,
@@ -282,7 +281,6 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
               >
                 <Textarea
                   id={instructionsId}
-                  maxLength={NEW_ASSISTANT_INSTRUCTIONS_MAX_LENGTH}
                   placeholder={gt`What should this assistant keep in mind?`}
                   value={form.instructions}
                   disabled={busy}

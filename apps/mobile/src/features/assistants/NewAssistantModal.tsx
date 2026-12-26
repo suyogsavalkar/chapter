@@ -6,7 +6,6 @@ import {
 } from "@t3tools/client-runtime/assistant-cover";
 import {
   EMPTY_NEW_ASSISTANT_FORM,
-  NEW_ASSISTANT_INSTRUCTIONS_MAX_LENGTH,
   NEW_ASSISTANT_NAME_MAX_LENGTH,
   newAssistantCover,
   type NewAssistantForm,
@@ -280,7 +279,6 @@ function NewAssistantModal({ request }: { readonly request: NewAssistantRequest 
             accessibilityLabel={gt`Instructions (optional)`}
             placeholder={gt`What should this assistant keep in mind?`}
             value={form.instructions}
-            maxLength={NEW_ASSISTANT_INSTRUCTIONS_MAX_LENGTH}
             multiline
             disabled={busy}
             onChangeText={(instructions) => update({ instructions })}

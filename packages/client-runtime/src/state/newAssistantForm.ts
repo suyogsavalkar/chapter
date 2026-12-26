@@ -3,16 +3,18 @@ import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/enviro
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 import {
   assistantCoverForRole,
   type AssistantCoverRole,
   assistantCoverRole,
 } from "@t3tools/shared/assistantCover";
+import { isRuntimeModelDefaultAlias, resolveSelectableModel } from "@t3tools/shared/model";
 
 import { canEditAssistantCover } from "../assistantCover.ts";
+import { isProviderSnapshotPickerReady } from "./providerInstanceDisplay.ts";
 
 export const NEW_ASSISTANT_NAME_MAX_LENGTH = 32;
-export const NEW_ASSISTANT_INSTRUCTIONS_MAX_LENGTH = 500;
 
 /** What the user has entered for a new assistant. */
 export interface NewAssistantForm {
@@ -39,6 +41,7 @@ export interface NewAssistantModel {
   readonly name: string;
   /** Who serves it, for a provider that lists one model from several. */
   readonly subProvider?: string | undefined;
+  readonly aliases?: ReadonlyArray<string> | undefined;
   readonly isDefault?: boolean | undefined;
   readonly isUnavailable?: boolean | undefined;
 }
@@ -47,14 +50,22 @@ export interface NewAssistantModel {
 export interface NewAssistantProvider {
   readonly instanceId: ProviderInstanceId;
   readonly label: string;
+  /** What it last reported, which decides whether it is offered. */
+  readonly snapshot: ServerProvider;
   readonly models: ReadonlyArray<NewAssistantModel>;
 }
 
-/** The providers to offer: those with a model to run, without entries that only stand for one. */
+/**
+ * The providers to offer: those that are ready, or keep an earlier check's models, and have a model
+ * to run. Entries that only stand for a model are left out.
+ */
 export function newAssistantProviders<P extends NewAssistantProvider>(
   providers: ReadonlyArray<P>,
 ): ReadonlyArray<P> {
   return providers
+    .filter(
+      ({ snapshot }) => isProviderAvailable(snapshot) && isProviderSnapshotPickerReady(snapshot),
+    )
     .map((provider) => ({
       ...provider,
       models: provider.models.filter(
@@ -64,16 +75,38 @@ export function newAssistantProviders<P extends NewAssistantProvider>(
     .filter((provider) => provider.models.length > 0);
 }
 
+/** `selection` as `provider` can run it, or null when its model is not offered anymore. */
+function resolveOfferedSelection(
+  { snapshot, models }: NewAssistantProvider,
+  selection: ModelSelection,
+): { readonly model: NewAssistantModel | null; readonly selection: ModelSelection } | null {
+  if (isRuntimeModelDefaultAlias(snapshot.driver, selection.model)) {
+    const model =
+      models.find(({ aliases }) => aliases?.includes(selection.model)) ??
+      models.find(({ isDefault }) => isDefault) ??
+      null;
+    return { model, selection };
+  }
+  const slug = resolveSelectableModel(snapshot.driver, selection.model, models);
+  const model = models.find((candidate) => candidate.slug === slug);
+  if (model === undefined) return null;
+  return {
+    model,
+    selection: model.slug === selection.model ? selection : { ...selection, model: model.slug },
+  };
+}
+
 /**
  * What the form's provider and model come to. `defaultSelection` is what a new thread there starts
- * with. It is kept whole, with its options, until the user picks another provider or a model.
+ * with. While its model is offered it keeps its options, until the user picks another provider or a
+ * model. Otherwise the default of its provider, or of the first one offered, takes its place.
  */
 export function resolveNewAssistantModel<P extends NewAssistantProvider>(input: {
   readonly form: Pick<NewAssistantForm, "provider" | "model">;
   readonly providers: ReadonlyArray<P>;
   readonly defaultSelection: ModelSelection | null;
 }): {
-  /** Null when the default runs on a provider that is not offered. */
+  /** Null when no provider is offered. */
   readonly provider: P | null;
   /** The picked model. Null while the model is left to Chapter. */
   readonly model: NewAssistantModel | null;
@@ -87,27 +120,25 @@ export function resolveNewAssistantModel<P extends NewAssistantProvider>(input: 
   const provider =
     picked ??
     providers.find(({ instanceId }) => instanceId === defaultSelection?.instanceId) ??
+    providers[0] ??
     null;
-  const model = picked?.models.find(({ slug }) => slug === form.model) ?? null;
-  if (provider === null) {
-    return { provider, model, defaultModel: null, selection: defaultSelection };
-  }
+  if (provider === null) return { provider, model: null, defaultModel: null, selection: null };
   const { instanceId, models } = provider;
-  if (defaultSelection?.instanceId === instanceId) {
-    return {
-      provider,
-      model,
-      defaultModel: models.find(({ slug }) => slug === defaultSelection.model) ?? null,
-      selection: model ? { instanceId, model: model.slug } : defaultSelection,
-    };
-  }
-  const defaultModel = models.find(({ isDefault }) => isDefault) ?? models[0] ?? null;
+  const model = picked?.models.find(({ slug }) => slug === form.model) ?? null;
+  const offered =
+    defaultSelection?.instanceId === instanceId
+      ? resolveOfferedSelection(provider, defaultSelection)
+      : null;
+  const defaultModel = offered
+    ? offered.model
+    : (models.find(({ isDefault }) => isDefault) ?? models[0] ?? null);
   const used = model ?? defaultModel;
   return {
     provider,
     model,
     defaultModel,
-    selection: used && { instanceId, model: used.slug },
+    selection:
+      model === null && offered ? offered.selection : used && { instanceId, model: used.slug },
   };
 }
 

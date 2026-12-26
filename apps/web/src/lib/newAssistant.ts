@@ -1,3 +1,4 @@
+import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   type NewAssistantProvider,
@@ -14,7 +15,6 @@ import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { mergeEnvironmentSettings } from "../hooks/useSettings";
 import { getAppModelOptionsForInstance } from "../modelSelection";
 import {
-  isProviderInstancePickerReady,
   type ProviderInstanceEntry,
   providerInstanceEntriesFor,
   resolveProjectDefaultProviderModelSelection,
@@ -35,14 +35,20 @@ export interface NewAssistantTarget {
 const readConfig = ({ environmentId }: NewAssistantTarget) =>
   appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
 
-/** `project` is null when the assistant gets its own folder, as it does from No project. */
+/**
+ * `project` is null when the assistant gets its own folder, as it does from No project. `config`
+ * lists the models of the project's own provider config.
+ */
 function readAssistantWorkspace(target: NewAssistantTarget, config = readConfig(target)) {
   const { environmentId, projectId } = target;
   if (config?.environment.capabilities.assistantThreads !== true) return null;
   if (projectId !== undefined) {
     const project = readProject({ environmentId, projectId });
     if (project === null) return null;
-    if (!isScratchProject(project, config.scratchWorkspaceRoot)) return { config, project };
+    if (!isScratchProject(project, config.scratchWorkspaceRoot)) {
+      const providers = resolveProvidersForCwd(config.providers, project.workspaceRoot);
+      return { config: { ...config, providers }, project };
+    }
   }
   return config.environment.capabilities.assistantWorkspaces === true
     ? { config, project: null }
@@ -104,15 +110,18 @@ export function listNewAssistantProviders(
   if (workspace === null) return [];
   const settings = mergeEnvironmentSettings(config.settings, clientSettings);
   return newAssistantProviders(
-    providerInstanceEntriesFor(config.providers, config.settings, workspace.project?.id ?? null)
+    providerInstanceEntriesFor(
+      workspace.config.providers,
+      config.settings,
+      workspace.project?.id ?? null,
+    )
       .filter(
-        (entry) =>
-          isProviderInstancePickerReady(entry) &&
-          isManagedDriverAllowed(config.managedPolicy, entry.driverKind),
+        (entry) => entry.enabled && isManagedDriverAllowed(config.managedPolicy, entry.driverKind),
       )
       .map((entry) => ({
         instanceId: entry.instanceId,
         label: entry.displayName,
+        snapshot: entry.snapshot,
         models: getAppModelOptionsForInstance(settings, entry),
         entry,
       })),

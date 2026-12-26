@@ -1,8 +1,12 @@
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { suggestAssistantCover } from "@t3tools/shared/assistantCover";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  type NewAssistantModel,
   newAssistantCoverInput,
   newAssistantLook,
   newAssistantProviders,
@@ -11,25 +15,49 @@ import {
 
 const codex = ProviderInstanceId.make("codex");
 const claude = ProviderInstanceId.make("claudeAgent");
+const provider = (instanceId: ProviderInstanceId, models: ReadonlyArray<NewAssistantModel>) => ({
+  instanceId,
+  label: instanceId,
+  models,
+  snapshot: {
+    instanceId,
+    driver: ProviderDriverKind.make(instanceId),
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-12-25T00:00:00.000Z",
+    models: [],
+    slashCommands: [],
+    skills: [],
+  } satisfies ServerProvider,
+});
 const providers = newAssistantProviders([
-  { instanceId: codex, label: "Codex", models: [{ slug: "gpt", name: "GPT" }] },
-  {
-    instanceId: claude,
-    label: "Claude",
-    models: [
-      { slug: "retired", name: "Retired", isUnavailable: true, isDefault: true },
-      { slug: "haiku", name: "Haiku" },
-      { slug: "opus", name: "Opus", isDefault: true },
-    ],
-  },
+  provider(codex, [
+    { slug: "gpt-mini", name: "GPT Mini", isDefault: true },
+    { slug: "gpt", name: "GPT", aliases: ["gpt-latest"] },
+  ]),
+  provider(claude, [
+    { slug: "retired", name: "Retired", isUnavailable: true, isDefault: true },
+    { slug: "haiku", name: "Haiku" },
+    { slug: "opus", name: "Opus", isDefault: true },
+  ]),
 ]);
-const defaultSelection = {
+const defaultSelection: ModelSelection = {
   instanceId: codex,
   model: "gpt",
   options: [{ id: "reasoningEffort", value: "high" }],
 };
-const selectionFor = (provider: ProviderInstanceId | null, model: string | null) =>
-  resolveNewAssistantModel({ form: { provider, model }, providers, defaultSelection }).selection;
+const selectionFor = (instanceId: ProviderInstanceId | null, model: string | null) =>
+  resolveNewAssistantModel({ form: { provider: instanceId, model }, providers, defaultSelection })
+    .selection;
+const untouched = (offered: typeof providers, selection: ModelSelection) =>
+  resolveNewAssistantModel({
+    form: { provider: null, model: null },
+    providers: offered,
+    defaultSelection: selection,
+  }).selection;
 
 describe("new assistant form", () => {
   it("keeps the whole default until another provider or a model is picked", () => {
@@ -37,6 +65,33 @@ describe("new assistant form", () => {
     expect(selectionFor(codex, null)).toBe(defaultSelection);
     expect(selectionFor(claude, null)).toEqual({ instanceId: claude, model: "opus" });
     expect(selectionFor(claude, "haiku")).toEqual({ instanceId: claude, model: "haiku" });
+  });
+
+  it("moves a default whose provider lists no models to one that is offered", () => {
+    const offered = newAssistantProviders([
+      provider(codex, []),
+      provider(claude, [{ slug: "haiku", name: "Haiku" }]),
+    ]);
+    expect(untouched(offered, defaultSelection)).toEqual({ instanceId: claude, model: "haiku" });
+    expect(untouched(newAssistantProviders([provider(codex, [])]), defaultSelection)).toBeNull();
+  });
+
+  it("replaces a retired default model and drops its options", () => {
+    expect(
+      untouched(providers, { ...defaultSelection, instanceId: claude, model: "retired" }),
+    ).toEqual({ instanceId: claude, model: "opus" });
+  });
+
+  it("keeps a default saved under an alias", () => {
+    expect(untouched(providers, { ...defaultSelection, model: "gpt-latest" })).toEqual(
+      defaultSelection,
+    );
+    const antigravity = ProviderInstanceId.make("antigravity");
+    const followsSession = { instanceId: antigravity, model: ANTIGRAVITY_DEFAULT_MODEL };
+    const offered = newAssistantProviders([
+      provider(antigravity, [{ slug: "gemini", name: "Gemini" }]),
+    ]);
+    expect(untouched(offered, followsSession)).toBe(followsSession);
   });
 
   it("returns to the default when the picked provider goes away", () => {

@@ -9,9 +9,7 @@ import {
 import { listAssistantEnvironments } from "@t3tools/client-runtime/state/assistant-environments";
 import {
   type NewAssistantForm,
-  type NewAssistantProvider,
   newAssistantCoverInput,
-  newAssistantProviders,
   resolveNewAssistantModel,
 } from "@t3tools/client-runtime/state/new-assistant-form";
 import type {
@@ -33,8 +31,7 @@ import { useMemo } from "react";
 import * as Dialog from "../../components/ui/Dialog";
 import {
   buildModelOptions,
-  groupByProvider,
-  type ModelOption,
+  newAssistantProviderOptions,
   resolveDefaultableModelSelection,
   resolveNewTaskModelSelection,
   serverConfigForCwd,
@@ -193,36 +190,14 @@ export function readAssistantDefaults(
   return { modelSelection: selection, runtimeMode: settings.defaultRuntimeMode };
 }
 
-export interface NewAssistantProviderOption extends NewAssistantProvider {
-  /** One of its models, for what every model says about its provider. */
-  readonly option: ModelOption;
-}
-
 /** The providers that can run an assistant there, each with the models its picker lists. */
 export function listNewAssistantProviders(
   { project }: NewAssistantTarget,
-  environmentConfig: ServerConfig | null,
-): ReadonlyArray<NewAssistantProviderOption> {
-  const config = serverConfigForCwd(environmentConfig, project?.workspaceRoot || null);
-  return newAssistantProviders(
-    groupByProvider(buildModelOptions(config, null, undefined, project?.id ?? null)).flatMap(
-      ({ providerLabel, models }) => {
-        const [option] = models;
-        if (option === undefined) return [];
-        return {
-          instanceId: option.selection.instanceId,
-          label: providerLabel,
-          option,
-          models: models.map(({ slug, label, subtitle, isDefault, isUnavailable }) => ({
-            slug,
-            name: label,
-            subProvider: subtitle || undefined,
-            isDefault,
-            isUnavailable,
-          })),
-        };
-      },
-    ),
+  config: ServerConfig | null,
+) {
+  return newAssistantProviderOptions(
+    serverConfigForCwd(config, project?.workspaceRoot || null),
+    project?.id ?? null,
   );
 }
 
