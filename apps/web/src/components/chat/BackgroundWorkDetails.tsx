@@ -52,7 +52,7 @@ function buildBackgroundSections(
   const kindLabel = (kind: string) => {
     switch (kind) {
       case "subagent":
-        return gt({ context: "kind of background work" })`subagent`;
+        return gt({ context: "kind of background work" })`task`;
       case "command":
         return gt({ context: "kind of background work" })`command`;
       case "monitor":
@@ -277,7 +277,7 @@ function BackgroundWorkDetailsContent(
                   !showSubagentsHeading && "sr-only",
                 )}
               >
-                {gt`Subagents`}
+                {gt({ context: "work an agent handed off" })`Tasks`}
               </h3>
               {agents.map(({ task, agent, title, childThreadId, action }, index) => {
                 const isLast =
@@ -313,7 +313,9 @@ function BackgroundWorkDetailsContent(
           {other.length > 0 ? (
             <section
               aria-label={
-                other.every((row) => row.task.kind === "command") ? gt`Commands` : gt`Tasks`
+                other.every((row) => row.task.kind === "command")
+                  ? gt`Commands`
+                  : gt`Background tasks`
               }
             >
               {other.map(({ task, title, command, commandAsTitle, outputItemId, item }, index) => {

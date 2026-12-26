@@ -226,7 +226,7 @@ const SURFACE_DISABLED_REASONS = {
   pullRequest: msg("This thread's branch has no pull request yet."),
   pullRequests: msg("This thread has no linked items."),
   device: msg("Devices are only available from a thread."),
-  subagents: msg("This thread has no subagents yet."),
+  subagents: msg("This thread has no tasks yet."),
   sideChat: msg("Side chats start after the first message."),
 } as const;
 
@@ -254,7 +254,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
   pullRequest: msg("No pull request on this branch yet."),
   pullRequests: msg("No linked items available."),
   device: msg("Available from a thread."),
-  subagents: msg("No subagents in this thread yet."),
+  subagents: msg("No tasks in this thread yet."),
   sideChat: msg("Available after the first message."),
 } as const;
 
@@ -482,8 +482,8 @@ function RightPanelEmptyState(props: {
     ...(props.onAddSubagents
       ? [
           {
-            label: msg("Subagents"),
-            description: msg("Watch and open subagents running for this thread."),
+            label: msg({ context: "work an agent handed off" })`Tasks`,
+            description: msg("Watch and open tasks running for this thread."),
             icon: Bot,
             shortcut: "A",
             available: props.subagentsAvailable,
@@ -598,7 +598,7 @@ function RightPanelEmptyState(props: {
           {actions.map((action) =>
             action.available ? (
               <div
-                key={action.label}
+                key={messages(action.label)}
                 className="group relative"
                 onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
                 onMouseLeave={() =>
@@ -660,7 +660,7 @@ function RightPanelEmptyState(props: {
               </div>
             ) : (
               <DisabledReasonTooltip
-                key={action.label}
+                key={messages(action.label)}
                 reason={action.disabledReason}
                 trigger={
                   <div
@@ -708,7 +708,7 @@ function surfaceTitle(
     case "pull-requests":
       return resolve(msg("Linked items"));
     case "subagents":
-      return resolve(msg("Subagents"));
+      return resolve(msg({ context: "work an agent handed off" })`Tasks`);
     case "assistant-details":
       return resolve(msg({ context: "thread role" })`Assistant`);
     case "issue":
@@ -1479,7 +1479,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     ...(props.onAddSubagents
       ? [
           {
-            label: msg("Subagents"),
+            label: msg({ context: "work an agent handed off" })`Tasks`,
             icon: Bot,
             shortcut: "A",
             available: props.subagentsAvailable === true,
@@ -1919,7 +1919,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                       const Icon = action.icon;
                       if (action.label === "Browser" && action.available) {
                         return (
-                          <MenuSub key={action.label}>
+                          <MenuSub key={messages(action.label)}>
                             <MenuSubTrigger
                               className="[&>svg:last-child]:ms-0"
                               aria-keyshortcuts={action.shortcut}
@@ -1959,7 +1959,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                       }
                       return (
                         <SurfaceMenuItem
-                          key={action.label}
+                          key={messages(action.label)}
                           available={action.available}
                           disabledReason={action.disabledReason}
                           shortcut={action.shortcut}

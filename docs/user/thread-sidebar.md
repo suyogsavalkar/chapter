@@ -88,9 +88,9 @@ To have an assistant work in an existing project, choose **New assistant** from 
 
 An assistant keeps its name until you rename it. It stays active even after a quiet scheduled run. It can delegate work to separate threads, which can still settle normally. On desktop, point at an assistant's row and use its arrow to list its tasks. A task opens in the right panel, beside the assistant's chat. Creating an assistant doesn't start a recurring task or keep a model running.
 
-An assistant's chat leaves out coding tools: Git, pull requests, diffs, the terminal, devices, opening the folder in an editor, and the model's reasoning options. Files, the browser, attachments, voice, the model and permissions stay. To bring the tools back for one assistant, choose **Show coding tools** from its thread menu or the command palette. On mobile it's in the menu under the thread's title and in the model settings too. **Hide coding tools** puts them away again. This changes only what you see on that device: running terminals keep running, and what the assistant is allowed to do stays the same.
+An assistant's chat leaves out coding tools: Git, pull requests, diffs, the terminal, devices, opening the folder in an editor, and the model's speed and context options. Files, the browser, attachments, voice and permissions stay, and the model picker moves to the assistant's details. To bring the tools back for one assistant, choose **Show coding tools** from its thread menu or the command palette. On mobile it's in the menu under the thread's title and in the model settings too. **Hide coding tools** puts them away again. This changes only what you see on that device: running terminals keep running, and what the assistant is allowed to do stays the same.
 
-To see an assistant's model, tasks and files in one place, open **Assistant** in the right panel, or **Assistant details** from the menu in the chat on mobile. You can rename it there too.
+To change an assistant's model, reasoning effort or cover, or to open its files, open **Assistant** in the right panel, or **Assistant details** from the menu in the chat on mobile. While coding tools are hidden, that is where the model picker is, and typing `/model` opens it. On mobile, permissions are in the model settings there. Delegated work is under **Tasks**. To rename an assistant, right-click it in the sidebar, or long-press it in the thread list on mobile.
 
 Choose **Convert to regular thread** to make settling and snoozing available again. You can also archive an assistant and restore it later.
 
@@ -134,7 +134,7 @@ An agent can also designate a PR for review when it launches a dedicated thread.
 ## Usage limits, subagents, and thread details
 
 - **Usage limits**: When a provider hits a rate/usage limit (**Limited**), press **Resume** in an empty composer after reset (or send a message). If the provider reports a reset time, choose **Resume at reset** or **Snooze until reset**—or enable defaults in **Settings → Threads** (**Resume after usage limits** / **Snooze until limits reset**). If the provider refuses a scheduled resume without giving a new reset time, Chapter retries after 2, 5, and 15 minutes. Choose **Cancel auto-resume** or stop the thread to cancel the next retry.
-- **Subagents**: Follow delegated work in the conversation or tap the agent count beside the collapsed work duration on mobile. On web and desktop, you can also use **Lineage** or the right panel's **Subagents** tab. With proactive panels enabled, the tab opens automatically when a new subagent starts. After you dismiss it, it stays closed until another subagent starts or you reopen it. Stopping a parent thread also stops its delegated subagents. Subagents started internally by the provider are read-only. Message the parent thread instead.
+- **Subagents**: Follow delegated work in the conversation or tap the agent count beside the collapsed work duration on mobile. On web and desktop, you can also use **Lineage** or the right panel's **Tasks** tab. With proactive panels enabled, the tab opens automatically when a new subagent starts. After you dismiss it, it stays closed until another subagent starts or you reopen it. Stopping a parent thread also stops its delegated subagents. Subagents started internally by the provider are read-only. Message the parent thread instead.
 - **Running dev servers** (web/desktop): The thread details card lists local servers started by the thread's terminals or Claude agent with their ports. Click one to open it in the browser panel, or **Stop** to end it (macOS/Linux only).
 - **Customize thread details**: Right-click the thread details card or open **Settings → Appearance → Thread details** to show or hide rows. [Git actions](./source-control.md#show-git-actions) is hidden by default on web and desktop.
 
@@ -145,7 +145,7 @@ On web and desktop, subagents, side chats, and [threads on linked machines](./re
 ![The right panel, highlighted, open beside a thread. Its + button opens a new tab: Browser, Terminal, Files, Diff, Pull request, Linked items, Device, or Side chat](./images/right-panel.webp)
 
 - Hold `Cmd`/`Ctrl` while clicking (or middle-click) to open in the main view instead.
-- Change the default in **Settings → Chat → Open subagents and side chats in**.
+- Change the default in **Settings → Chat → Open tasks and side chats in**.
 - From a right-panel tab, choose **Open in main view** to promote it.
 - On mobile, they open in the inspector where available, or full screen otherwise.
 

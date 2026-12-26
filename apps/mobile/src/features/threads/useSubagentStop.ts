@@ -57,7 +57,7 @@ export function useSubagentStop(props: {
     props.subagent?.workflow?.name ??
     (props.subagent !== null
       ? resolveSubagentRowPresentation(props.subagent, false, messages).title
-      : props.childShell?.title?.trim() || gt`Subagent`);
+      : props.childShell?.title?.trim() || gt({ context: "one piece of handed-off work" })`Task`);
   const stop = async () => {
     setPhase("stopping");
     const result = await (
@@ -66,7 +66,7 @@ export function useSubagentStop(props: {
         : interruptTurn({ environmentId: props.environmentId, input: target.input })
     ).finally(() => setPhase("idle"));
     if (result._tag === "Failure") {
-      Dialog.alert(workflow ? gt`Could not stop workflow` : gt`Could not stop agent`);
+      Dialog.alert(workflow ? gt`Could not stop workflow` : gt`Could not stop task`);
     }
   };
 
@@ -76,14 +76,14 @@ export function useSubagentStop(props: {
         ? gt`Stopping workflow ${{ label }}`
         : gt`Stop workflow ${{ label }}`
       : stopping
-        ? gt`Stopping agent ${{ label }}`
-        : gt`Stop agent ${{ label }}`,
+        ? gt`Stopping task ${{ label }}`
+        : gt`Stop task ${{ label }}`,
     disabled: busy,
     onPress: () => {
       if (busy) return;
       setPhase("confirming");
       Dialog.confirm({
-        title: workflow ? gt`Stop workflow?` : gt`Stop agent?`,
+        title: workflow ? gt`Stop workflow?` : gt`Stop task?`,
         message: workflow ? gt`Every running agent in ${{ label }} stops.` : gt`Stop ${{ label }}?`,
         confirmText: gt({ context: "verb, confirm button" })`Stop`,
         destructive: true,

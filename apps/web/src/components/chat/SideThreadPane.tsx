@@ -82,13 +82,13 @@ export function SubagentPaneHeader(props: {
             <Button
               variant="ghost-muted"
               size="icon-xs"
-              aria-label={gt`Back to subagents`}
+              aria-label={gt`Back to tasks`}
               onClick={props.onBackToSubagents}
             >
               <ArrowLeftIcon />
             </Button>
           }
-          label={gt`Back to subagents`}
+          label={gt`Back to tasks`}
           side="bottom"
         />
       ) : null}
@@ -305,9 +305,7 @@ export default function SideThreadPane(props: {
       toastManager.add({
         type: "error",
         title:
-          stopTarget.kind === "workflow"
-            ? gt`Could not stop workflow`
-            : gt`Could not stop subagent`,
+          stopTarget.kind === "workflow" ? gt`Could not stop workflow` : gt`Could not stop task`,
       });
     }
   };
@@ -334,7 +332,7 @@ export default function SideThreadPane(props: {
     thread === null
       ? isSideChat
         ? gt`Side chat`
-        : gt`Subagent`
+        : gt({ context: "one piece of handed-off work" })`Task`
       : isSideChat
         ? thread.title
         : formatSubagentDisplayTitle(thread.title);
@@ -429,9 +427,7 @@ export default function SideThreadPane(props: {
                       variant="ghost-muted"
                       size="icon-xs"
                       aria-label={
-                        stopTarget.kind === "workflow"
-                          ? gt`Stop entire workflow`
-                          : gt`Stop subagent`
+                        stopTarget.kind === "workflow" ? gt`Stop entire workflow` : gt`Stop task`
                       }
                       disabled={stopping}
                       onClick={() => void stopSubagent()}
@@ -444,11 +440,7 @@ export default function SideThreadPane(props: {
                     </Button>
                   }
                   label={
-                    stopTarget.kind === "workflow" ? (
-                      <T>Stop entire workflow</T>
-                    ) : (
-                      <T>Stop subagent</T>
-                    )
+                    stopTarget.kind === "workflow" ? <T>Stop entire workflow</T> : <T>Stop task</T>
                   }
                   side="bottom"
                 />

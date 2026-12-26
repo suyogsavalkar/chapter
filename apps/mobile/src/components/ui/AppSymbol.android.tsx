@@ -272,6 +272,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   magnifyingglass: IconSearch,
   mic: IconMicrophone,
   paintbrush: IconPalette,
+  paintpalette: IconPalette,
   pencil: IconPencil,
   "pencil.circle": IconPencil,
   "person.crop.circle": IconUserCircle,

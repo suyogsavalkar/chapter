@@ -1078,7 +1078,6 @@ function ThreadRouteContent(
         active={inspectorMode === "assistant"}
         environmentId={environmentId}
         threadId={ThreadId.make(threadId)}
-        onOpenTasks={handleOpenAgentsInspector}
         onOpenFiles={selectedThreadCwd === null ? undefined : handleOpenFilesInspector}
       />
     ) : null;
@@ -1611,7 +1610,7 @@ function ThreadRouteContent(
   if (hasSubagents && !props.inspectorPresentation) {
     activityItems.push({
       id: "thread-agents",
-      title: gt`Agents`,
+      title: gt({ context: "work an agent handed off" })`Tasks`,
       icon: "person.2",
       onPress: handleOpenAgentsInspector,
     });
@@ -1814,6 +1813,9 @@ function ThreadRouteContent(
         onResumeQueue={composer.canResume && missingWorkspace === null ? handleResumeQueue : null}
         onSendMessage={composer.onSendMessage}
         offersSideChat={composer.sideChatUnavailableReason === null}
+        modelPickerInDetails={
+          isAssistantThread(selectedThread) && !showCodingTools && !props.inspectorPresentation
+        }
         onSendCommand={composer.onSendCommand}
         onReconnectEnvironment={handleReconnectEnvironment}
         canSwitchThreadProvider={composer.canSwitchThreadProvider}

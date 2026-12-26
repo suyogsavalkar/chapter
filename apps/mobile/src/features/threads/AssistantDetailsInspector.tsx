@@ -4,45 +4,52 @@ import {
 } from "@t3tools/client-runtime/assistant-cover";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { AssistantCover } from "@t3tools/contracts/assistantCover";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
-import { msg, part, plural, useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useState } from "react";
+import { msg, useGT, useMessages } from "gt-react-native";
+import { StackActions, useNavigation } from "@react-navigation/native";
+import { type ReactNode, use, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AssistantAvatar, type AssistantAvatarProps } from "../../components/AssistantAvatar";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { ComposerModelControl } from "../../components/ComposerModelControl";
 import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { groupedListInsets } from "../../components/ui/listMetrics";
 import { ListRow } from "../../components/ui/ListRow";
-import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListSection } from "../../components/ui/ListSection";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetPane } from "../../components/ui/SheetPane";
+import { buildModelOptions, serverConfigForCwd } from "../../lib/modelOptions";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useSetShowCodingTools, useShowCodingTools } from "../../state/assistant-coding-tools";
-import { useEnvironmentServerConfig, useProject, useQuietThreadShell } from "../../state/entities";
+import {
+  useEnvironmentServerConfig,
+  useProject,
+  useQuietThreadShell,
+  useThreadReportedModelSelection,
+} from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useComposerDraftSettings } from "../../state/use-composer-drafts";
 import { AssistantCoverEditor } from "../assistants/AssistantCoverEditor";
-import { useThreadListActions } from "../home/useThreadListActions";
-import { useThreadHasSubagents } from "./ThreadAgentsSheet";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 
 export interface AssistantCoverEditorProps {
   readonly threadRef: ScopedThreadRef;
@@ -53,7 +60,6 @@ export interface AssistantCoverEditorProps {
 interface AssistantDetailsInspectorProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  readonly onOpenTasks: () => void;
   /** Absent while the assistant has no folder to browse. */
   readonly onOpenFiles?: (() => void) | undefined;
   readonly renderAvatar?: ((props: AssistantAvatarProps) => ReactNode) | undefined;
@@ -176,26 +182,12 @@ function AssistantDetails(
 ) {
   const { environmentId, threadId, thread } = props;
   const gt = useGT();
-  const m = useMessages();
   const threadRef = { environmentId, threadId };
-  const { renameThread } = useThreadListActions();
-  const canRename = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const showCodingTools = useShowCodingTools(thread);
   const setShowCodingTools = useSetShowCodingTools();
   const project = useProject(scopeProjectRef(environmentId, thread.projectId));
-  const hasTasks = useThreadHasSubagents(threadRef);
-  const running = thread.runningSubagentCount ?? 0;
-
-  const instanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  const provider = useEnvironmentServerConfig(environmentId)?.providers.find(
-    (entry) => entry.instanceId === instanceId,
-  );
-  const { modelLabel } = resolveSubagentMetadata(
-    { model: thread.modelSelection.model, provider },
-    m,
-  );
   const avatar: AssistantAvatarProps = { threadRef, size: "panel" };
-  const folder = thread.worktreePath ?? project?.workspaceRoot;
+  const folder = thread.worktreePath ?? project?.workspaceRoot ?? null;
 
   return (
     <>
@@ -208,58 +200,16 @@ function AssistantDetails(
         >
           {thread.title}
         </Text>
-        <View className="flex-row flex-wrap justify-center gap-2">
-          {canRename ? (
-            <Button
-              size="compact"
-              icon="pencil"
-              label={gt({ context: "verb, thread action" })`Rename`}
-              onPress={() => renameThread(thread)}
-            />
-          ) : null}
-          <Button
-            size="compact"
-            icon="paintbrush"
-            label={gt`Edit cover`}
-            disabled={props.onEditCover === undefined}
-            onPress={() => props.onEditCover?.()}
-          />
-        </View>
+        <Button
+          size="compact"
+          icon="paintpalette"
+          label={gt`Edit cover`}
+          disabled={props.onEditCover === undefined}
+          onPress={() => props.onEditCover?.()}
+        />
       </View>
       <ListSection title={gt`Provider and model`}>
-        <ListRowLayout
-          leading={
-            provider ? (
-              <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={22} />
-            ) : undefined
-          }
-          label={modelLabel}
-          detail={provider ? resolveProviderInstanceDisplayName(provider) : undefined}
-        />
-      </ListSection>
-      <ListSection
-        title={gt`Tasks`}
-        footer={
-          hasTasks ? undefined : gt`No tasks yet. Work this assistant hands off shows up here.`
-        }
-      >
-        {hasTasks ? (
-          <ListRow
-            icon="person.2"
-            label={
-              running > 0
-                ? gt`${plural(
-                    { count: running },
-                    {
-                      one: part`${{ count: running }} task running`,
-                      other: part`${{ count: running }} tasks running`,
-                    },
-                  )}`
-                : gt`View tasks`
-            }
-            onPress={props.onOpenTasks}
-          />
-        ) : null}
+        <AssistantModelRow thread={thread} cwd={folder} showCodingTools={showCodingTools} />
       </ListSection>
       <ListSection title={gt`Workspace`} separated>
         {project && folder && props.onOpenFiles ? (
@@ -274,10 +224,65 @@ function AssistantDetails(
           icon="chevron.left.forwardslash.chevron.right"
           label={gt`Show coding tools`}
           description={gt`Changes, terminal and pull requests in this chat.`}
+          oneLine
+          oneLineLabel
           value={showCodingTools}
           onValueChange={(show) => setShowCodingTools(thread, show)}
         />
       </ListSection>
     </>
+  );
+}
+
+/** The composer's model control, opening the same settings sheet the composer opens. */
+function AssistantModelRow(props: {
+  readonly thread: EnvironmentThreadShell;
+  readonly cwd: string | null;
+  readonly showCodingTools: boolean;
+}) {
+  const { thread } = props;
+  const { environmentId, id: threadId } = thread;
+  const navigation = useNavigation();
+  const closeInspectorSheet = use(InspectorSheetContext);
+  const cardColor = useAppearancePreferences().themeVariables["--color-grouped-card"];
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const serverConfig = serverConfigForCwd(useEnvironmentServerConfig(environmentId), props.cwd);
+  const reportedSelection = useThreadReportedModelSelection({ environmentId, threadId });
+  const draftKey = scopedThreadKey(environmentId, threadId);
+  // A pick on another provider waits in the draft until the next message.
+  const selection = useComposerDraftSettings(draftKey).modelSelection ?? thread.modelSelection;
+  const modelOption =
+    buildModelOptions(serverConfig, selection, selection.instanceId, thread.projectId).find(
+      (option) => option.selection.model === selection.model,
+    ) ?? null;
+  const openSettings = () => {
+    const present = () =>
+      navigation.dispatch(
+        StackActions.push("ThreadSettingsSheet", {
+          environmentId,
+          threadId,
+          draftKey,
+        } satisfies ExistingThreadSettingsRouteParams),
+      );
+    if (closeInspectorSheet === null) present();
+    else closeInspectorSheet(present);
+  };
+  return (
+    <View className="min-h-14 flex-row items-center px-2">
+      <ComposerModelControl
+        size="large"
+        modelOption={modelOption}
+        selection={selection}
+        provider={
+          serverConfig?.providers.find((entry) => entry.instanceId === selection.instanceId)?.driver
+        }
+        reportedSelection={reportedSelection}
+        showCodingOptions={props.showCodingTools}
+        prompt=""
+        surfaceColor={cardColor}
+        disabled={!canOperate}
+        onPress={openSettings}
+      />
+    </View>
   );
 }

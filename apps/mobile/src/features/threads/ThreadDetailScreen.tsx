@@ -373,6 +373,8 @@ export interface ThreadDetailScreenProps {
   readonly onResumeQueue: (() => Promise<void>) | null;
   readonly missingWorkspace?: ReturnType<typeof useMissingWorkspace>;
   readonly offersSideChat: boolean;
+  /** The assistant's details, which this screen can open, hold its model picker. */
+  readonly modelPickerInDetails?: boolean;
   readonly onSendMessage: (
     followUp?: ActiveTurnComposerAction,
     beforeDispatch?: (
@@ -2331,6 +2333,7 @@ function ThreadDetailBody(
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
                         showCodingTools={showCodingTools}
+                        modelPickerInDetails={props.modelPickerInDetails === true}
                         reportedModelSelection={reportedModelSelection}
                         editorRef={composerEditorRef}
                         promptSuggestion={

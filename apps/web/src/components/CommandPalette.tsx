@@ -1922,8 +1922,8 @@ function OpenCommandPaletteDialog(props: {
     actionItems.push({
       kind: "action",
       value: "action:open-thread-subagents",
-      searchTerms: ["subagents", "agents", "lineage", "delegated", "children", "panel"],
-      title: gt`Show subagents`,
+      searchTerms: ["tasks", "subagents", "agents", "lineage", "delegated", "children", "panel"],
+      title: gt`Show tasks`,
       disabled: !hasSubagents,
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
@@ -1934,7 +1934,7 @@ function OpenCommandPaletteDialog(props: {
       actionItems.push({
         kind: "action",
         value: "action:open-assistant-details",
-        searchTerms: ["assistant", "details", "rename", "avatar", "cover", "model", "panel"],
+        searchTerms: ["assistant", "details", "avatar", "cover", "model", "panel"],
         title: gt`Show assistant details`,
         icon: <BriefcaseBusinessIcon className={ITEM_ICON_CLASS} />,
         run: async () => {

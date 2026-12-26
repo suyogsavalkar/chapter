@@ -37,16 +37,16 @@ export function NativeChildWorkDialog(props: {
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
         <ListTreeIcon />
         <span className="@max-[420px]/composer-surface:sr-only">
-          <T>Subagent work</T>
+          <T>Task work</T>
         </span>
       </Button>
       <DialogPopup className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            <T>Subagent work</T>
+            <T>Task work</T>
           </DialogTitle>
           <DialogDescription>
-            <T>Read only. These subagents cannot take messages.</T>
+            <T>Read only. These tasks cannot take messages.</T>
           </DialogDescription>
         </DialogHeader>
         {open ? <NativeChildWorkContent {...props} /> : null}
@@ -77,7 +77,7 @@ function NativeChildWorkContent(props: {
           </p>
         ) : children.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            <T>The provider has no record of which subagents this call started.</T>
+            <T>The provider has no record of which tasks this call started.</T>
           </p>
         ) : (
           children.map((child) => <NativeChild key={child.conversationId} child={child} />)

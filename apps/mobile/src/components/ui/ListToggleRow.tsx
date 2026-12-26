@@ -28,6 +28,8 @@ export function ListToggleRow(
       label={props.label}
       description={props.description}
       disabled={props.disabled}
+      oneLine={props.oneLine}
+      oneLineLabel={props.oneLineLabel}
       accessory={
         props.value === null ? (
           <Pressable

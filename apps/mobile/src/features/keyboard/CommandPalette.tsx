@@ -539,7 +539,11 @@ export function CommandPalette(props: {
     if (activeThreadRef) {
       const threadActions = [
         ["files", gt`Go to file`, ["open", "files", "browse", "search"]],
-        ["agents", gt`Agents`, ["subagents", "agents", "workers"]],
+        [
+          "agents",
+          gt({ context: "work an agent handed off" })`Tasks`,
+          ["tasks", "subagents", "agents", "workers"],
+        ],
         ...(showCodingTools
           ? ([
               ["terminal", gt`Open terminal`, ["shell", "console"]],
