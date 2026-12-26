@@ -1,19 +1,16 @@
 import { NATIVE_WORKSPACE_COLUMNS_SUPPORTED } from "../native/NativeWorkspaceColumns";
 import Constants from "expo-constants";
-import { Image } from "expo-image";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 
 import { AppText as Text } from "./ui/AppText";
-import { SKIP_LOGO_SOURCE } from "./brandAssets";
 import { IPAD_HOME_TITLE_OFFSET } from "../lib/layoutMetrics";
 import { resolveMobileStageLabel } from "../lib/mobileBranding";
 import { useAndroidControlSizing } from "./ui/useAndroidControlSizing";
 
 const BRAND_MAX_FONT_SCALE = 1.4;
 const WORDMARK = "Chapter";
-const LOGO_ASPECT_RATIO = 1072 / 1001;
 
 export function brandTitleOffset(): number {
   if (Platform.OS !== "ios") return 0;
@@ -55,18 +52,12 @@ export function CompactBrandTitle(
         props.fit && { flexShrink: 0 },
       ]}
     >
-      <Image
-        source={SKIP_LOGO_SOURCE}
-        accessible={false}
-        accessibilityIgnoresInvertColors
-        style={{ height: Math.round(24 * scale), aspectRatio: LOGO_ASPECT_RATIO }}
-      />
-      {/* A logo beside a fixed-size wordmark: it may grow with Dynamic Type, not crowd the bar. */}
+      {/* It may grow with Dynamic Type, not crowd the bar. */}
       <Text
         allowFontScaling={props.allowFontScaling}
         maxFontSizeMultiplier={BRAND_MAX_FONT_SCALE}
-        className="font-t3-medium text-foreground"
-        style={{ fontSize: 21 * scale, letterSpacing: -0.5 * scale }}
+        className="font-t3-display text-foreground"
+        style={{ fontSize: 24 * scale, letterSpacing: -0.5 * scale }}
       >
         {WORDMARK}
       </Text>

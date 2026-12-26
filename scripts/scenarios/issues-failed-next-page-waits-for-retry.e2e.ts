@@ -115,7 +115,7 @@ test(
       // A local simulator keeps the last run's pairing.
       await app.clearState().catch(() => {});
       await t3.open();
-      await screen.getByRole("button", "More").tap({ timeout: 120_000 });
+      await screen.getByRole("button", "Settings").tap({ timeout: 120_000 });
       await screen.getByRole("button", "Issues").tap();
       await screen.getByRole("button", /Release check 60,/).waitFor({ timeout: 60_000 });
 

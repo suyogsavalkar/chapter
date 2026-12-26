@@ -292,14 +292,14 @@ it("aligns split-view floating compose FAB with listPaneWidth and avoids doublin
           sidebar: true,
           paneWidth,
           reserveSafeAreaBottom: true,
-          onStartNewTask: () => undefined,
+          onNewAssistant: () => undefined,
         },
         createElement(
           AndroidHomeFabLayout,
           {
             disabled: true,
             reserveSafeAreaBottom: true,
-            onStartNewTask: () => undefined,
+            onNewAssistant: () => undefined,
           },
           createElement(Probe),
         ),
@@ -319,7 +319,7 @@ it("aligns split-view floating compose FAB with listPaneWidth and avoids doublin
   expect(fabContainer?.style.right).toBeUndefined();
   expect(mocks.renderedPressables).toContainEqual(
     expect.objectContaining({
-      accessibilityLabel: "New thread",
+      accessibilityLabel: "New assistant",
       style: expect.objectContaining({ right: 0, width: expectedMetrics.height }),
     }),
   );
@@ -360,7 +360,7 @@ it("hides the Android compose FAB while the soft keyboard is visible without dro
           sidebar: true,
           paneWidth,
           reserveSafeAreaBottom: true,
-          onStartNewTask: () => undefined,
+          onNewAssistant: () => undefined,
         },
         createElement(Probe),
       ),

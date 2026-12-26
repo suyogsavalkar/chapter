@@ -1,7 +1,5 @@
 import Constants from "expo-constants";
 
-export const SKIP_LOGO_SOURCE = require("../../../../assets/skip/skip-logo.png");
-
 const appVariant = Constants.expoConfig?.extra?.appVariant;
 
 export const CHAPTER_BRAND_MARK_SOURCE =

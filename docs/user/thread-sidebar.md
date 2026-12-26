@@ -6,12 +6,12 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 Use **Search** at the top of the list to find a thread by title, branch, project, or message.
 
-On web and desktop, a project or environment filter you saved in an earlier version still applies. Click its label under Search to show everything again.
+A project or environment filter you saved in an earlier version still applies. To show everything again, click its label under Search on web and desktop, or choose **Show all threads** on mobile.
 
 ## Start a thread
 
 - **Web and desktop**: Choose **New thread** in the command palette (`Cmd/Ctrl+K`), or press `mod+n` in the desktop app (`mod+shift+o` also works in a browser). The project picker opens when you have multiple open projects. Press `mod+shift+n` to start in the current project. To reuse an existing worktree, choose **New thread in this worktree** from the branch toolbar.
-- **Mobile**: **New thread** uses the current, filtered, or last-opened project. Disable **Settings → General → Use last project** to pick every time.
+- **Mobile**: Choose **New thread** above the list, or in the list's options menu on Android and iPad. It uses the current, filtered, or last-opened project. Disable **Settings → General → Use last project** to pick every time.
 - **Defaults**: New threads inherit your last model and mode unless the project sets its own model default.
 
 ### Start without a project

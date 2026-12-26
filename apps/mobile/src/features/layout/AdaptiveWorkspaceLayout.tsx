@@ -93,11 +93,13 @@ import {
   type WorkspaceDetailSheet,
 } from "./workspace/workspace-detail-selection";
 import { startOpeningDetail } from "./workspace/useSelectWorkspaceDetail";
+import { readAssistantEnvironments } from "./workspace/readAssistantEnvironments";
 import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "./workspace/WorkspaceTabsContext";
 import { HomeListOptionsProvider } from "../home/home-list-options";
+import { startNewAssistant } from "../home/startNewAssistant";
 import { buildHomeProjectScopes, resolveHomeProjectFilterScope } from "../home/homeThreadList";
 import {
   newTaskDestination,
@@ -232,6 +234,7 @@ function useStableActions(actions: Required<AdaptiveWorkspaceActions>): Adaptive
   });
   const [stable] = useState((): AdaptiveWorkspaceActions => ({
     startNewTask: () => latest.current.startNewTask(),
+    startNewAssistant: () => latest.current.startNewAssistant(),
     selectDetail: (detail, sheet) => latest.current.selectDetail(detail, sheet),
     registerWorkspaceInspector: (content, routeKey, revealKey) =>
       latest.current.registerWorkspaceInspector(content, routeKey, revealKey),
@@ -620,7 +623,7 @@ function AdaptiveWorkspaceLayoutContent(
   const compactAndroidSettings =
     Platform.OS === "android" && androidSettingsOpen && !layout.usesSplitView;
   // Reads the open page when pressed, so the layout context doesn't change on every navigation.
-  const handleStartNewTask = () => {
+  const readCreationContext = () => {
     const state = rootStackState(navigation);
     const currentRoute = workspaceRoutesOf(
       state?.routes.slice(0, state.index + 1) ?? [],
@@ -652,6 +655,32 @@ function AdaptiveWorkspaceLayoutContent(
       projects,
       { selectedProjectKey: listFilters?.projectKey ?? null, projectGroupingMode },
     );
+    return { environmentId, projectId, saved, environments, listEnvironmentId, filteredScope };
+  };
+  const handleStartNewAssistant = () => {
+    const { environmentId, projectId, environments, listEnvironmentId, filteredScope } =
+      readCreationContext();
+    const projectRefs = filteredScope?.projectRefs ?? null;
+    void startNewAssistant({
+      environments: readAssistantEnvironments(
+        environmentId ? EnvironmentId.make(environmentId) : null,
+        environments,
+      ),
+      environmentId: listEnvironmentId,
+      projectRefs,
+      preferred: [
+        ...(projectRefs ?? []),
+        environmentId && projectId
+          ? { environmentId: EnvironmentId.make(environmentId), projectId }
+          : null,
+      ],
+      addProject: () => navigation.dispatch(CommonActions.navigate("AddProject")),
+      openThread: handleSelectDetail,
+    });
+  };
+  const handleStartNewTask = () => {
+    const { environmentId, projectId, saved, environments, listEnvironmentId, filteredScope } =
+      readCreationContext();
     const connectedEnvironmentIds = new Set(
       environments
         .filter((environment) => environment.connectionState === "connected")
@@ -970,6 +999,7 @@ function AdaptiveWorkspaceLayoutContent(
 
   const actions = useStableActions({
     startNewTask: handleStartNewTask,
+    startNewAssistant: handleStartNewAssistant,
     selectDetail: handleSelectDetail,
     registerWorkspaceInspector,
     setPrimarySidebarSearchQuery,
@@ -1079,7 +1109,7 @@ function AdaptiveWorkspaceLayoutContent(
             {floatingTabsEnabled && !workspacePage ? (
               <FloatingWorkspaceTabs
                 paneWidth={layout.listPaneWidth}
-                onNewThread={handleStartNewTask}
+                onNewAssistant={handleStartNewAssistant}
                 onSelect={revealPrimarySidebar}
               />
             ) : null}
@@ -1134,7 +1164,7 @@ function AdaptiveWorkspaceLayoutContent(
                   reserveSafeAreaBottom={
                     compactAndroidSettings || (layout.usesSplitView && workspacePage)
                   }
-                  onStartNewTask={handleStartNewTask}
+                  onNewAssistant={handleStartNewAssistant}
                 >
                   <View className="flex-1">
                     <PaneContext value="content">
@@ -1148,10 +1178,10 @@ function AdaptiveWorkspaceLayoutContent(
                 <FloatingWorkspaceTabs
                   paneWidth={layout.usesSplitView ? (layout.listPaneWidth ?? undefined) : undefined}
                   fillWidth={compactAndroidSettings}
-                  onNewThread={handleStartNewTask}
+                  onNewAssistant={handleStartNewAssistant}
                 />
               ) : compactAndroidSettings ? (
-                <AndroidWorkspaceNavigation onNewThread={handleStartNewTask} />
+                <AndroidWorkspaceNavigation onNewAssistant={handleStartNewAssistant} />
               ) : null}
             </WorkspaceSettledContentWidthContext>
           </WorkspaceContentWidthContext>
@@ -1194,7 +1224,7 @@ function AdaptiveWorkspaceLayoutContent(
           ]}
         >
           <AndroidWorkspaceNavigation
-            onNewThread={handleStartNewTask}
+            onNewAssistant={handleStartNewAssistant}
             rail
             onSelect={revealPrimarySidebar}
             onOverlayChange={setRailOverlay}

@@ -8,6 +8,8 @@ export interface MobileFontFamilies {
   readonly medium: string;
   readonly semibold: string;
   readonly bold: string;
+  /** Titles. The default pairs with Urbanist; a picked system font covers titles too. */
+  readonly display: string;
 }
 
 const SYSTEM_FAMILY = Platform.OS === "ios" ? "System" : "sans-serif";
@@ -23,12 +25,14 @@ export const MOBILE_FONT_FAMILIES: Readonly<Record<MobileFontId, MobileFontFamil
     medium: SYSTEM_FAMILY,
     semibold: SYSTEM_SEMIBOLD_FAMILY,
     bold: SYSTEM_FAMILY,
+    display: SYSTEM_FAMILY,
   },
   "dm-sans": {
     regular: "DMSans-Regular",
     medium: "DMSans-Medium",
     semibold: "DMSans-Bold",
     bold: "DMSans-Bold",
+    display: "Urbanist-Bold",
   },
 };
 
@@ -37,7 +41,7 @@ export const MOBILE_MONO_FONT_FAMILIES: Readonly<Record<MobileMonoFontId, string
   meslo: "MesloLGS-NF-Regular",
 };
 
-export const DEFAULT_MOBILE_FONT_ID: MobileFontId = Platform.OS === "ios" ? "system" : "dm-sans";
+export const DEFAULT_MOBILE_FONT_ID: MobileFontId = "dm-sans";
 export const DEFAULT_MOBILE_MONO_FONT_ID: MobileMonoFontId = "system";
 
 export function resolveMobileFontId(value: unknown): MobileFontId {
@@ -58,6 +62,7 @@ export function resolveFontFamilyVariables(
     "--font-medium": families.medium,
     "--t3-font-semibold": families.semibold,
     "--font-bold": families.bold,
+    "--t3-font-display": families.display,
     "--font-mono": MOBILE_MONO_FONT_FAMILIES[monoFontId],
   };
 }

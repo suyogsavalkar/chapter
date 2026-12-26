@@ -7,10 +7,7 @@ import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardComma
 import { getConnectionAwareBrandHeaderOptions } from "./brand-header-options";
 import { createWorkspaceListHeaderItems } from "./workspace-list-header-items";
 import { useRememberThreadSearch } from "../../home/useThreadSearchHistory";
-import {
-  workspaceListFilterIcon,
-  type WorkspaceListHeaderProps,
-} from "./WorkspaceListHeader.types";
+import { workspaceListMenuIcon, type WorkspaceListHeaderProps } from "./WorkspaceListHeader.types";
 
 export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
   return props.sidebar ? <SidebarColumnHeader {...props} sidebar={props.sidebar} /> : null;
@@ -45,11 +42,11 @@ function SidebarColumnHeader(
     return true;
   });
   const items = createWorkspaceListHeaderItems({
-    filter: {
-      accessibilityLabel: gt`Filter threads`,
-      icon: workspaceListFilterIcon(props.filter.customized),
+    menu: {
+      accessibilityLabel: gt`Thread list options`,
+      icon: workspaceListMenuIcon(props.menu.filtered),
       title: gt`Thread list options`,
-      items: props.filter.items,
+      items: props.menu.items,
     },
     onOpenSettings: props.onOpenSettings,
     resolve: m,

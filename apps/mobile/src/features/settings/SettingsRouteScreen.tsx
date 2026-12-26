@@ -1,10 +1,14 @@
-import { overflowNavigationTabs } from "../layout/workspace/navigation-tab-order";
+import { sectionsOutsideTabBar } from "../layout/workspace/navigation-tab-order";
 import {
   NAVIGATION_TAB_ICONS,
   WORKSPACE_TAB_LABELS,
   useNavigationTabOrder,
   useHiddenNavigationTabs,
 } from "../layout/workspace/navigation-tabs";
+import {
+  DEVELOPER_DESTINATION_TITLES,
+  useDeveloperDestinations,
+} from "../layout/workspace/developer-destinations";
 import { currentWorkspaceSelections } from "../layout/workspace/workspace-selection-store";
 import { rememberedSettingsPage } from "../layout/workspace/workspace-tab-navigation";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
@@ -155,10 +159,10 @@ function SettingsList(props: {
   const bottomSafeArea = useNativeColumnLayoutMetrics()?.safeArea.bottom ?? insets.bottom;
   const workspace = useWorkspaceTabControls();
   const query = useWorkspaceTabsSelector((state) => state.tabs.settings.query) ?? "";
-  const overflowRows = useOverflowRows();
+  const sectionRows = useSectionRows();
   const groups = useSettingsGroups(props.accountRow);
   const sections = filterSettingsSections(
-    [{ id: "overflow-tabs", rows: overflowRows }, ...groups],
+    [{ id: "sections", rows: sectionRows }, ...groups],
     query,
     m,
   );
@@ -300,18 +304,26 @@ function useSettingsGroups(accountRow: SettingsListRow | null): SettingsListSect
   }));
 }
 
-function useOverflowRows(): SettingsListRow[] {
+function useSectionRows(): SettingsListRow[] {
   const m = useMessages();
   const order = useNavigationTabOrder();
   const hidden = useHiddenNavigationTabs();
+  const destinations = useDeveloperDestinations();
   const { layout } = useAdaptiveWorkspaceLayout();
-  const tabs =
-    Platform.OS === "android" && layout.usesSplitView ? [] : overflowNavigationTabs(order, hidden);
+  const capacity = Platform.OS === "android" && layout.usesSplitView ? 5 : 4;
   const selectTab = useSelectWorkspaceTab();
-  return tabs.map((tab) => ({
-    id: tab,
-    icon: NAVIGATION_TAB_ICONS[tab],
-    label: m(WORKSPACE_TAB_LABELS[tab]),
-    onPress: () => selectTab(tab),
-  }));
+  return sectionsOutsideTabBar(order, hidden, capacity).flatMap((tab): SettingsListRow[] => {
+    const destination = tab === "threads" || tab === "usage" ? null : tab;
+    if (destination !== null && !destinations.includes(destination)) return [];
+    return [
+      {
+        id: tab,
+        icon: NAVIGATION_TAB_ICONS[tab],
+        label: m(
+          destination ? DEVELOPER_DESTINATION_TITLES[destination] : WORKSPACE_TAB_LABELS[tab],
+        ),
+        onPress: () => selectTab(tab),
+      },
+    ];
+  });
 }

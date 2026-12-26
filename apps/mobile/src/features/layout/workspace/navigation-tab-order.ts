@@ -74,9 +74,11 @@ export function moveNavigationTab(
   return order;
 }
 
-/** Developer sections start out of the tab bar; a saved choice, even an empty one, wins. */
+/** These start in Settings instead of the tab bar; a saved choice, even an empty one, wins. */
+const DEFAULT_HIDDEN_TABS: readonly NavigationTab[] = [...SHARED_SLOT_TABS, "usage"];
+
 export function resolveHiddenNavigationTabs(
-  saved: readonly unknown[] = SHARED_SLOT_TABS,
+  saved: readonly unknown[] = DEFAULT_HIDDEN_TABS,
 ): readonly NavigationTab[] {
   return [...new Set(saved.filter(isNavigationTab))];
 }
@@ -102,13 +104,19 @@ export function visibleNavigationTabs(
   return enabledNavigationTabs(saved, hidden).slice(0, capacity);
 }
 
-export function overflowNavigationTabs(saved?: readonly unknown[], hidden?: readonly unknown[]) {
-  return enabledNavigationTabs(saved, hidden).slice(4);
+/** Every section the tab bar leaves out, for Settings to list, so none is out of reach. */
+export function sectionsOutsideTabBar(
+  saved?: readonly unknown[],
+  hidden?: readonly unknown[],
+  capacity?: number,
+) {
+  const shown = visibleNavigationTabs(saved, hidden, capacity);
+  return WORKSPACE_SECTIONS.filter((tab) => !shown.includes(tab));
 }
 
 /**
- * The highlighted tab. Settings lists the enabled sections the tab bar has no room for. A hidden
- * section opens from the thread list's More menu, so the thread list stays lit for it.
+ * The highlighted tab. Settings stands for the enabled sections the tab bar has no room for. A
+ * hidden section mostly opens from a link in a thread, so the thread list stays lit for it.
  */
 export function highlightedNavigationTab(
   enabled: readonly NavigationTab[],
@@ -139,7 +147,7 @@ export function selectedNavigationTab(
 
 /**
  * The tab a workspace starts on moves off a hidden section. Any other was opened on purpose, from
- * the list's More menu, a command or a link, so it stays even without a place in the tab bar.
+ * Settings, a command or a link, so it stays even without a place in the tab bar.
  */
 export function resolveSelectedNavigationTab(
   saved: readonly unknown[] | undefined,

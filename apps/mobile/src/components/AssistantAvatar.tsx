@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { AssistantCoverAvatar } from "../features/assistants/AssistantCoverAvatar";
-import { cn } from "../lib/cn";
 import { useQuietThreadShell } from "../state/entities";
 import { SkipMark } from "./SkipMark";
 
@@ -12,7 +11,7 @@ export type AssistantAvatarProps =
   | {
       /** Whose cover to draw. */
       readonly threadRef: ScopedThreadRef;
-      /** `row` is a list row's 40pt tile, `panel` the details screen's 120pt one. */
+      /** `row` is a list row's 48pt tile, `panel` the details screen's 120pt one. */
       readonly size: "row" | "panel";
       readonly children?: undefined;
     }
@@ -29,17 +28,15 @@ function AssistantCoverTile(props: {
   readonly size: "row" | "panel";
 }) {
   const thread = useQuietThreadShell(props.threadRef);
-  const pixelSize = props.size === "row" ? 40 : 120;
+  const pixelSize = props.size === "row" ? 48 : 120;
   return (
     <View
       nativeID={`assistant-avatar-${props.size}-${props.threadRef.threadId}`}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className={cn(
-        "shrink-0 items-center justify-center overflow-hidden border-continuous bg-subtle-strong",
-        props.size === "row" ? "rounded-xl" : "rounded-2xl",
-      )}
-      style={{ width: pixelSize, height: pixelSize }}
+      className="shrink-0 items-center justify-center overflow-hidden border-continuous bg-subtle-strong"
+      // The cover's own corners. A rounder tile would cut into its title.
+      style={{ width: pixelSize, height: pixelSize, borderRadius: pixelSize * 0.14 }}
     >
       {thread ? (
         <AssistantCoverAvatar
@@ -48,7 +45,7 @@ function AssistantCoverTile(props: {
           size={pixelSize}
         />
       ) : (
-        <SkipMark size={props.size === "row" ? 22 : 48} colorClassName="accent-icon" />
+        <SkipMark size={props.size === "row" ? 26 : 48} colorClassName="accent-icon" />
       )}
     </View>
   );

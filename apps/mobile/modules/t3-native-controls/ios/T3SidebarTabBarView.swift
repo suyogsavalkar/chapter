@@ -107,7 +107,7 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     }
     configuration.cornerStyle = .capsule
     configuration.baseForegroundColor = .label
-    configuration.image = tabIcon(UIImage(systemName: "square.and.pencil"))
+    configuration.image = tabIcon(UIImage(systemName: "plus"))
     composeButton.configuration = configuration
   }
 

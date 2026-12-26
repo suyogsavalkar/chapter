@@ -39,7 +39,6 @@ import { WorkspaceNativeTabs } from "./workspace/WorkspaceNativeTabs.ios";
 import { WorkspaceTabDock } from "./workspace/WorkspaceTabDock";
 import { WORKSPACE_SECTIONS } from "./workspace/navigation-tab-order";
 import { workspaceUsesColumns } from "./workspace/workspace-tabs-state";
-import { useWorkspaceCompose } from "./workspace/useWorkspaceCompose";
 import { selectedIssueKeyOf } from "../issues/issueParams";
 import { isSettingsRoute, settingsOpenIn } from "../settings/settings-navigation";
 import { workspaceRoutesOf } from "./workspace-overlay-routes";
@@ -270,8 +269,6 @@ function WorkspaceColumns(
   const selectedTab = workspaceTabs?.state.selectedTab;
   const settingsOpen = workspaceTabs?.settingsOpen ?? false;
   const openNewTask = startNewTask;
-  // The cover detail rail needs room for thread tools above the fixed tabs.
-  const compose = useWorkspaceCompose();
   // Animating a detail change during prewarm can leave the columns at their pre-rotation size.
   // The page a tab opens with should also appear in place on first selection.
   const tabActivity = use(NativeWorkspaceTabActivityContext);
@@ -445,10 +442,7 @@ function WorkspaceColumns(
             <ColumnContent column="empty-detail">
               <WorkspaceEmptyDetail
                 tab={settingsOpen ? "settings" : selectedTab}
-                onStartNewTask={
-                  // The Duo's sidebar carries compose; iPad also offers the empty-state action.
-                  deviceType === "duo-unfolded" && compose ? undefined : openNewTask
-                }
+                onStartNewTask={openNewTask}
               />
             </ColumnContent>
           </Stack.Screen>

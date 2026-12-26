@@ -32,10 +32,7 @@ const SEARCH_LABELS = {
   settings: msg("Search settings"),
 } as const;
 
-export function WorkspaceToolbar(props: {
-  readonly onNewTask: () => void;
-  readonly sidebar?: boolean;
-}) {
+export function WorkspaceToolbar(props: { readonly sidebar?: boolean }) {
   const gt = useGT();
   const m = useMessages();
   const workspace = useWorkspaceTabs()!;
@@ -153,7 +150,7 @@ export function WorkspaceToolbar(props: {
     <Toolbar.Button
       identifier="workspace-compose"
       accessibilityLabel={compose?.label}
-      icon="square.and.pencil"
+      icon="plus"
       onPress={compose?.onPress}
       separateBackground
     />
@@ -164,11 +161,7 @@ export function WorkspaceToolbar(props: {
     !(deviceType === "pad" && layout.usesSplitView) &&
     sidebarTabs !== "picker" &&
     !floatingTabs ? (
-      <Toolbar.Button
-        accessibilityLabel={compose.label}
-        icon="square.and.pencil"
-        onPress={compose.onPress}
-      />
+      <Toolbar.Button accessibilityLabel={compose.label} icon="plus" onPress={compose.onPress} />
     ) : null;
   const searchButton = foldedSearch ? (
     <Toolbar.Button

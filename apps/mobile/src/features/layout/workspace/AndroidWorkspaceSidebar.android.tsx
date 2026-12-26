@@ -34,7 +34,7 @@ export function AndroidWorkspaceSidebar() {
   const enabled = useEnabledNavigationTabs();
   const insets = useSafeAreaInsets();
   const { fabSize } = useAndroidControlSizing();
-  const { revealPrimarySidebar, startNewTask } = useAdaptiveWorkspaceLayout();
+  const { revealPrimarySidebar, startNewAssistant } = useAdaptiveWorkspaceLayout();
   const selectedPullRequest = useNavigationState(selectedPullRequestKey);
   const selectedIssue = useNavigationState(selectedIssueKey);
   // Settings and the one-page tabs cover the sidebar.
@@ -46,7 +46,7 @@ export function AndroidWorkspaceSidebar() {
   const context = { ...controls, bottomClearance };
   if (enabled.length === 0) return <WorkspaceNoTabs />;
   return (
-    <AndroidHomeFabLayout sidebar disabled={coveredByPage} onStartNewTask={startNewTask}>
+    <AndroidHomeFabLayout sidebar disabled={coveredByPage} onNewAssistant={startNewAssistant}>
       <WorkspaceAppBarScope>
         <WorkspaceTabPanes
           tabs={WORKSPACE_SECTIONS}

@@ -8,7 +8,6 @@ import { SymbolView } from "./ui/AppSymbol";
 export function NewThreadButton(props: {
   readonly onPress: () => void;
   readonly extended?: boolean;
-  readonly expanded?: boolean;
   readonly className?: string;
   readonly style?: StyleProp<ViewStyle>;
 }) {
@@ -33,7 +32,7 @@ export function NewThreadButton(props: {
         tintColorClassName="accent-primary-foreground"
         type="monochrome"
       />
-      {props.extended && props.expanded !== false ? (
+      {props.extended ? (
         <AppText className="text-[16px] font-t3-medium text-primary-foreground">
           <T>New thread</T>
         </AppText>

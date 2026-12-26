@@ -2451,7 +2451,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     title: thread.title,
     titleClassName: cn(
       "text-base",
-      assistantCard ? "font-t3-bold" : !recede && "font-t3-medium",
+      assistantCard ? "font-t3-display" : !recede && "font-t3-medium",
       titleColor,
       isRegeneratingTitle && "opacity-55",
     ),

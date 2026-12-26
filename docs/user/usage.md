@@ -2,7 +2,7 @@
 
 Track token usage, cache hit rates, estimated API-equivalent costs, and pooled subscription quotas across all connected environments.
 
-- **Open Usage**: On web and desktop, search for **Usage** in the command palette or press `mod+u` outside terminals. On mobile, pick **Usage**.
+- **Open Usage**: On web and desktop, search for **Usage** in the command palette or press `mod+u` outside terminals. On mobile, pick **Usage** at the top of **Settings**.
 - **Quick shortcuts** (web/desktop on Usage): `C` (Cost), `T` (Tokens), `L` (Limits), `mod+Shift+1/2/3/4` (24h / 7d / 30d / 90d), `Esc` (back).
 
 ## Understand your usage

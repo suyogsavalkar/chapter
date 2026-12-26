@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   effectiveHiddenNavigationTabs,
   resolveSelectedNavigationTab,
+  sectionsOutsideTabBar,
   selectedNavigationTab,
   highlightedNavigationTab,
   visibleNavigationTabs,
@@ -32,9 +33,15 @@ describe("navigation tab order", () => {
     ).toEqual(["threads", "issues", "usage"]);
   });
 
-  it("starts without the developer sections and keeps one that was opened anyway", () => {
+  it("starts with only the threads, lists the rest in Settings and keeps one opened anyway", () => {
     const hidden = effectiveHiddenNavigationTabs(undefined, "issues", undefined);
-    expect(visibleNavigationTabs(undefined, hidden)).toEqual(["threads", "usage"]);
+    expect(visibleNavigationTabs(undefined, hidden)).toEqual(["threads"]);
+    expect(sectionsOutsideTabBar(undefined, hidden)).toEqual([
+      "pullRequests",
+      "issues",
+      "usage",
+      "workflows",
+    ]);
     expect(resolveSelectedNavigationTab(undefined, hidden, "issues")).toBe("issues");
     expect(resolveSelectedNavigationTab(undefined, hidden, "workflows")).toBe("workflows");
     expect(resolveSelectedNavigationTab(undefined, ["threads"], "threads")).toBe("pullRequests");

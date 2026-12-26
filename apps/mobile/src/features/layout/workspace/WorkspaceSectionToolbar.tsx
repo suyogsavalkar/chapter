@@ -84,7 +84,7 @@ export function WorkspaceSectionToolbar({
           <Toolbar.Button
             identifier="workspace-compose"
             accessibilityLabel={compose.label}
-            icon="square.and.pencil"
+            icon="plus"
             onPress={compose.onPress}
             separateBackground
           />

@@ -908,6 +908,7 @@ export interface ThreadListThreadRow {
   readonly canMoveDown: boolean;
 }
 
+/** Stands in for the assistants while none is listed. */
 interface ThreadListAssistantsListItem {
   readonly type: "list-assistants";
   readonly key: "list-assistants";
@@ -1301,7 +1302,15 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
     input.assistants == null
       ? threadRows
       : [
-          { type: "list-assistants", key: "list-assistants", state: input.assistants.state },
+          ...(input.assistants.state === "listed"
+            ? []
+            : [
+                {
+                  type: "list-assistants",
+                  key: "list-assistants",
+                  state: input.assistants.state,
+                } as const,
+              ]),
           ...threadItems.slice(0, assistantEnd),
           ...(labelsThreads
             ? [{ type: "list-threads-label", key: "list-threads-label" } as const]

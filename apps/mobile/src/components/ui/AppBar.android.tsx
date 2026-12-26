@@ -170,7 +170,11 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
     >
       <View className="flex-row items-center gap-1.5">
         {props.titleMenu?.avatar}
-        <AppText textRole="title" numberOfLines={1} className="shrink text-header-foreground">
+        <AppText
+          textRole="title"
+          numberOfLines={1}
+          className="shrink font-t3-display text-header-foreground"
+        >
           {props.title}
         </AppText>
         <SymbolView name="chevron.down" size={12} tintColorClassName="accent-icon-muted" />
