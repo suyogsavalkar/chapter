@@ -54,6 +54,8 @@ describe("filterSettingsSections", () => {
     { query: "opening threads", expected: [["Interface", ["Chat"]]] },
     { query: "agents", expected: [["Server settings", ["Provider accounts", "Connectors"]]] },
     { query: "tools", expected: [["Server settings", ["Connectors"]]] },
+    { query: "gmail", expected: [["Server settings", ["Connectors"]]] },
+    { query: "stripe", expected: [["Server settings", ["Connectors"]]] },
     { query: "read aloud", expected: [["Interface", ["Voice"]]] },
     { query: "automatic updates", expected: [["Server settings", ["Provider accounts"]]] },
     { query: "status checks", expected: [["Server settings", ["Provider accounts"]]] },

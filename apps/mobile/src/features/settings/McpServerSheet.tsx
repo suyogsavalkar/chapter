@@ -1,4 +1,5 @@
 import {
+  draftConfig,
   draftProblem,
   draftProblemCopy,
   draftProblemSection,
@@ -16,6 +17,7 @@ import {
   type McpServerFormMode,
   type McpVariableDraft,
 } from "@t3tools/client-runtime/mcp-server-form";
+import { hasExplicitAuthHeader } from "@t3tools/client-runtime/official-connectors";
 import {
   environmentFormChoice,
   environmentFormFixedNote,
@@ -70,7 +72,7 @@ export interface McpServerForm {
 /** Adds, edits or imports an MCP server on the chosen environments. */
 export function McpServerSheet(props: {
   readonly form: McpServerForm;
-  /** After a server was added everywhere it was meant to go. */
+  /** After a server that may want Chapter's sign-in was added everywhere it was meant to go. */
   readonly onAdded: (name: string, environmentIds: ReadonlyArray<EnvironmentId>) => void;
   readonly onClose: () => void;
 }) {
@@ -117,7 +119,8 @@ export function McpServerSheet(props: {
   const [finished, finish] = useState<ReadonlySet<EnvironmentId> | null>(null);
   const closed = () => {
     props.onClose();
-    if (finished !== null && mode.kind !== "edit") {
+    // Its own Authorization header is its credential, so a sign-in would come as a surprise.
+    if (finished !== null && mode.kind !== "edit" && !hasExplicitAuthHeader(draftConfig(draft))) {
       props.onAdded(draft.name.trim(), [...finished]);
     }
   };

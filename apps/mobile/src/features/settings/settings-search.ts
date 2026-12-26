@@ -1,4 +1,5 @@
 import { languageSearchTerms } from "@t3tools/client-runtime/locales";
+import { OFFICIAL_CONNECTORS } from "@t3tools/client-runtime/official-connectors";
 import { foldSearchQuery, rankSearchItems, scoreSearchTerms } from "@t3tools/shared/paletteSearch";
 import { mSource, msg, type Msg } from "gt-react-native";
 
@@ -153,6 +154,7 @@ const SETTINGS_SEARCH_TERMS = {
     "oauth",
     msg({ context: "settings search keyword" })`gateway`,
     msg({ context: "settings search keyword" })`connector`,
+    ...OFFICIAL_CONNECTORS.map((connector) => connector.name),
   ],
   SettingsScheduledTasks: [
     msg({ context: "settings search keyword" })`agents`,

@@ -10,7 +10,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -56,6 +56,7 @@ export function SettingsToolsRouteScreen() {
     <SettingsScreen title={gt`Connectors`} menus={[environmentMenu]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-6 px-5 pt-4"
@@ -126,7 +127,8 @@ export function SettingsToolsRouteScreen() {
 /**
  * Signs in to a server that was just added at an address, once its environment reports that it
  * offers one. Added to several, its page opens instead, where each environment signs in by itself.
- * A sign-in the user has open, or a screen they moved on to, is never interrupted.
+ * A sign-in the user has open, or a screen they moved on to, is never interrupted, and nothing
+ * opens for environments that aren't shown by the time the save finishes.
  */
 export function useAddedServerSignIn(
   shown: ReadonlyArray<ToolsEnvironment>,
@@ -135,6 +137,11 @@ export function useAddedServerSignIn(
 ) {
   const navigation = useNavigation();
   const focused = useIsFocused();
+  const shownRef = useRef(shown);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a save can finish long after the render it started in, and must see the filter of that moment
+  useLayoutEffect(() => {
+    shownRef.current = shown;
+  }, [shown]);
   const [added, setAdded] = useState<{
     readonly name: string;
     readonly environmentId: EnvironmentId;
@@ -176,6 +183,8 @@ export function useAddedServerSignIn(
   }, [unshown]);
   return {
     added: (name: string, environmentIds: ReadonlyArray<EnvironmentId>) => {
+      const shownIds = new Set(shownRef.current.map(({ environmentId }) => environmentId));
+      if (!environmentIds.some((id) => shownIds.has(id))) return;
       if (environmentIds.length === 1) {
         setAdded({ name, environmentId: environmentIds[0]! });
         return;
@@ -184,7 +193,7 @@ export function useAddedServerSignIn(
       if (!navigation.isFocused()) return;
       openServer(
         name,
-        environmentIds.some((id) => !shown.some(({ environmentId }) => environmentId === id)),
+        environmentIds.some((id) => !shownIds.has(id)),
       );
     },
     start: (environmentId: EnvironmentId, target: McpSignInTarget) =>

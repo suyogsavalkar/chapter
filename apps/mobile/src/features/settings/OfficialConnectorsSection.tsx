@@ -1,15 +1,22 @@
-import { writeToEnvironments } from "@t3tools/client-runtime/environment-matrix";
 import {
+  type EnvironmentWriteOutcome,
+  writeToEnvironments,
+} from "@t3tools/client-runtime/environment-matrix";
+import {
+  addConnectorPatch,
+  filterOfficialConnectors,
+  nextConnectorServerName,
   OFFICIAL_CONNECTORS,
   type OfficialConnector,
   type OfficialConnectorSummary,
   officialConnectorToConfig,
   officialConnectorToDraft,
+  resolveOfficialConnectorState,
   summarizeOfficialConnector,
 } from "@t3tools/client-runtime/official-connectors";
 import type { ToolLock, ToolsEnvironment } from "@t3tools/client-runtime/tools-matrix";
-import { saveMcpServerPatch } from "@t3tools/client-runtime/tools-settings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { themeColorContrastRatio } from "@t3tools/shared/mobileTheme";
 import { Image } from "expo-image";
 import { useGT, useMessages } from "gt-react-native";
@@ -17,6 +24,9 @@ import { type ComponentProps, useState } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { ListInputRow } from "../../components/ui/ListInputRow";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { serverEnvironment } from "../../state/server";
 import { MatrixListRow } from "./components/EnvironmentMatrix";
 import { SettingsSection } from "./components/SettingsSection";
 import type { McpServerForm } from "./McpServerSheet";
@@ -38,34 +48,43 @@ export function OfficialConnectorsSection(props: {
   const m = useMessages();
   const { online, addable, addLock } = props;
   const [adding, setAdding] = useState<ReadonlySet<string>>(new Set());
+  const [query, setQuery] = useState("");
+  const connectors = filterOfficialConnectors(OFFICIAL_CONNECTORS, query, m);
 
   const add = (connector: OfficialConnector) => {
-    const environmentIds = addable.map(({ environmentId }) => environmentId);
     if (connector.authMode === "oauth-client") {
       props.onForm({
         mode: { kind: "add" },
-        environmentIds,
+        environmentIds: addable.map(({ environmentId }) => environmentId),
         preset: {
           name: connector.name,
-          draft: officialConnectorToDraft(connector),
+          draft: officialConnectorToDraft(
+            connector,
+            Object.fromEntries(
+              addable.flatMap(({ settings }) => Object.entries(settings?.mcpServers ?? {})),
+            ),
+          ),
           setupHint: connector.setupHint,
         },
       });
       return;
     }
-    const patch = saveMcpServerPatch(connector.id, officialConnectorToConfig(connector), undefined);
+    // The name sent to each environment; one whose reply was lost keeps it if the server is there.
+    const sent = new Map<EnvironmentId, string>();
     void runToolWrite(
       addable,
       async (environments) => {
         setAdding((current) => new Set([...current, connector.id]));
-        const outcome = await writeToEnvironments(environments, ({ environmentId }) =>
-          toolCommands(environmentId).save(patch),
-        );
+        const outcome = await addToEnvironments(connector, environments, sent);
         setAdding((current) => new Set([...current].filter((id) => id !== connector.id)));
         return outcome;
       },
       () => {
-        if (connector.authMode === "oauth-auto") props.onAdded(connector.id, environmentIds);
+        // Under different names there's no one server to open; its row still offers the sign-in.
+        const [name, ...others] = new Set(sent.values());
+        if (connector.authMode === "oauth-auto" && name !== undefined && others.length === 0) {
+          props.onAdded(name, [...sent.keys()]);
+        }
       },
     );
   };
@@ -76,7 +95,21 @@ export function OfficialConnectorsSection(props: {
       separated
       {...(addLock === null ? {} : { footer: m(addLock) })}
     >
-      {OFFICIAL_CONNECTORS.map((connector) => {
+      <ListInputRow
+        accessibilityLabel={gt`Search official connectors`}
+        placeholder={gt`Search official connectors`}
+        value={query}
+        keyboard="verbatim"
+        returnKeyType="done"
+        onChangeText={setQuery}
+        {...(query === ""
+          ? {}
+          : { remove: { label: gt`Clear search`, onPress: () => setQuery("") } })}
+      />
+      {connectors.length > 0 ? null : (
+        <MatrixListRow dimmed title={gt`No official connectors match.`} />
+      )}
+      {connectors.map((connector) => {
         const summary = summarizeOfficialConnector(connector, online);
         const { serverName } = summary;
         return (
@@ -93,6 +126,43 @@ export function OfficialConnectorsSection(props: {
       })}
     </SettingsSection>
   );
+}
+
+/**
+ * Adds a connector where it's still missing. Each run reads what the environments have now, since a
+ * retry can follow much later: a server that is there is never replaced.
+ */
+async function addToEnvironments(
+  connector: OfficialConnector,
+  environments: ReadonlyArray<ToolsEnvironment>,
+  sent: Map<EnvironmentId, string>,
+): Promise<EnvironmentWriteOutcome<ToolsEnvironment>> {
+  const present: ToolsEnvironment[] = [];
+  const missing: Array<ToolsEnvironment & { readonly patch: ServerSettingsPatch }> = [];
+  for (const environment of environments) {
+    const { environmentId } = environment;
+    const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+    const servers = (config?.settings ?? environment.settings)?.mcpServers ?? {};
+    const name = nextConnectorServerName(connector, servers);
+    if (resolveOfficialConnectorState(connector, servers, []).status !== "available") {
+      if (sent.has(environmentId)) sent.set(environmentId, name);
+      present.push(environment);
+      continue;
+    }
+    sent.set(environmentId, name);
+    missing.push({
+      ...environment,
+      patch: addConnectorPatch(
+        name,
+        officialConnectorToConfig(connector),
+        config?.environment.capabilities.addMcpServerIfAbsent === true,
+      ),
+    });
+  }
+  const { saved, failed } = await writeToEnvironments(missing, ({ environmentId, patch }) =>
+    toolCommands(environmentId).save(patch),
+  );
+  return { saved: [...present, ...saved], failed };
 }
 
 function ConnectorRow(props: {
@@ -143,7 +213,9 @@ function useConnectorStatus({
               : gt({ context: "verb, opens a connector's setup form" })`Set up`,
       };
     case "needs-sign-in":
-      return { action: gt`Sign in` };
+      return summary.canSignIn
+        ? { action: gt`Sign in` }
+        : { value: gt({ context: "connector status" })`Needs sign-in` };
     case "connected":
       return {
         value:
@@ -161,8 +233,6 @@ function useConnectorStatus({
 }
 
 const ICON_SIZE = 24;
-// Large bold text needs 3:1.
-const MONOGRAM_CONTRAST = 3;
 
 /** The server's own icon once an environment reports it; the brand's color and letters until then. */
 function ConnectorIcon(props: {
@@ -195,7 +265,8 @@ function ConnectorIcon(props: {
         className="font-t3-bold"
         style={{
           color:
-            themeColorContrastRatio(accentColor, "#FFFFFF") >= MONOGRAM_CONTRAST
+            themeColorContrastRatio(accentColor, "#FFFFFF") >=
+            themeColorContrastRatio(accentColor, "#000000")
               ? "#FFFFFF"
               : "#000000",
           fontSize: 10,
