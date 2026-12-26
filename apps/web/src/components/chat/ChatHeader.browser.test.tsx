@@ -91,15 +91,16 @@ it.each(["blur", "Enter"] as const)(
   },
 );
 
-it("shows an assistant's name and model centered, and renames it in place", async () => {
+it("shows an assistant's name centered without its machine, and renames it in place", async () => {
   persisted.title = "VC Scout";
   openMenu.mockClear();
-  const props = { isAssistant: true, assistantSubtitle: "Codex · GPT-6" };
+  const props = { isAssistant: true, activeThreadLinkOrigin: "Studio Mac" };
   await using screen = await render(
     <div style={{ width: 900, display: "flex" }}>{header(persisted.title, props)}</div>,
   );
   const pill = screen.getByRole("button", { name: "Thread actions for VC Scout" });
-  await expect.element(screen.getByText("Codex · GPT-6")).toBeVisible();
+  await expect.element(pill).toBeVisible();
+  expect(screen.container.textContent).not.toContain("Studio Mac");
   await expect
     .element(screen.getByRole("navigation", { name: "Thread breadcrumb" }))
     .not.toBeInTheDocument();
@@ -117,24 +118,29 @@ it("shows an assistant's name and model centered, and renames it in place", asyn
   expect(persisted.title).toBe("Fund Scout");
 });
 
-it("opens the assistant's details from its name and keeps thread actions beside it", async () => {
+it("opens the assistant's details from its name and keeps thread actions reachable", async () => {
   openMenu.mockClear();
   const onOpenAssistantDetails = vi.fn();
-  await using screen = await render(
-    header("VC Scout", {
-      isAssistant: true,
-      avatar: <img alt="" src="data:," data-testid="cover" />,
-      onOpenAssistantDetails,
-    }),
-  );
+  const props = {
+    isAssistant: true,
+    avatar: <img alt="" src="data:," data-testid="cover" />,
+    onOpenAssistantDetails,
+  };
+  await using screen = await render(header("VC Scout", props));
   const pill = screen.getByRole("button", { name: "Details for VC Scout" });
   expect(pill.element().querySelector('[data-testid="cover"]')).not.toBeNull();
   await pill.click();
   expect(onOpenAssistantDetails).toHaveBeenCalledOnce();
   expect(openMenu).not.toHaveBeenCalled();
 
-  await screen.getByRole("button", { name: "Thread actions for VC Scout" }).click();
+  const actions = screen.getByRole("button", { name: "Thread actions for VC Scout" });
+  await actions.click();
   expect(openMenu).toHaveBeenCalledOnce();
+
+  await screen.rerender(header("VC Scout", { ...props, showThreadActionsButton: false }));
+  await expect.element(actions).not.toBeInTheDocument();
+  await pill.click({ button: "right" });
+  expect(openMenu).toHaveBeenCalledTimes(2);
 });
 
 it("truncates a long assistant name instead of covering the panel controls", async () => {
@@ -142,7 +148,6 @@ it("truncates a long assistant name instead of covering the panel controls", asy
     <div style={{ width: 360, display: "flex" }}>
       {header("An assistant with a remarkably long name that cannot fit", {
         isAssistant: true,
-        assistantSubtitle: "Claude · Opus 5.6",
       })}
     </div>,
   );

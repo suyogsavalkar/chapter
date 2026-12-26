@@ -16,6 +16,10 @@ import type { ServerConfig as T3ServerConfig } from "@t3tools/contracts/server";
 import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
 import { normalizeSelectionOptions } from "@t3tools/shared/model";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import {
+  type NewAssistantProvider,
+  newAssistantProviders,
+} from "@t3tools/client-runtime/state/new-assistant-form";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 
@@ -31,6 +35,7 @@ export type ModelOption = {
   readonly slug: string;
   readonly label: string;
   readonly shortName?: string;
+  readonly aliases?: ReadonlyArray<string>;
   readonly subtitle: string;
   readonly providerKey: string;
   readonly providerLabel: string;
@@ -486,6 +491,7 @@ function computeModelOptions(
         slug: model.slug,
         label: model.name,
         ...(shortName ? { shortName } : {}),
+        ...(model.aliases ? { aliases: model.aliases } : {}),
         subtitle: model.subProvider ?? "",
         providerKey: provider.instanceId,
         providerLabel,
@@ -608,4 +614,39 @@ export function groupByProvider(options: ReadonlyArray<ModelOption>): ReadonlyAr
     ...(group.updateRequired ? { updateRequired: group.updateRequired } : {}),
     ...(group.subProviders ? { subProviders: group.subProviders } : {}),
   }));
+}
+
+export interface NewAssistantProviderOption extends NewAssistantProvider {
+  /** One of its models, for what every model says about its provider. */
+  readonly option: ModelOption;
+}
+
+/** The providers a new assistant can run on, each with the models its picker lists. */
+export function newAssistantProviderOptions(
+  config: T3ServerConfig | null,
+  projectId: ProjectId | null,
+): ReadonlyArray<NewAssistantProviderOption> {
+  return newAssistantProviders(
+    groupByProvider(buildModelOptions(config, null, undefined, projectId)).flatMap(
+      ({ providerKey, providerLabel, models }) => {
+        const [option] = models;
+        const snapshot = config?.providers.find(({ instanceId }) => instanceId === providerKey);
+        if (option === undefined || snapshot === undefined) return [];
+        return {
+          instanceId: snapshot.instanceId,
+          label: providerLabel,
+          snapshot,
+          option,
+          models: models.map(({ slug, label, aliases, subtitle, isDefault, isUnavailable }) => ({
+            slug,
+            name: label,
+            aliases,
+            subProvider: subtitle || undefined,
+            isDefault,
+            isUnavailable,
+          })),
+        };
+      },
+    ),
+  );
 }

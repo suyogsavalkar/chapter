@@ -1,21 +1,46 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  ASSISTANT_COVER_ROLE_LABELS,
+  ASSISTANT_COVER_ROLES,
+  canEditAssistantCover,
+} from "@t3tools/client-runtime/assistant-cover";
+import {
+  EMPTY_NEW_ASSISTANT_FORM,
+  NEW_ASSISTANT_NAME_MAX_LENGTH,
+  newAssistantCover,
+  newAssistantCoverInput,
+  type NewAssistantForm,
+  newAssistantLook,
+  resolveNewAssistantModel,
+} from "@t3tools/client-runtime/state/new-assistant-form";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { create } from "zustand";
 
-import { type NewAssistantTarget, readNewAssistantDefaults } from "../lib/newAssistant";
+import { useComposerDraftStore } from "../composerDraftStore";
+import { useClientSettings } from "../hooks/useSettings";
+import {
+  listNewAssistantProviders,
+  type NewAssistantTarget,
+  readNewAssistantDefaults,
+} from "../lib/newAssistant";
 import { newThreadId } from "../lib/utils";
 import { readThreadShell, waitForThreadShell } from "../state/entities";
+import { environmentServerConfigsAtom } from "../state/server";
 import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../threadRoutes";
+import { AssistantCoverAvatar } from "./assistant/AssistantCoverAvatar";
+import { NewAssistantModelFields } from "./assistant/NewAssistantModelFields";
 import { DialogWindow } from "./DialogWindow";
 import { Button } from "./ui/button";
 import {
@@ -28,6 +53,9 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "./ui/select";
+import { Textarea } from "./ui/textarea";
 
 interface Request {
   readonly target: NewAssistantTarget;
@@ -54,6 +82,13 @@ export function NewAssistantDialogHost() {
   );
 }
 
+/** Leaves the instructions unsent in the assistant's composer, unless something is there already. */
+function draftInstructions(threadRef: ScopedThreadRef, instructions: string) {
+  const text = instructions.trim();
+  const drafts = useComposerDraftStore.getState();
+  if (text !== "" && !drafts.getComposerDraft(threadRef)?.prompt) drafts.setPrompt(threadRef, text);
+}
+
 function NewAssistantDialog({ request, close }: { request: Request; close: () => void }) {
   const gt = useGT();
   const messages = useMessages();
@@ -61,10 +96,23 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
   const createAssistant = useOrchestrationCommand(threadEnvironment.createAssistant, {
     reportFailure: false,
   });
-  const [name, setName] = useState("");
+  const nameId = useId();
+  const instructionsId = useId();
+  const config = useAtomValue(environmentServerConfigsAtom).get(request.target.environmentId);
+  const clientSettings = useClientSettings();
+  const [form, setForm] = useState(EMPTY_NEW_ASSISTANT_FORM);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const title = name.trim();
+  const update = (change: Partial<NewAssistantForm>) =>
+    setForm((current) => ({ ...current, ...change }));
+  const title = form.name.trim();
+  const look = newAssistantLook(form);
+  const providers = config ? listNewAssistantProviders(request.target, config, clientSettings) : [];
+  const shown = resolveNewAssistantModel({
+    form,
+    providers,
+    defaultSelection: readNewAssistantDefaults(request.target, config)?.modelSelection ?? null,
+  });
 
   const submit = async () => {
     if (busy || title.length === 0) return;
@@ -72,8 +120,14 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
     const threadRef = scopeThreadRef(target.environmentId, threadId);
     // An earlier attempt can have reached the server without its reply reaching this client.
     if (readThreadShell(threadRef) === null) {
+      // Read again, since a provider can run out of usage while the dialog is open.
       const defaults = readNewAssistantDefaults(target);
-      if (defaults === null) {
+      const { selection } = resolveNewAssistantModel({
+        form,
+        providers,
+        defaultSelection: defaults?.modelSelection ?? null,
+      });
+      if (defaults === null || selection === null) {
         setError(
           target.projectId === undefined
             ? gt`No provider is ready. Set one up in Settings, then try again.`
@@ -90,6 +144,8 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
           title,
           creationSource: "web",
           ...defaults,
+          modelSelection: selection,
+          ...newAssistantCoverInput(form, config?.environment.capabilities),
         },
       });
       if (result._tag === "Failure") {
@@ -105,6 +161,7 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
       // The reply arrives before the shell stream, and the route sends an unlisted thread home.
       await waitForThreadShell(threadRef);
     }
+    draftInstructions(threadRef, form.instructions);
     close();
     await navigate({
       to: "/$environmentId/$threadId",
@@ -136,19 +193,106 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
-            <Input
-              aria-label={gt`Assistant name`}
-              autoFocus
-              placeholder={gt`Assistant name`}
-              value={name}
-              disabled={busy}
-              onChange={(event) => setName(event.target.value)}
-            />
-            {error ? (
-              <p role="alert" className="mt-3 text-destructive text-sm">
-                {error}
-              </p>
-            ) : null}
+            <div className="grid gap-4">
+              <div className="flex justify-center">
+                <AssistantCoverAvatar
+                  cover={newAssistantCover(form)}
+                  name={
+                    title || gt({ context: "lettering on a cover with no name yet" })`Assistant`
+                  }
+                  size={94}
+                  alt={gt`Cover preview`}
+                />
+              </div>
+              <Field
+                label={
+                  <Label htmlFor={nameId}>
+                    <T context="an assistant's name">Name</T>
+                  </Label>
+                }
+              >
+                <Input
+                  id={nameId}
+                  aria-label={gt`Assistant name`}
+                  autoFocus
+                  required
+                  maxLength={NEW_ASSISTANT_NAME_MAX_LENGTH}
+                  placeholder={gt({ context: "example of an assistant's name" })`VC Scout`}
+                  value={form.name}
+                  disabled={busy}
+                  onChange={(event) => update({ name: event.target.value })}
+                />
+              </Field>
+              {canEditAssistantCover(config?.environment.capabilities) ? (
+                <Field
+                  label={
+                    <FieldTitle>
+                      <T>Suggested look</T>
+                    </FieldTitle>
+                  }
+                >
+                  <Select
+                    value={look}
+                    items={ASSISTANT_COVER_ROLES.map((role) => ({
+                      value: role,
+                      label: messages(ASSISTANT_COVER_ROLE_LABELS[role]),
+                    }))}
+                    disabled={busy}
+                    onValueChange={(next) => {
+                      if (next !== null) update({ look: next });
+                    }}
+                  >
+                    <SelectTrigger aria-label={gt`Suggested look`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {ASSISTANT_COVER_ROLES.map((role) => (
+                        <SelectItem key={role} value={role}>
+                          {messages(ASSISTANT_COVER_ROLE_LABELS[role])}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </Field>
+              ) : null}
+              <Field
+                label={
+                  <FieldTitle>
+                    <T>Provider and model</T>
+                  </FieldTitle>
+                }
+              >
+                <NewAssistantModelFields
+                  providers={providers}
+                  provider={shown.provider}
+                  model={shown.model}
+                  defaultModel={shown.defaultModel}
+                  disabled={busy}
+                  onChange={(provider, model) => update({ provider, model })}
+                />
+              </Field>
+              <Field
+                label={
+                  <Label htmlFor={instructionsId}>
+                    <T>Instructions (optional)</T>
+                  </Label>
+                }
+                hint={<T>Waits in the chat as your first message, ready to edit and send.</T>}
+              >
+                <Textarea
+                  id={instructionsId}
+                  placeholder={gt`What should this assistant keep in mind?`}
+                  value={form.instructions}
+                  disabled={busy}
+                  onChange={(event) => update({ instructions: event.target.value })}
+                />
+              </Field>
+              {error ? (
+                <p role="alert" className="text-destructive text-sm">
+                  {error}
+                </p>
+              ) : null}
+            </div>
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={close}>
@@ -162,4 +306,23 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
       </DialogPopup>
     </Dialog>
   );
+}
+
+function Field(props: {
+  readonly label: ReactNode;
+  readonly hint?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="grid gap-1.5">
+      {props.label}
+      {props.children}
+      {props.hint ? <p className="text-xs text-muted-foreground">{props.hint}</p> : null}
+    </div>
+  );
+}
+
+/** Names controls that carry a label of their own for screen readers. */
+function FieldTitle(props: { readonly children: ReactNode }) {
+  return <Label render={<span aria-hidden />}>{props.children}</Label>;
 }

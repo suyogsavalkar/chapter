@@ -13,6 +13,7 @@ import { useAppearancePreferences } from "../../features/settings/appearance/App
 import { AndroidHeaderIconButton, AndroidScreenHeader } from "./AndroidScreenHeader.android";
 import { AndroidAnchoredMenu } from "./AndroidAnchoredMenu.android";
 import { SymbolView } from "./AppSymbol";
+import { cn } from "../../lib/cn";
 import { AppText } from "./AppText";
 import { ScreenHeaderButton } from "./ScreenHeaderButton.android";
 import { Button } from "./Button";
@@ -155,6 +156,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
   }
 
   const titleMenu = props.titleMenu?.items;
+  const centered = Boolean(props.titleMenu?.avatar);
   const titleContent = titleMenu?.length ? (
     <AndroidAnchoredMenu
       // The popup retains its submenu until the available actions or their date change.
@@ -164,6 +166,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
         )
         .join("/")}
       accessibilityLabel={[props.title, props.subtitle].filter(Boolean).join(", ")}
+      className={centered ? "max-w-full self-center" : undefined}
       actions={menuActionsFromAppBarItems(titleMenu)}
       onPressAction={({ nativeEvent }) => selectMenuItem(titleMenu, nativeEvent.event)}
     >
@@ -172,7 +175,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
         <AppText
           textRole="title"
           numberOfLines={1}
-          className="shrink font-t3-display text-header-foreground"
+          className={cn("shrink font-t3-display text-header-foreground", centered && "text-2xl")}
         >
           {props.title}
         </AppText>
@@ -182,7 +185,10 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
         <AppText
           textRole="label"
           numberOfLines={1}
-          className={props.subtitleAccent ? "text-primary-text" : "text-foreground-muted"}
+          className={cn(
+            props.subtitleAccent ? "text-primary-text" : "text-foreground-muted",
+            centered && "text-center",
+          )}
         >
           {props.subtitle}
         </AppText>
@@ -231,6 +237,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
     <AndroidScreenHeader
       title={props.title}
       titleContent={titleContent}
+      centerTitleContent={centered}
       subtitle={props.subtitle}
       subtitleAccent={props.subtitleAccent}
       onBack={props.onClose ? undefined : props.onBack}

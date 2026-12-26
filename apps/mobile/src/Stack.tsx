@@ -117,7 +117,8 @@ import { SettingsProviderModelsRouteScreen } from "./features/settings/SettingsP
 import { SettingsProviderRouteScreen } from "./features/settings/SettingsProviderRouteScreen";
 import { SettingsProviderSessionsRouteScreen } from "./features/settings/SettingsProviderSessionsRouteScreen";
 import { FirstAssistantRouteScreen } from "./features/onboarding/FirstAssistantRouteScreen";
-import { AccountRouteScreen, AccountSheetHost } from "./features/layout/account-presentation";
+import { AccountRouteScreen } from "./features/layout/account-presentation";
+import { RootSheets } from "./features/layout/RootSheets";
 import { SettingsAccessClientRouteScreen } from "./features/settings/access/SettingsAccessClientRouteScreen";
 import {
   SettingsAccessPermissionsRouteScreen,
@@ -1028,7 +1029,7 @@ function GuardedScreenLayout(props: {
       )}
     >
       {props.children}
-      {FULL_SCREEN_MODAL_ROUTES.has(props.route.name) ? <AccountSheetHost /> : null}
+      {FULL_SCREEN_MODAL_ROUTES.has(props.route.name) ? <RootSheets /> : null}
     </RenderErrorBoundary>
   );
 }
@@ -1059,7 +1060,7 @@ registerPresentedRoutes(
   }),
 );
 
-// A full-screen modal takes the root's views out of the window, so it hosts the account sheet.
+// A full-screen modal takes the root's views out of the window, so it hosts the sheets of the root.
 const FULL_SCREEN_MODAL_ROUTES = new Set(
   Object.entries(RootStackConfig.config.screens ?? {}).flatMap(([name, screen]) => {
     const options = (screen as { readonly options?: { readonly presentation?: string } }).options;

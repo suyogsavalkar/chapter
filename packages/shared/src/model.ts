@@ -2,6 +2,7 @@ import {
   type CustomModelSetting,
   type ProviderOptionDescriptor,
   type ProviderOptionSelection,
+  DEFAULT_MODEL_BY_PROVIDER,
   MODEL_SLUG_ALIASES_BY_PROVIDER,
   ModelCapabilities,
 } from "@t3tools/contracts/model";
@@ -489,6 +490,17 @@ export function toCustomModelSetting(entry: CustomModelDefinition): CustomModelS
       ? { capabilities: createModelCapabilities({ optionDescriptors: descriptors }) }
       : {}),
   };
+}
+
+// These markers follow the session's current model rather than naming an unavailable model.
+export function isRuntimeModelDefaultAlias(
+  provider: ProviderDriverKind,
+  model: string | null | undefined,
+): boolean {
+  return (
+    (provider === "antigravity" || provider === "acpRegistry") &&
+    model === DEFAULT_MODEL_BY_PROVIDER[provider]
+  );
 }
 
 export function resolveSelectableModel(

@@ -514,7 +514,20 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
     providerStartingLabel,
     providerStarting,
   } = use(TimelineRowActivityCtx);
-  if (isPreparingWorktree || isCompacting) return <WorkLogRow label="" />;
+  if (isPreparingWorktree || isCompacting) {
+    // The working row says this, but a conversation has none.
+    if (!ctx.conversation) return <WorkLogRow label="" />;
+    return (
+      <LiveActivityRow
+        label={
+          isPreparingWorktree ? <T>Setting up worktree…</T> : <CompactingLabel createdAt={null} />
+        }
+        avatar={ctx.liveAvatar}
+        active
+        shimmer
+      />
+    );
+  }
   // A failed group keeps this disclosure while an approval waits, but nothing is thinking then.
   const live = ctx.pendingApprovals.size === 0;
   const label =
@@ -719,7 +732,7 @@ export function LiveWorkEntryTimelineRow({
 
   const failed = workEntryDisplayIndicatesToolFailure(row.entry);
   const thoughtLine =
-    row.summary === undefined && row.thought && !row.expanded
+    row.thought && !row.expanded
       ? liveThoughtLine(row.thought.detail ?? "", sliceThoughtPreviewSource)
       : "";
   const thoughtIsStatus = thoughtLine !== "" && row.entry === row.thought;
@@ -738,7 +751,9 @@ export function LiveWorkEntryTimelineRow({
       aria-label={
         failed && row.summary === undefined
           ? gt`${{ label: `${thoughtLine ? `${thoughtLine} ` : ""}${threadLabel?.text ?? label}` }}, tool call failed`
-          : row.summary
+          : thoughtLine
+            ? undefined
+            : row.summary
       }
       aria-expanded={row.expanded}
       onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
