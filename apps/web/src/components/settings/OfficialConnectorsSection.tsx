@@ -1,5 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
+  addConnectorPatch,
   filterOfficialConnectors,
+  nextConnectorServerName,
   OFFICIAL_CONNECTOR_CATEGORY_LABELS,
   OFFICIAL_CONNECTORS,
   officialConnectorToConfig,
@@ -10,11 +13,13 @@ import {
 import { offersMcpSignIn, saveMcpServerPatch } from "@t3tools/client-runtime/tools-settings";
 import type { McpServerConfig } from "@t3tools/contracts/agentTools";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { McpGatewayServer } from "@t3tools/contracts/provider";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { PencilIcon, SearchIcon, XIcon } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 
 import { cn } from "../../lib/utils";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -62,6 +67,10 @@ export function OfficialConnectorsSection({
     m,
   );
   const gatewayServers = gateway.data?.servers ?? [];
+  const supportsAddIfAbsent = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.addMcpServerIfAbsent === true,
+  );
   const [query, setQuery] = useState("");
   const shown = filterOfficialConnectors(OFFICIAL_CONNECTORS, query, m);
   const disabledReason = canManage
@@ -135,13 +144,16 @@ export function OfficialConnectorsSection({
                 environmentId={environmentId}
                 connector={connector}
                 state={state}
+                configs={configs}
+                gatewayServers={gatewayServers}
+                supportsAddIfAbsent={supportsAddIfAbsent}
                 checking={gateway.isPending}
                 canManage={canManage}
                 canEdit={canEdit}
                 disabledReason={disabledReason}
                 lockedReason={
                   state.serverName === null
-                    ? (addLockedReason ?? lockedReason(connector.id))
+                    ? (addLockedReason ?? lockedReason(nextConnectorServerName(connector, configs)))
                     : lockedReason(state.serverName)
                 }
                 onSetUp={onSetUp}
@@ -160,6 +172,9 @@ function OfficialConnectorCard({
   environmentId,
   connector,
   state,
+  configs,
+  gatewayServers,
+  supportsAddIfAbsent,
   checking,
   canManage,
   canEdit,
@@ -172,6 +187,10 @@ function OfficialConnectorCard({
   readonly environmentId: EnvironmentId;
   readonly connector: OfficialConnector;
   readonly state: ConnectorState;
+  readonly configs: Readonly<Record<string, McpServerConfig>>;
+  readonly gatewayServers: ReadonlyArray<McpGatewayServer>;
+  /** Whether the environment can refuse to replace a server another client just added. */
+  readonly supportsAddIfAbsent: boolean;
   /** The environment is still looking at its servers. */
   readonly checking: boolean;
   readonly canManage: boolean;
@@ -191,11 +210,22 @@ function OfficialConnectorCard({
   if (connecting && status !== "available") setConnecting(false);
 
   const connect = async () => {
+    // Another client can add servers after this card rendered.
+    const liveConfigs =
+      appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.mcpServers ??
+      configs;
+    if (
+      resolveOfficialConnectorState(connector, liveConfigs, gatewayServers).status !== "available"
+    ) {
+      setConnecting(false);
+      return;
+    }
+    const name = nextConnectorServerName(connector, liveConfigs);
     setConnecting(true);
     const result = await save({
       environmentId,
       input: {
-        patch: saveMcpServerPatch(connector.id, officialConnectorToConfig(connector), undefined),
+        patch: addConnectorPatch(name, officialConnectorToConfig(connector), supportsAddIfAbsent),
       },
     });
     if (result._tag === "Failure") {
@@ -208,10 +238,24 @@ function OfficialConnectorCard({
       return;
     }
     if (connector.authMode === "oauth-auto") {
-      onSignIn(connector.id);
+      onSignIn(name);
       return;
     }
     toastManager.add({ type: "success", title: gt`Connected ${{ server: connector.name }}` });
+  };
+
+  const turnOn = async (name: string, saved: McpServerConfig) => {
+    const result = await save({
+      environmentId,
+      input: { patch: saveMcpServerPatch(name, { ...saved, enabled: true }, undefined) },
+    });
+    if (result._tag === "Failure") {
+      toastManager.add({
+        type: "error",
+        title: gt`Couldn't turn on ${{ server: connector.name }}`,
+        description: formatEnvironmentQueryError(result.cause, m),
+      });
+    }
   };
 
   return (
@@ -272,6 +316,16 @@ function OfficialConnectorCard({
               ) : null}
               {serverName === null || config === null ? null : (
                 <EditControl lockedReason={lockedReason} disabledReason={disabledReason}>
+                  {status === "disabled" && canEdit && lockedReason === undefined ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={gt`Turn ${{ server: connector.name }} back on for agents in Chapter`}
+                      onClick={() => void turnOn(serverName, config)}
+                    >
+                      <T context="lets agents load an MCP server again">Turn on</T>
+                    </Button>
+                  ) : null}
                   <Button
                     size="icon-sm"
                     variant="ghost"

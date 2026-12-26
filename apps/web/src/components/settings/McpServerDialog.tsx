@@ -121,8 +121,12 @@ function McpServerForm({
   const names = new Set(Object.keys(siblingServers(settings, formMode)));
   const [draft, setDraft] = useState(() =>
     mode.kind === "preset"
-      ? officialConnectorToDraft(mode.connector)
+      ? officialConnectorToDraft(mode.connector, siblingServers(settings, formMode))
       : initialDraft(mode, settings),
+  );
+  const supportsAddIfAbsent = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.addMcpServerIfAbsent === true,
   );
   const canSetStartup = canSetMcpStartup(useManagedPolicy(environmentId));
   const [attempted, setAttempted] = useState(false);
@@ -161,6 +165,7 @@ function McpServerForm({
           server,
         ),
       canSetStartup,
+      supportsAddIfAbsent,
     });
     setSaving(false);
     if (result === null) {

@@ -11,6 +11,7 @@ import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { McpGatewayServer } from "@t3tools/contracts/provider";
 import { codexMcpToolApprovalKey, type ServerSettings } from "@t3tools/contracts/settings";
 import { useAtomValue } from "@effect/atom-react";
+import { hasExplicitAuthHeader } from "@t3tools/client-runtime/official-connectors";
 import { T3_TOOLS_TITLE, alwaysAllowedCount } from "@t3tools/client-runtime/state/shared-settings";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -155,7 +156,9 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
   const servers = useMcpServerDialog({
     environmentId,
     onAdded: (name, config) => {
-      if (config.transport.type === "http") setSignInNext(name);
+      if (config.transport.type === "http" && !hasExplicitAuthHeader(config)) {
+        setSignInNext(name);
+      }
     },
   });
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
