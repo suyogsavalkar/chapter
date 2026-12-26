@@ -11,6 +11,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -595,6 +596,31 @@ it.effect(
       assert.strictEqual(yield* check("ECONNREFUSED"), "unreachable");
       assert.strictEqual(yield* check(), "noSignIn");
     }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("completes sign-in automatically when the browser visits the loopback callback", () =>
+  Effect.gen(function* () {
+    const mock = yield* oauthServer();
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    const server: ResolvedMcpServer = {
+      name: "notion",
+      transport: { type: "http", url: mock.url, headers: [] },
+    };
+    let completed = false;
+    const { authorizationUrl } = yield* oauth.start(server, {
+      onCompleted: () =>
+        Effect.sync(() => {
+          completed = true;
+        }),
+    });
+    const callback = new URL(approve(authorizationUrl));
+    const http = yield* HttpClient.HttpClient;
+    const response = yield* http.get(callback.toString());
+    assert.strictEqual(response.status, 200);
+    assert.include(yield* response.text, "Authorization complete");
+    assert.isTrue(completed);
+    assert.strictEqual(yield* oauth.status(server), "signedIn");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
 it.effect("reads no metadata past its size limit", () =>

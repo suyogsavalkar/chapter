@@ -1,6 +1,6 @@
 import { T, useGT } from "gt-react";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ensureLocalApi } from "../../localApi";
@@ -35,6 +35,7 @@ type SignIn =
 export function useMcpSignInDialog(
   options: {
     readonly server: string;
+    readonly signedIn?: boolean;
     readonly start: () => Promise<McpSignInStep<string | null>>;
     readonly complete: (callbackUrl: string) => Promise<McpSignInStep<unknown>>;
   } | null,
@@ -49,6 +50,11 @@ export function useMcpSignInDialog(
   // A second thread may report the same failure while the browser is open.
   const [active, setActive] = useState<typeof options>(null);
 
+  const [autoSignedIn, setAutoSignedIn] = useState<{
+    readonly server: string;
+    readonly count: number;
+  } | null>(null);
+
   const close = () => {
     attempt.current += 1;
     setSignIn(null);
@@ -58,6 +64,23 @@ export function useMcpSignInDialog(
     close();
     toastManager.add({ type: "success", title: gt`Signed in to ${{ server }}` });
   };
+  if (signIn !== null && active !== null && options?.signedIn === true) {
+    setSignIn(null);
+    setActive(null);
+    setAutoSignedIn((current) => ({
+      server: active.server,
+      count: (current?.count ?? 0) + 1,
+    }));
+  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- shows the confirmation toast after the loopback OAuth callback finishes on the server
+  useEffect(() => {
+    if (autoSignedIn === null) return;
+    attempt.current += 1;
+    toastManager.add({
+      type: "success",
+      title: gt`Signed in to ${{ server: autoSignedIn.server }}`,
+    });
+  }, [autoSignedIn, gt]);
   const begin = async () => {
     const flow = active ?? options;
     if (!flow) return;
@@ -101,8 +124,8 @@ export function useMcpSignInDialog(
           <DialogTitle>{gt`Sign in to ${{ server: active.server }}`}</DialogTitle>
           <DialogDescription>
             <T>
-              Approve access in your browser. It then opens a page that may not load: copy that
-              page's address and paste it here.
+              Approve access in your browser. Chapter finishes sign-in automatically on this
+              computer; if you approved on another device, paste the redirect address below.
             </T>
           </DialogDescription>
         </DialogHeader>

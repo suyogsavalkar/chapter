@@ -1,6 +1,10 @@
 // Chapter signs agents' MCP servers in itself and keeps the tokens in its secret store.
 // Only the MCP gateway reads them, to add them to the upstream request; they never reach
 // provider config, logs, transcripts or tool output.
+// oxlint-disable effecttsgo/node-builtin-import -- The loopback OAuth callback listener is a Node HTTP boundary.
+import * as NodeHttp from "node:http";
+import type * as NodeNet from "node:net";
+
 import type { ResolvedMcpServer } from "@t3tools/contracts/agentTools";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -21,6 +25,7 @@ import * as Stream from "effect/Stream";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
+import { renderErrorPage, renderSuccessPage } from "../auth/mcpOAuthHtml.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { transportErrorCode, UNTRUSTED_CERTIFICATE_CODES } from "../httpClientErrors.ts";
 import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
@@ -272,9 +277,10 @@ function discoveryFrom(
 export class McpClientOAuth extends Context.Service<
   McpClientOAuth,
   {
-    /** The page to approve on. Its redirect is a loopback address the user pastes back. */
+    /** The page to approve on. Listens on loopback to finish automatically; paste-back still works. */
     readonly start: (
       server: ResolvedMcpServer,
+      options?: { readonly onCompleted?: () => Effect.Effect<void> },
     ) => Effect.Effect<{ readonly authorizationUrl: string }, McpClientOAuthError>;
     readonly complete: (
       server: ResolvedMcpServer,
@@ -306,6 +312,8 @@ const make = Effect.gen(function* () {
   const digest = yield* Digest.Digest;
   const random = yield* SecureRandom.SecureRandom;
   const pending = new Map<string, PendingSignIn>();
+  const callbackServers = new Map<string, () => void>();
+  const callbackExpiries = yield* FiberMap.make<string>();
   const discovered = new Map<string, { readonly at: number; readonly value: Discovery | null }>();
   // Per server, so one slow sign-in server never holds another server's requests.
   const refreshLock = yield* KeyedLock.make<string>();
@@ -313,6 +321,20 @@ const make = Effect.gen(function* () {
   const unsaved = new Map<string, StoredToken>();
   /** Sign-outs per server, so a start that began before one never publishes its attempt. */
   const signOuts = new Map<string, number>();
+
+  const closeCallbackServer = (key: string) => {
+    const close = callbackServers.get(key);
+    if (close === undefined) return;
+    callbackServers.delete(key);
+    close();
+  };
+
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      for (const close of callbackServers.values()) close();
+      callbackServers.clear();
+    }),
+  );
   /**
    * The grant each background refresh waits on and the latest config to refresh it with. A read
    * that finds the grant unusable under newer settings removes it, so none goes out stale.
@@ -528,7 +550,126 @@ const make = Effect.gen(function* () {
     return { clientId, issuedClientSecret: stringOf(response.body?.client_secret) };
   });
 
-  const start = Effect.fn("McpClientOAuth.start")(function* (server: ResolvedMcpServer) {
+  const bindCallbackListener = Effect.fn("McpClientOAuth.bindCallbackListener")(function* (
+    key: string,
+    server: ResolvedMcpServer,
+    onCompleted: (() => Effect.Effect<void>) | undefined,
+  ) {
+    const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
+    return yield* Effect.callback<
+      { readonly port: number; readonly close: () => void } | undefined
+    >((resume) => {
+      let settled = false;
+      let closed = false;
+      const listener = NodeHttp.createServer((request, response) => {
+        const rawUrl = request.url ?? "";
+        if (rawUrl.length > 16_384) {
+          response.writeHead(414, {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+          });
+          response.end("Callback URL too long.");
+          return;
+        }
+        const address = listener.address() as NodeNet.AddressInfo | null;
+        if (request.method !== "GET" || address === null) {
+          response.writeHead(404, {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+          });
+          response.end("Not found.");
+          return;
+        }
+        const fullUrl = `http://127.0.0.1:${address.port}${rawUrl}`;
+        let pathname: string;
+        try {
+          pathname = new URL(fullUrl).pathname;
+        } catch {
+          response.writeHead(400, {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+          });
+          response.end("Invalid callback address.");
+          return;
+        }
+        if (pathname !== "/callback") {
+          response.writeHead(404, {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+          });
+          response.end("Not found.");
+          return;
+        }
+        const expectedAttempt = pending.get(key);
+        void runPromise(
+          complete(server, fullUrl).pipe(
+            Effect.andThen(
+              onCompleted === undefined ? Effect.void : onCompleted().pipe(Effect.ignoreCause),
+            ),
+            Effect.match({
+              onSuccess: () => ({ ok: true as const }),
+              onFailure: (error) => ({ ok: false as const, detail: error.detail }),
+            }),
+          ),
+        ).then((outcome) => {
+          const headers = {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+          };
+          if (outcome.ok) {
+            response.writeHead(200, headers);
+            response.end(renderSuccessPage(server.name));
+            close();
+            return;
+          }
+          response.writeHead(400, headers);
+          response.end(renderErrorPage(outcome.detail));
+          if (pending.get(key) !== expectedAttempt) close();
+        });
+      });
+
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        if (callbackServers.get(key) === close) callbackServers.delete(key);
+        listener.close();
+      };
+
+      listener.once("error", () => {
+        if (!settled) {
+          settled = true;
+          close();
+          resume(Effect.undefined);
+        }
+      });
+
+      listener.listen(0, "127.0.0.1", () => {
+        if (settled) return;
+        settled = true;
+        listener.unref();
+        const address = listener.address() as NodeNet.AddressInfo | null;
+        if (address === null) {
+          close();
+          resume(Effect.undefined);
+          return;
+        }
+        resume(Effect.succeed({ port: address.port, close }));
+      });
+
+      return Effect.sync(() => {
+        if (!settled) {
+          settled = true;
+          close();
+        }
+      });
+    });
+  });
+
+  const start = Effect.fn("McpClientOAuth.start")(function* (
+    server: ResolvedMcpServer,
+    options?: { readonly onCompleted?: () => Effect.Effect<void> },
+  ) {
     const key = yield* keyOf(server);
     const signOutsAtStart = signOuts.get(key) ?? 0;
     const url = urlOf(server);
@@ -542,8 +683,8 @@ const make = Effect.gen(function* () {
     if (!tokenEndpointTrusted(server, discovery.issuer, discovery.tokenEndpoint)) {
       return yield* refuseTrust(server);
     }
-    // Nothing listens here: the user pastes back the address the browser was sent to.
-    const port = yield* random.intBetween(20_000, 60_000);
+    const bound = yield* bindCallbackListener(key, server, options?.onCompleted);
+    const port = bound?.port ?? (yield* random.intBetween(20_000, 60_000));
     const redirectUri = `http://127.0.0.1:${port}/callback`;
     const registered =
       server.transport.type === "http" ? server.transport.oauth?.clientId : undefined;
@@ -552,13 +693,19 @@ const make = Effect.gen(function* () {
       : undefined;
     let client: { readonly clientId: string; readonly issuedClientSecret: string | undefined };
     if (registered !== undefined) {
-      if (!configuredIssuerAllowed(server, discovery.issuer)) return yield* refuseTrust(server);
+      if (!configuredIssuerAllowed(server, discovery.issuer)) {
+        bound?.close();
+        return yield* refuseTrust(server);
+      }
       client = { clientId: registered, issuedClientSecret: undefined };
     } else if (metadataUrl !== undefined) {
       client = { clientId: metadataUrl, issuedClientSecret: undefined };
     } else if (discovery.registrationEndpoint !== undefined) {
-      client = yield* register(server, discovery.registrationEndpoint, redirectUri);
+      client = yield* register(server, discovery.registrationEndpoint, redirectUri).pipe(
+        Effect.tapError(() => Effect.sync(() => bound?.close())),
+      );
     } else {
+      bound?.close();
       return yield* fail(
         server,
         `${server.name} needs a client you register with it. Add its client ID (and secret) to the server.`,
@@ -587,7 +734,19 @@ const make = Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
     // Checked and published with nothing in between, so a sign-out can't land between the two.
     if ((signOuts.get(key) ?? 0) !== signOutsAtStart) {
+      bound?.close();
       return yield* fail(server, `Start the sign-in to ${server.name} again.`);
+    }
+    closeCallbackServer(key);
+    if (bound !== undefined) {
+      callbackServers.set(key, bound.close);
+      yield* FiberMap.run(
+        callbackExpiries,
+        key,
+        Effect.sleep(Duration.millis(PENDING_TTL_MS)).pipe(
+          Effect.andThen(Effect.sync(bound.close)),
+        ),
+      );
     }
     pending.set(key, {
       startedAt,
@@ -695,7 +854,10 @@ const make = Effect.gen(function* () {
         );
         unsaved.delete(key);
         // A newer sign-in may have started while this one saved; leave its attempt alone.
-        if (pending.get(key) === attempt) pending.delete(key);
+        if (pending.get(key) === attempt) {
+          pending.delete(key);
+          closeCallbackServer(key);
+        }
         yield* keepFresh(key, server, grant);
       }).pipe(Effect.uninterruptible),
     );
@@ -884,6 +1046,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         signOuts.set(key, (signOuts.get(key) ?? 0) + 1);
         pending.delete(key);
+        closeCallbackServer(key);
         // Unlike a lapsed grant's cleanup, a sign-out the user asked for must not pretend.
         yield* store
           .remove(key)

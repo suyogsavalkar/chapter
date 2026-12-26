@@ -726,6 +726,7 @@ function McpGatewayServerRow({
   const input = { server: server.name, ...(projectId === undefined ? {} : { projectId }) };
   const { begin, dialog } = useMcpSignInDialog({
     server: server.name,
+    signedIn: server.signIn === "signed-in",
     start: async () => {
       const result = await start({ environmentId, input });
       return result._tag === "Failure"

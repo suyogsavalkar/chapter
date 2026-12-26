@@ -5292,7 +5292,7 @@
   "03266c0790a8be16": ["Вход в ", ["server"], " выполнен"],
   "4f8dce96b16e66a6": [["server"], " требует входа в Chapter"],
   "40444c5493b45927": "Агенту нужен этот вход, чтобы пользоваться сервером. Вы завершите его в браузере.",
-  "8aecbd38f1facf71": "Разрешите доступ в браузере. Затем он откроет страницу, которая может не загрузиться: скопируйте адрес этой страницы и вставьте его сюда.",
+  "117da192d8861376": "Approve access in your browser. Chapter finishes sign-in automatically on this computer; if you approved on another device, paste the redirect address below.",
   "2281dc87b05d4a4c": "Начинаем вход…",
   "f91296e641fed934": "Открыть страницу входа",
   "2d951e0612bc14d6": "Копировать ссылку",

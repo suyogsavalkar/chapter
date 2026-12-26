@@ -333,7 +333,14 @@ const make = Effect.gen(function* () {
       const key = ownerKey(input);
       const target = yield* gatewayTarget(input);
       if (target !== undefined) {
-        const started = yield* target.oauth.start(target.server).pipe(Effect.result);
+        const afterThreadSignIn = Effect.fn("McpSignIn.afterThreadSignIn")(function* () {
+          owners.delete(key);
+          yield* signedIn(input.server, input);
+          yield* connectSignedIn(input);
+        }, Effect.ignoreCause);
+        const started = yield* target.oauth
+          .start(target.server, { onCompleted: afterThreadSignIn })
+          .pipe(Effect.result);
         if (started._tag === "Success") {
           owners.set(key, { owner: "t3" });
           return { authorizationUrl: started.success.authorizationUrl, signedInAt: null };
@@ -625,23 +632,10 @@ const make = Effect.gen(function* () {
     return { server, oauth: oauth.value };
   });
 
-  const gatewaySignInStart = Effect.fn("McpSignIn.gatewaySignInStart")(function* (
+  const afterGatewaySignIn = Effect.fn("McpSignIn.afterGatewaySignIn")(function* (
     input: McpGatewayServerInput,
+    client: McpClientOAuth.McpClientOAuth["Service"],
   ) {
-    const { server, oauth: client } = yield* gatewayServer(input);
-    const { authorizationUrl } = yield* client
-      .start(server)
-      .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
-    return { authorizationUrl };
-  });
-
-  const gatewaySignInComplete = Effect.fn("McpSignIn.gatewaySignInComplete")(function* (
-    input: McpGatewaySignInCompleteInput,
-  ) {
-    const { server, oauth: client } = yield* gatewayServer(input);
-    yield* client
-      .complete(server, input.callbackUrl)
-      .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
     yield* signedIn(input.server, input);
     // Live sessions offered the server connect it now, as after a thread's own sign-in. Each is
     // best effort: one that can't still picks the sign-in up when it next opens.
@@ -679,6 +673,28 @@ const make = Effect.gen(function* () {
         { discard: true },
       );
     }
+  });
+
+  const gatewaySignInStart = Effect.fn("McpSignIn.gatewaySignInStart")(function* (
+    input: McpGatewayServerInput,
+  ) {
+    const { server, oauth: client } = yield* gatewayServer(input);
+    const { authorizationUrl } = yield* client
+      .start(server, {
+        onCompleted: () => afterGatewaySignIn(input, client).pipe(Effect.ignoreCause),
+      })
+      .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
+    return { authorizationUrl };
+  });
+
+  const gatewaySignInComplete = Effect.fn("McpSignIn.gatewaySignInComplete")(function* (
+    input: McpGatewaySignInCompleteInput,
+  ) {
+    const { server, oauth: client } = yield* gatewayServer(input);
+    yield* client
+      .complete(server, input.callbackUrl)
+      .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
+    yield* afterGatewaySignIn(input, client);
     return { signedInAt: DateTime.formatIso(yield* DateTime.now) };
   });
 
