@@ -15,8 +15,9 @@ export type OfficialConnectorCategory =
 /**
  * `oauth-auto`: Chapter signs in without the user registering anything.
  * `oauth-client`: the vendor only accepts a client the user registered with it.
+ * `none`: the server is public and needs no sign-in.
  */
-export type OfficialConnectorAuthMode = "oauth-auto" | "oauth-client";
+export type OfficialConnectorAuthMode = "oauth-auto" | "oauth-client" | "none";
 
 /** A remote MCP server its own vendor hosts, offered as a preset. */
 export interface OfficialConnector {
@@ -30,6 +31,10 @@ export interface OfficialConnector {
   /** Behind the monogram when the server's own icon isn't known. */
   readonly accentColor: string;
   readonly monogram: string;
+  /** Pre-filled OAuth issuer when the vendor hosts sign-in on another origin (e.g. Google). */
+  readonly oauthIssuer?: string;
+  /** Pre-filled OAuth token endpoint paired with `oauthIssuer`. */
+  readonly oauthTokenEndpoint?: string;
   readonly setupHint?: string | Msg;
 }
 
@@ -42,8 +47,14 @@ export const OFFICIAL_CONNECTOR_CATEGORY_LABELS: Readonly<
   commerce: msg({ context: "connector category" })`Commerce`,
 };
 
-// A client secret goes only to addresses the user pins, and Google's sign-in isn't on its MCP hosts.
-const GOOGLE_SETUP_HINT = msg`Create an OAuth client in Google Cloud and enter its client ID and secret. Set the issuer to ${{ issuer: "https://accounts.google.com" }} and the token endpoint to ${{ tokenEndpoint: "https://oauth2.googleapis.com/token" }}.`;
+const GOOGLE_OAUTH_DEFAULTS = {
+  oauthIssuer: "https://accounts.google.com",
+  oauthTokenEndpoint: "https://oauth2.googleapis.com/token",
+} as const;
+
+const GOOGLE_SETUP_HINT = msg(
+  "Create an OAuth client in Google Cloud and enter its client ID and secret. Google's issuer and token endpoint are filled in for you.",
+);
 
 export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
   {
@@ -85,6 +96,7 @@ export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
     authMode: "oauth-client",
     accentColor: "#4285F4",
     monogram: "Gc",
+    ...GOOGLE_OAUTH_DEFAULTS,
     setupHint: GOOGLE_SETUP_HINT,
   },
   {
@@ -103,9 +115,12 @@ export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
     description: msg("Work with repositories, issues and pull requests."),
     category: "engineering",
     url: "https://api.githubcopilot.com/mcp/",
-    authMode: "oauth-auto",
+    authMode: "oauth-client",
     accentColor: "#24292F",
     monogram: "Gh",
+    setupHint: msg(
+      "Create a GitHub OAuth app and enter its client ID and secret, or add a personal access token header.",
+    ),
   },
   {
     id: "sentry",
@@ -143,7 +158,7 @@ export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
     description: msg("Search Cloudflare's developer documentation."),
     category: "engineering",
     url: "https://docs.mcp.cloudflare.com/mcp",
-    authMode: "oauth-auto",
+    authMode: "none",
     accentColor: "#F38020",
     monogram: "Cf",
   },
@@ -156,18 +171,8 @@ export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
     authMode: "oauth-client",
     accentColor: "#EA4335",
     monogram: "Gm",
+    ...GOOGLE_OAUTH_DEFAULTS,
     setupHint: GOOGLE_SETUP_HINT,
-  },
-  {
-    id: "slack",
-    name: "Slack",
-    description: msg("Search conversations and send messages."),
-    category: "communication",
-    url: "https://mcp.slack.com/mcp",
-    authMode: "oauth-client",
-    accentColor: "#4A154B",
-    monogram: "Sl",
-    setupHint: msg`Create a Slack app and enter its client ID and secret. Set the token endpoint to ${{ tokenEndpoint: "https://slack.com/api/oauth.v2.user.access" }}.`,
   },
   {
     id: "stripe",
@@ -200,7 +205,15 @@ export function officialConnectorToConfig(connector: OfficialConnector): McpServ
 /** A new server's form, filled in as far as the connector allows. */
 export function officialConnectorToDraft(connector: OfficialConnector): McpServerDraft {
   const draft = draftOf(connector.id, officialConnectorToConfig(connector).transport);
-  return { ...draft, oauth: { ...draft.oauth, manual: connector.authMode === "oauth-client" } };
+  return {
+    ...draft,
+    oauth: {
+      ...draft.oauth,
+      manual: connector.authMode === "oauth-client",
+      issuer: connector.oauthIssuer ?? draft.oauth.issuer,
+      tokenEndpoint: connector.oauthTokenEndpoint ?? draft.oauth.tokenEndpoint,
+    },
+  };
 }
 
 export function findOfficialConnector(name: string, url?: string): OfficialConnector | undefined {

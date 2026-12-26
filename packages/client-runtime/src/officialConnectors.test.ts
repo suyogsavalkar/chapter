@@ -57,13 +57,20 @@ describe("official connectors", () => {
     for (const preset of OFFICIAL_CONNECTORS) {
       const draft = officialConnectorToDraft(preset);
       expect(draft).toMatchObject({ name: preset.id, kind: "http", url: preset.url });
-      if (preset.authMode === "oauth-auto") {
+      if (preset.authMode === "oauth-client") {
+        expect(draftProblem(draft, new Set())).toEqual({ field: "clientId", reason: "missing" });
+        expect(draft.oauth.issuer).toBe(preset.oauthIssuer ?? "");
+        expect(draft.oauth.tokenEndpoint).toBe(preset.oauthTokenEndpoint ?? "");
+      } else {
         expect(draftProblem(draft, new Set())).toBeUndefined();
         expect(draftConfig(draft)).toEqual(officialConnectorToConfig(preset));
-      } else {
-        expect(draftProblem(draft, new Set())).toEqual({ field: "clientId", reason: "missing" });
       }
     }
+    expect(officialConnectorToDraft(connector("gmail")).oauth).toMatchObject({
+      manual: true,
+      issuer: "https://accounts.google.com",
+      tokenEndpoint: "https://oauth2.googleapis.com/token",
+    });
   });
 
   it("reports where a connector stands from its saved server and Chapter's sign-in", () => {
