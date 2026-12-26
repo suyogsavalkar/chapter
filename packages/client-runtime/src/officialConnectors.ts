@@ -122,7 +122,7 @@ export const OFFICIAL_CONNECTORS: ReadonlyArray<OfficialConnector> = [
     oauthIssuer: "https://github.com/login/oauth",
     oauthTokenEndpoint: "https://github.com/login/oauth/access_token",
     setupHint: msg(
-      "Create a GitHub OAuth app and enter its client ID and secret. GitHub's issuer and token endpoint are filled in for you. To use a personal access token instead, switch OAuth client to Automatic and add an Authorization header.",
+      "Create a GitHub OAuth app and enter its client ID and secret. GitHub's issuer and token endpoint are filled in for you. To use a personal access token instead, switch Client registration to Automatic and add an Authorization header.",
     ),
   },
   {

@@ -3802,7 +3802,7 @@
   "b475d21b992b1caa": "Check availability and manage events.",
   "445ea422b6b6ed51": "Bring designs, components and variables into your work.",
   "646f872a1c1fdb46": "Work with repositories, issues and pull requests.",
-  "96ac1cd230e563ec": "Create a GitHub OAuth app and enter its client ID and secret. GitHub's issuer and token endpoint are filled in for you. To use a personal access token instead, switch OAuth client to Automatic and add an Authorization header.",
+  "f35da6f26f9eec74": "Create a GitHub OAuth app and enter its client ID and secret. GitHub's issuer and token endpoint are filled in for you. To use a personal access token instead, switch Client registration to Automatic and add an Authorization header.",
   "84a0817e3e7b7a2a": "Investigate errors and performance issues.",
   "951ab172147431d8": "Check projects, deployments and logs.",
   "dc744dfa8b8e2276": "Manage projects, databases and queries.",

@@ -1252,22 +1252,26 @@ export function saveServerDraftTo(
   /** The environment's settings now, not when the form last rendered. */
   currentSettings: (environmentId: EnvironmentId) => ServerSettings | null,
 ): Promise<EnvironmentWriteOutcome<ToolsEnvironment>> {
-  return writeToEnvironments(environments, async ({ environmentId, policy }) => {
-    const current = (name: string) =>
-      configOf(siblingServers(currentSettings(environmentId), mode), name);
-    const config = mode.kind === "edit" ? current(mode.name) : undefined;
-    if (mode.kind === "edit" && config === undefined) return GONE;
-    const { result } = await saveServerDraft(
-      mode.kind === "edit" && config !== undefined ? { ...mode, config } : mode,
-      draft,
-      {
-        ...commandsFor(environmentId),
-        hasServer: (name) => current(name) !== undefined,
-        canSetStartup: canSetMcpStartup(policy),
-      },
-    );
-    return result ?? GONE;
-  });
+  return writeToEnvironments(
+    environments,
+    async ({ environmentId, policy, addMcpServerIfAbsent }) => {
+      const current = (name: string) =>
+        configOf(siblingServers(currentSettings(environmentId), mode), name);
+      const config = mode.kind === "edit" ? current(mode.name) : undefined;
+      if (mode.kind === "edit" && config === undefined) return GONE;
+      const { result } = await saveServerDraft(
+        mode.kind === "edit" && config !== undefined ? { ...mode, config } : mode,
+        draft,
+        {
+          ...commandsFor(environmentId),
+          hasServer: (name) => current(name) !== undefined,
+          canSetStartup: canSetMcpStartup(policy),
+          supportsAddIfAbsent: addMcpServerIfAbsent,
+        },
+      );
+      return result ?? GONE;
+    },
+  );
 }
 
 export interface ToolAgent {

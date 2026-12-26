@@ -305,7 +305,10 @@ function OfficialConnectorCard({
             </EditControl>
           ) : (
             <>
-              {canManage && gatewayServer !== null && offersMcpSignIn(gatewayServer) ? (
+              {status === "needs-sign-in" &&
+              canManage &&
+              gatewayServer !== null &&
+              offersMcpSignIn(gatewayServer) ? (
                 <Button
                   size="sm"
                   aria-label={gt`Sign in to ${{ server: connector.name }}`}
