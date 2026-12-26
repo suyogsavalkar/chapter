@@ -59,6 +59,19 @@ const ROLE_COVERS = {
 
 export type AssistantCoverRole = keyof typeof ROLE_COVERS;
 
+/** Every suggested look, in the order pickers list them. */
+export const ASSISTANT_COVER_ROLES = [
+  "VC Scout",
+  "Analyst",
+  "Editor",
+  "Social",
+  "Research",
+  "General",
+] as const satisfies ReadonlyArray<AssistantCoverRole>;
+
+export const assistantCoverForRole = (role: AssistantCoverRole): AssistantCover =>
+  ROLE_COVERS[role];
+
 const ROLE_WORDS: ReadonlyArray<readonly [AssistantCoverRole, RegExp]> = [
   ["VC Scout", /^(vcs?|scout|scouting|venture|ventures|investors?|funds?|fundrais\w*)$/],
   [
@@ -87,7 +100,7 @@ export function assistantCoverRole(name: string): AssistantCoverRole {
 
 /** The cover an assistant starts with. Its lettering follows the name, so none is stored. */
 export function suggestAssistantCover(name: string): AssistantCover {
-  return ROLE_COVERS[assistantCoverRole(name)];
+  return assistantCoverForRole(assistantCoverRole(name));
 }
 
 /** The `assistantCover` a thread is written with: the chosen one, or an assistant's first. */

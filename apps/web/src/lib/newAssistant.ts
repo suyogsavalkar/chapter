@@ -1,10 +1,24 @@
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import {
+  type NewAssistantProvider,
+  newAssistantProviders,
+} from "@t3tools/client-runtime/state/new-assistant-form";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
-import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
+import { mergeEnvironmentSettings } from "../hooks/useSettings";
+import { getAppModelOptionsForInstance } from "../modelSelection";
+import {
+  isProviderInstancePickerReady,
+  type ProviderInstanceEntry,
+  providerInstanceEntriesFor,
+  resolveProjectDefaultProviderModelSelection,
+} from "../providerInstances";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readProject } from "../state/entities";
 import { environmentSummaries } from "../state/presentation";
@@ -18,9 +32,12 @@ export interface NewAssistantTarget {
   readonly projectId?: ProjectId;
 }
 
+const readConfig = ({ environmentId }: NewAssistantTarget) =>
+  appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
+
 /** `project` is null when the assistant gets its own folder, as it does from No project. */
-function readAssistantWorkspace({ environmentId, projectId }: NewAssistantTarget) {
-  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
+function readAssistantWorkspace(target: NewAssistantTarget, config = readConfig(target)) {
+  const { environmentId, projectId } = target;
   if (config?.environment.capabilities.assistantThreads !== true) return null;
   if (projectId !== undefined) {
     const project = readProject({ environmentId, projectId });
@@ -46,29 +63,58 @@ export function readCanCreateAssistant(target: NewAssistantTarget): boolean {
 /**
  * The project and its defaults, or the environment's without one. An assistant outlives the thread
  * the user has open, so it takes nothing from that thread or from the last used composer settings.
- * Null when no provider can run.
+ * `modelSelection` is null when no provider can run.
  */
-export function readNewAssistantDefaults(target: NewAssistantTarget) {
-  const workspace = readAssistantWorkspace(target);
+export function readNewAssistantDefaults(target: NewAssistantTarget, config?: ServerConfig) {
+  const workspace = readAssistantWorkspace(target, config);
   if (workspace === null) return null;
-  const { config, project } = workspace;
+  const { project } = workspace;
   const projectId = project?.id ?? null;
-  const { settings } = resolveProjectSettings(config.settings, projectId, project);
+  const { providers, settings: serverSettings } = workspace.config;
+  const { settings } = resolveProjectSettings(serverSettings, projectId, project);
   const { selection } = resolveNewThreadModelSelection({
     defaultSelection:
       settings.defaultModelSelection ??
-      resolveProjectDefaultProviderModelSelection(config.providers, config.settings, projectId),
-    fallbackSelection: config.settings.fallbackModelSelection ?? null,
-    providers: config.providers,
-    settings: config.settings,
+      resolveProjectDefaultProviderModelSelection(providers, serverSettings, projectId),
+    fallbackSelection: serverSettings.fallbackModelSelection ?? null,
+    providers,
+    settings: serverSettings,
     projectId,
     now: Date.now(),
   });
-  if (selection === null) return null;
   return {
     ...(project && { projectId: project.id }),
     modelSelection: selection,
     runtimeMode: settings.defaultRuntimeMode,
     interactionMode: DEFAULT_INTERACTION_MODE,
   };
+}
+
+export interface NewAssistantProviderEntry extends NewAssistantProvider {
+  readonly entry: ProviderInstanceEntry;
+}
+
+/** The providers that can run an assistant there, each with the models its picker lists. */
+export function listNewAssistantProviders(
+  target: NewAssistantTarget,
+  config: ServerConfig,
+  clientSettings: ClientSettings,
+): ReadonlyArray<NewAssistantProviderEntry> {
+  const workspace = readAssistantWorkspace(target, config);
+  if (workspace === null) return [];
+  const settings = mergeEnvironmentSettings(config.settings, clientSettings);
+  return newAssistantProviders(
+    providerInstanceEntriesFor(config.providers, config.settings, workspace.project?.id ?? null)
+      .filter(
+        (entry) =>
+          isProviderInstancePickerReady(entry) &&
+          isManagedDriverAllowed(config.managedPolicy, entry.driverKind),
+      )
+      .map((entry) => ({
+        instanceId: entry.instanceId,
+        label: entry.displayName,
+        models: getAppModelOptionsForInstance(settings, entry),
+        entry,
+      })),
+  );
 }
