@@ -195,16 +195,15 @@ export function resolveNewThreadModelSelection(input: {
   };
 }
 
-/**
- * What a new thread starts with when nobody chose a model: the first provider that is ready to
- * use, as the composer picks it. Null when none is.
- */
-export function resolveAutomaticModelSelection(input: {
+type AutomaticModelInput = {
   readonly providers: readonly ServerProvider[];
   readonly settings: ServerSettings;
   readonly projectId: ProjectId | null;
-}): ModelSelection | null {
-  const ready = input.providers.filter(
+};
+
+/** The providers Chapter may pick by itself, when nobody chose a model. */
+export function automaticModelProviders(input: AutomaticModelInput): readonly ServerProvider[] {
+  return input.providers.filter(
     (provider) =>
       provider.enabled &&
       provider.installed &&
@@ -213,6 +212,14 @@ export function resolveAutomaticModelSelection(input: {
       isProviderAvailable(provider) &&
       resolveProjectProviderInstanceEnabled(input.settings, input.projectId, provider.instanceId),
   );
+}
+
+/**
+ * What a new thread starts with when nobody chose a model: the first provider that is ready to
+ * use, as the composer picks it. Null when none is.
+ */
+export function resolveAutomaticModelSelection(input: AutomaticModelInput): ModelSelection | null {
+  const ready = automaticModelProviders(input);
   // The first provider wins; its built-in account comes before ones the user added.
   const sameDriver = ready.filter((provider) => provider.driver === ready[0]?.driver);
   const provider =

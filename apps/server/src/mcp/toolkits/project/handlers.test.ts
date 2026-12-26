@@ -48,6 +48,8 @@ const clientLaunchHarness = (input: {
   readonly overrideModel?: ModelSelection;
   /** The environment's default model, for a project without its own, turned off in the model list. */
   readonly hiddenEnvironmentModel?: ModelSelection;
+  /** Models turned off in the model list, by provider. */
+  readonly hiddenModels?: Readonly<Record<string, ReadonlyArray<string>>>;
   readonly defaultAutoPull?: boolean;
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
@@ -95,6 +97,16 @@ const clientLaunchHarness = (input: {
                 modelOrder: [],
               },
             },
+          }),
+      ...(input.hiddenModels === undefined
+        ? {}
+        : {
+            providerModelPreferences: Object.fromEntries(
+              Object.entries(input.hiddenModels).map(([instanceId, hiddenModels]) => [
+                instanceId,
+                { hiddenModels, modelOrder: [] },
+              ]),
+            ),
           }),
       ...(input.defaultAutoPull === undefined ? {} : { defaultAutoPull: input.defaultAutoPull }),
       ...(input.defaultRuntimeMode === undefined
@@ -883,11 +895,13 @@ it.effect("an assistant that names no model starts with a provider that is ready
       });
       const launch = Effect.fn("test.launchNameOnly")(function* (
         providers: ReadonlyArray<ServerProvider>,
+        hiddenModels: Readonly<Record<string, ReadonlyArray<string>>> = {},
       ) {
         const { built, call } = yield* clientLaunchHarness({
           runtimeModeCeiling: "full-access",
           launched: [],
           providers,
+          hiddenModels,
         });
         const result = (yield* call("t3_thread_launch", {
           title: "Maya",
@@ -912,6 +926,30 @@ it.effect("an assistant that names no model starts with a provider that is ready
         message: expect.stringContaining("no provider is ready"),
       });
       expect(none.made).toEqual({ folders: [], projects: [] });
+
+      const codex = readyProvider("codex", {
+        models: [model("gpt-main", true), model("gpt-mini", false)],
+      });
+      const claude = readyProvider("claudeAgent", { models: [model("claude-opus", true)] });
+      const claudeError = { ...claude, status: "error" as const };
+
+      const hiddenDefault = yield* launch([codex, claude], { codex: ["gpt-main"] });
+      expect(hiddenDefault.result).toMatchObject({
+        modelSelection: { instanceId: "codex", model: "gpt-mini" },
+      });
+
+      const hiddenProvider = { codex: ["gpt-main", "gpt-mini"] };
+      const readyAlternative = yield* launch([codex, claude], hiddenProvider);
+      expect(readyAlternative.result).toMatchObject({
+        modelSelection: { instanceId: "claudeAgent", model: "claude-opus" },
+      });
+
+      const errorAlternative = yield* launch([codex, claudeError], hiddenProvider);
+      expect(errorAlternative.result).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("no provider is ready"),
+      });
+      expect(errorAlternative.made).toEqual({ folders: [], projects: [] });
     }),
   ),
 );

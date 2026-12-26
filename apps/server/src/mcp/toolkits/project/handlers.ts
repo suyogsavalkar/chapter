@@ -44,6 +44,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
 import { replaceHiddenModel } from "@t3tools/shared/listedModels";
 import {
+  automaticModelProviders,
   resolveAutomaticModelSelection,
   resolveNewThreadModelSelection,
 } from "@t3tools/shared/usageLimits";
@@ -677,13 +678,15 @@ const launchesThread = McpToolAccess.startsThreads(
         caller?.modelSelection ??
         (models
           ? resolveNewThreadModelSelection({
-              defaultSelection: replaceHiddenModel(
-                models,
-                projectId,
-                models.settings.defaultModelSelection ??
-                  // A name is all an assistant needs; other launches ask for a model.
-                  (ownsFolder ? resolveAutomaticModelSelection({ ...models, projectId }) : null),
-              ),
+              defaultSelection:
+                models.settings.defaultModelSelection === null && ownsFolder
+                  ? // A name is all an assistant needs; other launches ask for a model.
+                    replaceHiddenModel(
+                      { ...models, providers: automaticModelProviders({ ...models, projectId }) },
+                      projectId,
+                      resolveAutomaticModelSelection({ ...models, projectId }),
+                    )
+                  : replaceHiddenModel(models, projectId, models.settings.defaultModelSelection),
               fallbackSelection: replaceHiddenModel(
                 models,
                 projectId,
