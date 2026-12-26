@@ -2265,7 +2265,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (members.length > 0)
       return members.map((member) => scopeThreadRef(member.environmentId, member.id));
     const selected = useThreadSelectionStore.getState().selectedThreadKeys;
-    const keys = selected.has(key) ? [...selected] : [key];
+    // A selected thread can leave the list; dropping it would share a conversation nobody sees.
+    const keys = selected.has(key)
+      ? [...selected].filter(
+          (candidate) => candidate === key || threadByKeyRef.current.has(candidate),
+        )
+      : [key];
     return keys.flatMap((candidate) => {
       const ref = parseScopedThreadKey(candidate);
       return ref ? [ref] : [];
@@ -2381,6 +2386,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     commitReleasePosition: true,
   };
   const dndSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
+  const deselectHiddenThreads = useStableCallback(() => {
+    const listed = new Set(assistantKeys);
+    removeFromSelection(
+      [...useThreadSelectionStore.getState().selectedThreadKeys].filter((key) => !listed.has(key)),
+    );
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the setting also changes outside the sidebar, and the selection store outlives the rows it names
+  useEffect(() => {
+    if (!showCodingThreads) deselectHiddenThreads();
+  }, [showCodingThreads, deselectHiddenThreads]);
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
   useLayoutEffect(() => {

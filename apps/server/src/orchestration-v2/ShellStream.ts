@@ -16,6 +16,7 @@ import {
   isListedThreadLineage,
   isLiveSubagentShell,
   isMovedThreadId,
+  isAssistantThread,
   isOlderSettledThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { turnItemCanChangeUserWait } from "@t3tools/shared/agentAwareness";
@@ -362,6 +363,7 @@ function omitOlderSettledShellsWith(
     (thread) =>
       !isOlderSettledThreadShell(thread, beforeMs) ||
       thread.pinnedAt != null ||
+      isAssistantThread(thread) ||
       // Clients hide the copy a move left in the linked environment only while they hold this row.
       isMovedThreadId(thread.id) ||
       (thread.snoozedUntil != null && DateTime.toEpochMillis(thread.snoozedUntil) > nowMs) ||
@@ -392,9 +394,9 @@ export function omitIdleSubagentShells(
 }
 
 /**
- * Opted-in snapshots keep the 25 newest settled top-level threads (and ties) and count the rest per
- * project in `olderSettled`; clients page them with `getOlderSettledThreads`. Older rows stay while
- * pinned, snoozed, live, above a kept subagent, side chat or subagent parent, or the parent of a
+ * Opted-in snapshots keep the 25 newest settled top-level threads (and ties); clients page the rest,
+ * counted per project in `olderSettled`. Assistants stay, as clients list them outside that shelf.
+ * So do rows pinned, snoozed, live, above a kept subagent, side chat or subagent parent, or above a
  * task in a linked environment, so walks over shell rows and other environments' tasks find them.
  */
 export function omitOlderSettledShells(input: {
@@ -465,6 +467,7 @@ function selectSubscriberThreads(
       : !options.omitOlderSettled ||
           !isOlderSettled(entry) ||
           entry.pinnedAt != null ||
+          isAssistantThread(entry) ||
           isMovedThreadId(entry.id) ||
           entry.snoozedUntil != null ||
           entry.mayBeLive ||

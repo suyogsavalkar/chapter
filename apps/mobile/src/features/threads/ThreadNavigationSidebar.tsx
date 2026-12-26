@@ -687,6 +687,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             reorderSupported={item.reorderSupported}
             canMoveUp={item.canMoveUp}
             canMoveDown={item.canMoveDown}
+            canArrange={item.canArrange}
             onSnoozeThread={snoozeThread}
             onUnsnoozeThread={unsnoozeThread}
             onUnsettleThread={unsettleThread}

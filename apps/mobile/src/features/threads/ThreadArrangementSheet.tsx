@@ -253,7 +253,10 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
     workingShelfEnabled,
     boringSidebarEnabled,
   ]);
-  const listedSettled = sections.settled.filter(olderSettledShelf.isListed);
+  // Snapshots hold every assistant, so without coding threads no page has to load first.
+  const listedSettled = showCodingThreads
+    ? sections.settled.filter(olderSettledShelf.isListed)
+    : sections.settled;
   const olderSettledFailed = useOlderSettledShelfGrowth(olderSettledShelf, listedSettled);
   const visibleSettled = listedSettled.slice(0, settledVisibleCount);
   const settledCount =
@@ -474,7 +477,11 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                 accessibilityLabel={gt`Close arrange threads`}
               />
               <Text className="px-5 pb-3 text-sm text-foreground-muted">
-                <T>Drag to reorder, pin, or settle. Changes save when you drop.</T>
+                {showCodingThreads ? (
+                  <T>Drag to reorder, pin, or settle. Changes save when you drop.</T>
+                ) : (
+                  <T>Drag to reorder or pin. Changes save when you drop.</T>
+                )}
               </Text>
               <View
                 onLayout={(event) => {

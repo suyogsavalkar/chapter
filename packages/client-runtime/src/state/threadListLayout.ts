@@ -909,6 +909,8 @@ export interface ThreadListThreadRow {
   readonly reorderSupported: boolean;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
+  /** Whether the Arrange threads sheet lists it. A search also finds hidden coding threads. */
+  readonly canArrange: boolean;
 }
 
 /** Stands in for the assistants while none is listed. */
@@ -1096,7 +1098,8 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
         previous.hasQueuedMessages === item.hasQueuedMessages &&
         previous.reorderSupported === item.reorderSupported &&
         previous.canMoveUp === item.canMoveUp &&
-        previous.canMoveDown === item.canMoveDown
+        previous.canMoveDown === item.canMoveDown &&
+        previous.canArrange === item.canArrange
       );
     case "list-group":
       return (
@@ -1198,6 +1201,8 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   readonly pendingTasks: ReadonlyArray<P>;
   /** False leaves out the pending tasks, which all start coding threads. */
   readonly listsCodingThreads?: boolean;
+  /** The setting itself, which a search leaves off. */
+  readonly showCodingThreads?: boolean;
   readonly projectFolders?: ThreadListLayout["projectFolders"];
   readonly workingCount?: number;
   readonly workingShelfExpanded?: boolean;
@@ -1257,6 +1262,7 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
       reorderSupported,
       canMoveUp: move?.canMoveUp === true,
       canMoveDown: move?.canMoveDown === true,
+      canArrange: input.showCodingThreads !== false || threadListRole(item.thread) === "assistant",
     };
   });
   const pendingItems = (input.listsCodingThreads === false ? [] : input.pendingTasks).map(

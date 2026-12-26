@@ -49,7 +49,8 @@ import {
   useQuietThreadShellSelector,
   useServerConfigEnvironmentIds,
 } from "../state/entities";
-import { useEnvironmentIdentities } from "../state/environments";
+import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
+import { useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -59,6 +60,7 @@ import type { Project } from "../types";
 import { openNewAssistantDialog } from "./NewAssistantDialog";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
+import { THREAD_CONTEXT_DROP_EVENT, threadContextDropTargetProps } from "./chat/threadContextDrag";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { SidebarProvider } from "./ui/sidebar";
@@ -361,6 +363,110 @@ describe("sidebar without coding threads", () => {
     );
     await expect.element(screen.getByText("Threads", { exact: true })).toBeInTheDocument();
     await expect.element(screen.getByTestId("sidebar-draft-row")).toBeInTheDocument();
+  });
+
+  it("never drags a hidden coding thread out with a selected assistant", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, showCodingThreadsInSidebar: true });
+    const web = project("web");
+    const coding = threadShell(web.id, 0);
+    const assistant: EnvironmentThreadShell = {
+      ...threadShell(web.id, 1),
+      title: "Reels assistant",
+      threadRole: "assistant",
+    };
+    const [codingRef, assistantRef] = [coding, assistant].map((thread) =>
+      scopeThreadRef(thread.environmentId, thread.id),
+    ) as [ScopedThreadRef, ScopedThreadRef];
+    const [codingKey, assistantKey] = [scopedThreadKey(codingRef), scopedThreadKey(assistantRef)];
+    vi.mocked(useProjects).mockReturnValue([web]);
+    stack.defer(() => vi.mocked(useProjects).mockReset());
+    vi.mocked(useQuietThreadShells).mockReturnValue([coding, assistant]);
+    stack.defer(() => vi.mocked(useQuietThreadShells).mockReset());
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([web.environmentId]));
+    stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockReset());
+    // Rows drag only where this connection may change threads.
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([web.environmentId]);
+    stack.defer(() => vi.mocked(useConnectedEnvironmentIds).mockReset());
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    stack.defer(() => vi.mocked(useEnvironmentScope).mockReset());
+    await using _viewport = await useDesktopViewport();
+    const selection = useThreadSelectionStore.getState();
+    selection.clearSelection();
+    stack.defer(() => selection.clearSelection());
+
+    const dropped: unknown[] = [];
+    const routeReveal = { observedKey: null, pendingKey: null };
+    const ui = () => (
+      <SidebarProvider>
+        <div style={{ width: 300 }}>
+          <Sidebar routeReveal={routeReveal} />
+        </div>
+        <div
+          {...threadContextDropTargetProps()}
+          data-testid="composer"
+          style={{ position: "fixed", left: 600, top: 0, width: 200, height: 400 }}
+        />
+      </SidebarProvider>
+    );
+    await using screen = await render(ui());
+    screen
+      .getByTestId("composer")
+      .element()
+      .addEventListener(THREAD_CONTEXT_DROP_EVENT, (event) =>
+        dropped.push((event as CustomEvent).detail),
+      );
+    const row = (key: string) =>
+      screen.container.querySelector<HTMLElement>(`[data-sidebar-row="${key}"]`);
+    await vi.waitFor(() => expect(row(codingKey)).not.toBeNull());
+    const dragAssistantToComposer = async () => {
+      const start = row(assistantKey)!.getBoundingClientRect();
+      const fire = (target: EventTarget, type: string, x: number, y: number, buttons: number) =>
+        act(() => {
+          target.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              isPrimary: true,
+              pointerId: 1,
+              button: 0,
+              buttons,
+              clientX: x,
+              clientY: y,
+            }),
+          );
+        });
+      await fire(
+        screen.getByText("Reels assistant").first().element(),
+        "pointerdown",
+        start.x + 40,
+        start.y + 8,
+        1,
+      );
+      await fire(document, "pointermove", start.x + 60, start.y + 8, 1);
+      await fire(document, "pointermove", 700, 100, 1);
+      await fire(document, "pointerup", 700, 100, 0);
+    };
+
+    await act(() => {
+      selection.toggleThread(codingKey);
+      selection.toggleThread(assistantKey);
+    });
+    await dragAssistantToComposer();
+    expect(dropped.splice(0)).toEqual([[codingRef, assistantRef]]);
+
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    await screen.rerender(ui());
+    await vi.waitFor(() => expect(row(codingKey)).toBeNull());
+    expect([...useThreadSelectionStore.getState().selectedThreadKeys]).toEqual([assistantKey]);
+
+    // A key that outlives its row some other way is not dragged either.
+    await act(() => selection.toggleThread(codingKey));
+    await dragAssistantToComposer();
+    expect(dropped).toEqual([[assistantRef]]);
   });
 });
 

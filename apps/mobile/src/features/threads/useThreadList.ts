@@ -373,6 +373,7 @@ export function useThreadList(input: {
       items: layout.items,
       assistants: layout.assistants,
       listsCodingThreads: layout.listsCodingThreads,
+      showCodingThreads: input.showCodingThreads,
       pendingTasks,
       projectFolders: layout.projectFolders,
       workingCount: layout.workingCount,
@@ -396,6 +397,7 @@ export function useThreadList(input: {
     });
   }, [
     layout,
+    input.showCodingThreads,
     pendingTasks,
     input.workingShelfExpanded,
     input.snoozedShelfExpanded,

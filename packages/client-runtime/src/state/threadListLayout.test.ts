@@ -181,10 +181,14 @@ describe("buildThreadListItems", () => {
       });
       const rows = buildThreadListRowItems({
         ...layout,
+        showCodingThreads: input.showCodingThreads,
         pendingTasks: [{ key: "pending-task" }],
       });
       return {
         hiddenSettledCount: layout.hiddenSettledCount,
+        arrangeable: rows.flatMap((row) =>
+          row.type === "list-thread" && row.canArrange ? [row.item.thread.id] : [],
+        ),
         rows: rows.map((row) => (row.type === "list-thread" ? row.item.thread.id : row.key)),
       };
     };
@@ -192,6 +196,7 @@ describe("buildThreadListItems", () => {
     for (const projectFolders of [false, true]) {
       expect(list({ showCodingThreads: false, projectFolders })).toEqual({
         hiddenSettledCount: 0,
+        arrangeable: ["assistant"],
         rows: ["assistant"],
       });
     }
@@ -209,9 +214,12 @@ describe("buildThreadListItems", () => {
       "list-settled-shelf",
       settledOther!.id,
     ]);
-    expect(list({ showCodingThreads: false, searchQuery: settledOther!.title }).rows).toEqual(
-      expect.arrayContaining(["list-pending-task", settledOther!.id]),
-    );
+    const search = { searchQuery: settledOther!.title };
+    const found = list({ showCodingThreads: false, ...search });
+    expect(found.rows).toEqual(expect.arrayContaining(["list-pending-task", settledOther!.id]));
+    // The arrange sheet leaves out the coding threads a search finds.
+    expect(found.arrangeable).not.toContain(settledOther!.id);
+    expect(list({ showCodingThreads: true, ...search }).arrangeable).toContain(settledOther!.id);
   });
 
   it("lays out collapsible group headings and shares snooze wake labels", () => {
