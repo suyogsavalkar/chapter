@@ -441,6 +441,8 @@ const QUIET_RUNNING_IGNORED_KEYS: ReadonlySet<string> = new Set([
   "itemCount",
   "visibleItemCount",
   "latestVisibleMessage",
+  // The row shows its status in this line's place while a run works.
+  "lastMessagePreview",
 ]);
 
 export function sameQuietThread(

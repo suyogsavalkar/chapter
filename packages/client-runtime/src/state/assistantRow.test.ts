@@ -87,4 +87,6 @@ it("says what an idle assistant is up to without claiming it has no messages", (
   expect(assistantRowSummary(idle, false)).toBe("Ready");
   expect(assistantRowSummary({ ...idle, goal }, false)).toBe("Reach more shop owners");
   expect(assistantRowSummary({ ...idle, goal }, true)).toBe("New reply");
+  const lastMessagePreview = "Three founders replied.";
+  expect(assistantRowSummary({ ...idle, goal, lastMessagePreview }, true)).toBe(lastMessagePreview);
 });
