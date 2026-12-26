@@ -2,7 +2,7 @@ import { useUser } from "@clerk/react";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { T, part, plural, useGT } from "gt-react";
-import { ChevronsUpDownIcon, SettingsIcon, UserRoundIcon } from "lucide-react";
+import { ChevronsUpDownIcon, PlugIcon, SettingsIcon, UserRoundIcon } from "lucide-react";
 
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { useConnectedEnvironmentIds } from "../../state/environments";
@@ -17,11 +17,8 @@ export function SidebarProfileMenu({ onNavigate }: { readonly onNavigate: () => 
   const navigate = useNavigate();
   const connected = useConnectedEnvironmentIds().length;
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
-  const mcpWarning = hasMcpFailures ? (
-    <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
-  ) : null;
   return (
-    <SidebarMenuItem className="min-w-0 flex-1">
+    <SidebarMenuItem className="@container/profile min-w-0 flex-1">
       <Menu>
         <MenuTrigger render={<SidebarMenuButton size="lg" />}>
           <span
@@ -30,7 +27,8 @@ export function SidebarProfileMenu({ onNavigate }: { readonly onNavigate: () => 
           >
             <UserRoundIcon className="size-4" />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col">
+          {/* A narrow sidebar has no room for a readable name beside the undo notice or several buttons. */}
+          <span className="flex min-w-0 flex-1 flex-col @max-[6.5rem]/profile:sr-only">
             <span className="truncate text-sidebar-foreground">
               {hasCloudPublicConfig() ? <SignedInName /> : <T>Profile</T>}
             </span>
@@ -53,8 +51,7 @@ export function SidebarProfileMenu({ onNavigate }: { readonly onNavigate: () => 
               </span>
             </span>
           </span>
-          {mcpWarning}
-          <ChevronsUpDownIcon aria-hidden className="size-4" />
+          <ChevronsUpDownIcon aria-hidden className="size-4 @max-[4.5rem]/profile:hidden" />
         </MenuTrigger>
         <MenuPopup side="top" align="start">
           <MenuGroup>
@@ -69,7 +66,18 @@ export function SidebarProfileMenu({ onNavigate }: { readonly onNavigate: () => 
             >
               <SettingsIcon />
               <T>Settings</T>
-              {mcpWarning}
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                onNavigate();
+                void navigate({ to: "/settings/tools" });
+              }}
+            >
+              <PlugIcon />
+              <T>Connectors</T>
+              {hasMcpFailures ? (
+                <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
+              ) : null}
             </MenuItem>
           </MenuGroup>
         </MenuPopup>

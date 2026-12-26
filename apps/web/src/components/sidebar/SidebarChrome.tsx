@@ -1,7 +1,7 @@
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, PlugIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
-import { Link, useLocation, useRouter } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
@@ -12,6 +12,7 @@ import {
   useCanNavigateHistory,
   type HistoryDirection,
 } from "../../navigationHistory";
+import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import {
@@ -174,6 +175,36 @@ function SidebarBrandMark() {
   );
 }
 
+function SidebarConnectorsButton({ onNavigate }: { readonly onNavigate: () => void }) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const needsAttention = useAtomValue(hasMcpFailuresAtom);
+  const label = gt`Connectors`;
+  return (
+    <SidebarMenuItem className="shrink-0">
+      <SharedTooltipTrigger
+        render={
+          <SidebarMenuButton
+            size="icon"
+            type="button"
+            aria-label={label}
+            onClick={() => {
+              onNavigate();
+              void navigate({ to: "/settings/tools" });
+            }}
+          />
+        }
+        label={label}
+      >
+        <PlugIcon />
+        {needsAttention ? (
+          <span aria-hidden className="absolute end-1 top-1 size-2 rounded-full bg-warning" />
+        ) : null}
+      </SharedTooltipTrigger>
+    </SidebarMenuItem>
+  );
+}
+
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigateToMainApp = useNavigateToMainApp();
   const { isMobile, setOpenMobile } = useSidebarMobile();
@@ -204,7 +235,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           </SidebarMenuButton>
         </SidebarMenuItem>
       ) : (
-        <SidebarProfileMenu onNavigate={closeMobileSidebar} />
+        <>
+          <SidebarProfileMenu onNavigate={closeMobileSidebar} />
+          <SidebarConnectorsButton onNavigate={closeMobileSidebar} />
+        </>
       )}
       <SidebarThreadUndoNotice />
       <SidebarHostPressureWarning />

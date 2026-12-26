@@ -34,7 +34,6 @@ import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
 import { McpSessionSignIn } from "../chat/McpSignInAction";
 import { useMcpSignInDialog } from "../chat/McpSignInDialog";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { ManagedControl } from "../ManagedPolicy";
 import { McpServerIcon } from "../McpServerIcon";
 import {
   AlertDialog,
@@ -50,7 +49,9 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
+import { EditControl } from "./EditControl";
 import { useMcpServerDialog } from "./McpServerDialog";
+import { OfficialConnectorsSection } from "./OfficialConnectorsSection";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
@@ -92,9 +93,10 @@ const SUBGRID_ROW =
   "@min-[42rem]/tools-table:col-span-full @min-[42rem]/tools-table:grid-cols-subgrid @min-[42rem]/tools-table:gap-x-4";
 
 /**
- * Settings → Tools: the environment's own MCP servers, which every agent there gets, the sign-ins
- * T3 holds for them, and the servers agents load from their own configs, ready to add. With a
- * project selected, the servers that project adds come first.
+ * Settings → Connectors: the official connectors, the environment's own MCP servers, which every
+ * agent there gets, the sign-ins T3 holds for them, and the servers agents load from their own
+ * configs, ready to add. With a project selected, the servers that project adds come before the
+ * environment's.
  */
 export function ToolsSettingsPanel() {
   const gt = useGT();
@@ -262,6 +264,20 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
           })}
         </SettingsSection>
       ) : null}
+      {settings === null ? null : (
+        <OfficialConnectorsSection
+          environmentId={environmentId}
+          configs={configs}
+          canManage={canManage}
+          canEdit={canEdit}
+          editDisabledReason={editDisabledReason}
+          addLockedReason={addLockedReason}
+          lockedReason={lockedReason}
+          onSetUp={servers.addPreset}
+          onEdit={servers.edit}
+          onSignIn={setSignInNext}
+        />
+      )}
       {projects.map((project) => {
         const own = projectMcpServerConfigs(settings, project.id);
         if (settings === null || Object.keys(own).length === 0) return null;
@@ -946,40 +962,6 @@ function ServerAddressText({ summary }: { readonly summary: string }) {
       variant="code"
     >
       {summary}
-    </SharedTooltipTrigger>
-  );
-}
-
-/** Wraps an unavailable edit control so hover and keyboard focus still explain why it is off. */
-function EditControl({
-  lockedReason,
-  disabledReason,
-  children,
-}: {
-  readonly lockedReason: string | undefined;
-  readonly disabledReason: string | undefined;
-  readonly children: ReactNode;
-}) {
-  if (lockedReason !== undefined) {
-    return <ManagedControl reason={lockedReason}>{children}</ManagedControl>;
-  }
-  if (disabledReason === undefined) return children;
-  return (
-    <SharedTooltipTrigger
-      render={
-        <span
-          tabIndex={0}
-          role="group"
-          aria-disabled="true"
-          aria-label={disabledReason}
-          className="inline-flex rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        />
-      }
-      label={disabledReason}
-    >
-      <span inert className="inline-flex">
-        {children}
-      </span>
     </SharedTooltipTrigger>
   );
 }
