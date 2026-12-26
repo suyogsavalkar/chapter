@@ -1677,6 +1677,42 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
+  it.effect(
+    "toggles one MCP server's enabled flag without overwriting concurrent config edits",
+    () =>
+      Effect.gen(function* () {
+        const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+        yield* serverSettings.updateSettings({
+          mcpServers: {
+            linear: {
+              enabled: false,
+              transport: {
+                type: "http",
+                url: "https://mcp.linear.app/v2",
+                headers: [{ name: "Authorization", value: "Bearer new-secret", sensitive: true }],
+              },
+            },
+          },
+        });
+        const next = yield* serverSettings.updateSettings({
+          setMcpServerEnabled: { name: "linear", enabled: true },
+        });
+        assert.isTrue(next.mcpServers.linear?.enabled);
+        assert.strictEqual(
+          next.mcpServers.linear?.transport.type === "http"
+            ? next.mcpServers.linear.transport.url
+            : undefined,
+          "https://mcp.linear.app/v2",
+        );
+        assert.strictEqual(
+          next.mcpServers.linear?.transport.type === "http"
+            ? next.mcpServers.linear.transport.headers[0]?.value
+            : undefined,
+          "Bearer new-secret",
+        );
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
   it.effect("sets one MCP server in a project's overrides and keeps the rest of the entry", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;

@@ -10,7 +10,11 @@ import {
   type OfficialConnector,
   type OfficialConnectorStatus,
 } from "@t3tools/client-runtime/official-connectors";
-import { offersMcpSignIn, saveMcpServerPatch } from "@t3tools/client-runtime/tools-settings";
+import {
+  configOf,
+  offersMcpSignIn,
+  saveMcpServerPatch,
+} from "@t3tools/client-runtime/tools-settings";
 import type { McpServerConfig } from "@t3tools/contracts/agentTools";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { McpGatewayServer } from "@t3tools/contracts/provider";
@@ -245,9 +249,18 @@ function OfficialConnectorCard({
   };
 
   const turnOn = async (name: string, saved: McpServerConfig) => {
+    const liveConfig =
+      configOf(
+        appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.mcpServers ?? {},
+        name,
+      ) ?? saved;
     const result = await save({
       environmentId,
-      input: { patch: saveMcpServerPatch(name, { ...saved, enabled: true }, undefined) },
+      input: {
+        patch: supportsAddIfAbsent
+          ? { setMcpServerEnabled: { name, enabled: true } }
+          : saveMcpServerPatch(name, { ...liveConfig, enabled: true }, undefined),
+      },
     });
     if (result._tag === "Failure") {
       toastManager.add({

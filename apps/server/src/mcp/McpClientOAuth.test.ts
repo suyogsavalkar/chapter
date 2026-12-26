@@ -612,6 +612,26 @@ it.effect("reads no metadata past its size limit", () =>
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
+it.effect(
+  "reports noSignIn instead of signedOut when an HTTP server carries an Authorization header",
+  () =>
+    Effect.gen(function* () {
+      const mock = yield* oauthServer();
+      const oauth = yield* McpClientOAuth.McpClientOAuth;
+      const server: ResolvedMcpServer = {
+        name: "github",
+        transport: {
+          type: "http",
+          url: mock.url,
+          headers: [{ name: "Authorization", value: "Bearer ghp_token", sensitive: true }],
+        },
+      };
+      assert.strictEqual(yield* oauth.status(server), "noSignIn");
+      mock.close();
+      assert.strictEqual(yield* oauth.status(server), "unreachable");
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
 it.effect("authenticates a confidential client with Basic when the server lists no method", () =>
   Effect.gen(function* () {
     const mock = yield* oauthServer();

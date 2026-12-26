@@ -2571,6 +2571,10 @@ export const ServerSettingsPatch = Schema.Struct({
    * server again changes nothing; a different server under that name fails the whole patch.
    */
   addMcpServer: Schema.optionalKey(Schema.Struct({ name: McpServerName, server: McpServerConfig })),
+  /** Toggle one server's enabled flag under the settings write lock without replacing other fields. */
+  setMcpServerEnabled: Schema.optionalKey(
+    Schema.Struct({ name: McpServerName, enabled: Schema.Boolean }),
+  ),
   /** Remove just this server under the settings write lock, preserving concurrent project edits. */
   removeProjectMcpServer: Schema.optionalKey(
     Schema.Struct({ projectId: ProjectId, name: McpServerName }),
@@ -2632,7 +2636,8 @@ export function requiredScopesForServerSettingsPatch(
       key === "autoUpdateProviders" ||
       // A server is a command T3 runs for every agent, like a provider binary.
       key === "mcpServers" ||
-      key === "addMcpServer"
+      key === "addMcpServer" ||
+      key === "setMcpServerEnabled"
     ) {
       changesProviders = true;
     } else {

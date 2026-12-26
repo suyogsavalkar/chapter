@@ -155,11 +155,13 @@ export function useAddedServerSignIn(
   } | null>(null);
   const environment = useToolsEnvironment(added?.environmentId ?? null);
   const report = added === null ? "waiting" : addedServerReport(environment, added.name);
+  const addedVisible =
+    added !== null && shown.some(({ environmentId }) => environmentId === added.environmentId);
   // Kept until the form has left the screen, and until an opening sign-in turns out to be there.
   const settled = !formOpen && (signingIn === null || signingIn.shown);
-  if (added !== null && (report === "none" || (report === "sign-in" && settled))) {
+  if (added !== null && (!addedVisible || report === "none" || (report === "sign-in" && settled))) {
     setAdded(null);
-    if (report === "sign-in" && signingIn === null && focused) {
+    if (addedVisible && report === "sign-in" && signingIn === null && focused) {
       setSigningIn({
         environmentId: added.environmentId,
         target: { gateway: true, server: added.name },

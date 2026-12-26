@@ -829,7 +829,14 @@ const make = Effect.gen(function* () {
     const url = urlOf(server);
     if (url === undefined) return undefined;
     if ((yield* freshToken(server)) !== undefined) return "signedIn" as const;
-    if ((yield* discover(url)) !== null) return "signedOut" as const;
+    // A server carrying its own Authorization header (such as a personal access token) authenticates
+    // directly rather than through OAuth sign-in; still probe reachability below.
+    const hasExplicitAuth =
+      server.transport.type === "http" &&
+      server.transport.headers.some(
+        (header) => header.name.trim().toLowerCase() === "authorization",
+      );
+    if (!hasExplicitAuth && (yield* discover(url)) !== null) return "signedOut" as const;
     // GET may open an event stream. Any HEAD response, even a 405, confirms the server answered.
     return yield* http.execute(HttpClientRequest.head(url)).pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),

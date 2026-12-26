@@ -1145,9 +1145,17 @@ export const sameServerDraft = (left: McpServerDraft, right: McpServerDraft) =>
   left.name.trim() === right.name.trim() &&
   JSON.stringify(draftConfig(left)) === JSON.stringify(draftConfig(right));
 
+/** Only a lost reply or transport failure leaves whether a write landed in doubt. */
+function isUncertainWriteError(error: unknown): boolean {
+  if (error === undefined) return true;
+  if (typeof error !== "object" || error === null || !("_tag" in error)) return false;
+  return error._tag === "ConnectionTransientError" || error._tag === "RpcClientError";
+}
+
 /**
  * Failed environments that turn out to have the server just as it was sent: the connection can drop
  * after a write lands. A draft changed since then hasn't been saved, so it doesn't count.
+ * Explicit server rejections (such as an `add-mcp-server` conflict when secrets differ) never count.
  */
 function landedAnyway(
   mode: McpServerFormMode,
@@ -1157,7 +1165,8 @@ function landedAnyway(
 ): EnvironmentId[] {
   if (mode.kind === "edit" || attempt === null || !sameServerDraft(draft, attempt.draft)) return [];
   const sent = definitionKey(draftConfig(draft).transport);
-  return attempt.outcome.failed.flatMap(({ environment: { environmentId } }) => {
+  return attempt.outcome.failed.flatMap(({ environment: { environmentId }, error, refused }) => {
+    if (refused || !isUncertainWriteError(error)) return [];
     const now = environments.find((entry) => entry.environmentId === environmentId);
     const config = configOf(now?.settings?.mcpServers ?? {}, draft.name.trim());
     return config !== undefined && definitionKey(config.transport) === sent ? [environmentId] : [];

@@ -400,11 +400,26 @@ function conflictingMcpServerAdd(
       });
 }
 
-/** The patch as a managed policy vets it: adding a server sets its `mcpServers` entry. */
-const withAddedMcpServer = ({ addMcpServer, ...patch }: ServerSettingsPatch): ServerSettingsPatch =>
-  addMcpServer === undefined
-    ? patch
-    : { ...patch, mcpServers: { ...patch.mcpServers, [addMcpServer.name]: addMcpServer.server } };
+/** The patch as a managed policy vets it: server mutations target their `mcpServers` entry. */
+const withAddedMcpServer = (
+  current: ServerSettings,
+  { addMcpServer, setMcpServerEnabled, ...patch }: ServerSettingsPatch,
+): ServerSettingsPatch => {
+  const mcpServers = {
+    ...patch.mcpServers,
+    ...(addMcpServer === undefined ? {} : { [addMcpServer.name]: addMcpServer.server }),
+    ...(setMcpServerEnabled !== undefined &&
+    Object.hasOwn(current.mcpServers, setMcpServerEnabled.name)
+      ? {
+          [setMcpServerEnabled.name]: {
+            ...current.mcpServers[setMcpServerEnabled.name]!,
+            enabled: setMcpServerEnabled.enabled,
+          },
+        }
+      : {}),
+  };
+  return Object.keys(mcpServers).length === 0 ? patch : { ...patch, mcpServers };
+};
 
 /** Applies an updater to one project's overrides without replacing concurrent changes. */
 function applyProjectSettingsOverridesUpdate(
@@ -1819,7 +1834,7 @@ const make = Effect.gen(function* () {
           const snapshot = yield* getMaterializedSettings;
           if (!guard(snapshot)) return snapshot;
         }
-        const vettedPatch = withAddedMcpServer(patch);
+        const vettedPatch = withAddedMcpServer(current, patch);
         if (patch.addMcpServer !== undefined) {
           const conflict = conflictingMcpServerAdd(
             yield* getMaterializedSettings,
