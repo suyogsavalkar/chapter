@@ -42,7 +42,7 @@ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
-import { replaceHiddenModel } from "@t3tools/shared/listedModels";
+import { firstListedModel, isModelHidden, replaceHiddenModel } from "@t3tools/shared/listedModels";
 import {
   automaticModelProviders,
   resolveAutomaticModelSelection,
@@ -672,6 +672,10 @@ const launchesThread = McpToolAccess.startsThreads(
           Effect.flatMap((registry) => registry.getProviders),
         ),
       };
+      const savedFallback = models?.settings.fallbackModelSelection ?? null;
+      const fallbackProvider = models?.providers.find(
+        (provider) => provider.instanceId === savedFallback?.instanceId,
+      );
       const modelSelection =
         launchedModel ??
         validatedModelSelection ??
@@ -687,11 +691,17 @@ const launchesThread = McpToolAccess.startsThreads(
                       resolveAutomaticModelSelection({ ...models, projectId }),
                     )
                   : replaceHiddenModel(models, projectId, models.settings.defaultModelSelection),
-              fallbackSelection: replaceHiddenModel(
-                models,
-                projectId,
-                models.settings.fallbackModelSelection,
-              ),
+              // A shown fallback stands as saved; nobody chose what replaces a hidden one.
+              fallbackSelection:
+                savedFallback &&
+                fallbackProvider &&
+                isModelHidden(models.settings, fallbackProvider, savedFallback.model)
+                  ? firstListedModel(
+                      { ...models, providers: automaticModelProviders({ ...models, projectId }) },
+                      projectId,
+                      savedFallback.instanceId,
+                    )
+                  : savedFallback,
               ...models,
               projectId,
               now: DateTime.toEpochMillis(yield* DateTime.now),

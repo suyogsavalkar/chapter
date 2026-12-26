@@ -1366,6 +1366,54 @@ it.effect("a client launches with the fallback for an exhausted default", () =>
   ),
 );
 
+it.effect("a hidden fallback is replaced only by a provider that is ready", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const models = (...slugs: ReadonlyArray<string>) =>
+        slugs.map((slug) => ({ slug, name: slug, isCustom: false, capabilities: null }));
+      const claude = readyProvider("claudeAgent", {
+        models: models("claude-opus"),
+        usageLimits: {
+          checkedAt: "2026-01-01T00:00:00Z",
+          windows: [{ id: "session", kind: "session", label: "Session", usedPercent: 100 }],
+        },
+      });
+      const codex = readyProvider("codex", { models: models("gpt-main", "gpt-mini") });
+      const codexError = { ...codex, status: "error" as const };
+      const launch = Effect.fn("test.launchHiddenFallback")(function* (
+        fallbackProvider: ServerProvider,
+        hidden: ReadonlyArray<string>,
+        assistant: boolean,
+      ) {
+        const { projectId, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched: [],
+          fallbackModel: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-main" },
+          providers: [claude, fallbackProvider],
+          hiddenModels: { codex: hidden },
+        });
+        return (yield* call(
+          "t3_thread_launch",
+          assistant ? { title: "Maya", threadRole: "assistant" } : { projectId, title: "Fallback" },
+        )).at(-1)?.result;
+      });
+
+      for (const assistant of [false, true]) {
+        expect(yield* launch(codex, ["gpt-main"], assistant)).toMatchObject({
+          modelSelection: { instanceId: "codex", model: "gpt-mini" },
+        });
+        expect(yield* launch(codexError, ["gpt-main"], assistant)).toMatchObject({
+          modelSelection: { instanceId: "claudeAgent" },
+        });
+        // A fallback the user still shows is their choice, whatever its status.
+        expect(yield* launch(codexError, [], assistant)).toMatchObject({
+          modelSelection: { instanceId: "codex", model: "gpt-main" },
+        });
+      }
+    }),
+  ),
+);
+
 it.effect("a client's launch passes over a hidden environment default", () =>
   Effect.scoped(
     Effect.gen(function* () {
