@@ -4,6 +4,7 @@ import {
 } from "@t3tools/contracts/scheduledTask";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 const MINUTE_MS = 60_000;
 
@@ -163,64 +164,86 @@ function slotSavedAhead(
 // Longer than any poll interval, and shorter than a step back that moves a fixed time.
 const CLOCK_RETURN_MS = MINUTE_MS;
 
+/** What a corrected slot replaced, saved beside it. It says nothing once that slot has moved on. */
+export const SlotCorrection = Schema.Struct({
+  slotMs: Schema.Number,
+  originalMs: Schema.Number,
+  /** The time on the clock that saved the original. */
+  savedAtMs: Schema.Number,
+});
+export type SlotCorrection = typeof SlotCorrection.Type;
+
+const SlotCorrectionJson = Schema.fromJsonString(SlotCorrection);
+export const encodeSlotCorrection = Schema.encodeSync(SlotCorrectionJson);
+const decodeSlotCorrectionOption = Schema.decodeUnknownOption(SlotCorrectionJson);
+export const decodeSlotCorrection = (json: string | null): SlotCorrection | null =>
+  json === null ? null : Option.getOrNull(decodeSlotCorrectionOption(json));
+
 /**
  * Corrects slots after the clock steps back. Nothing tells whether the clock was ahead before
- * the step or is behind after it, so a corrected slot is remembered and comes back when the
- * clock jumps forward again to where it was. Call `observe` once per poll, before `correct`.
+ * the step or is behind after it, so the caller saves what a corrected slot replaced, and that
+ * comes back when the clock jumps forward again to where it was. Each poll calls `observe`; a
+ * poll that corrects ends with `swept` and the corrections it left.
  */
 export const makeSlotCorrections = () => {
-  type Correction = {
-    readonly slotMs: number;
-    readonly original: DateTime.DateTime;
-    readonly savedAtMs: number;
-  };
   let seenMs: number | undefined;
   let latestMs = -Infinity;
-  const corrections = new Map<string, Correction>();
-  const returning = new Map<string, Correction>();
+  // Nothing is known of the saved corrections before the first sweep.
+  let returnsAtMs = -Infinity;
+  let jumped = false;
   return {
     observe: (nowMs: number) => {
-      const jumped = seenMs !== undefined && nowMs - seenMs > CLOCK_RETURN_MS;
+      const returned = nowMs >= returnsAtMs;
+      // A restart hides whether the time was reached by a jump. Taking it for one can delay a
+      // run by an interval; the other mistake repeats one.
+      const jumps = seenMs === undefined || nowMs - seenMs > CLOCK_RETURN_MS;
+      // Kept until a sweep has used it, in case one fails.
+      jumped = jumps || (jumped && returned);
       seenMs = nowMs;
       latestMs = Math.max(latestMs, nowMs);
-      returning.clear();
-      for (const [id, correction] of corrections) {
-        if (correction.savedAtMs > nowMs) continue;
-        corrections.delete(id);
-        if (jumped) returning.set(id, correction);
-      }
-      return { behind: nowMs < latestMs, returned: returning.size > 0 };
+      return { behind: nowMs < latestMs, returned };
     },
-    /** The slot to save instead of `slot`, or null when it stands. */
-    correct: (
-      id: string,
-      schedule: ScheduledTaskSchedule,
-      slot: DateTime.DateTime,
-      now: DateTime.DateTime,
-      savedAt: DateTime.DateTime | undefined,
-      lastRunAt?: DateTime.DateTime,
-    ): DateTime.DateTime | null => {
+    swept: (corrections: ReadonlyArray<SlotCorrection>) => {
+      jumped = false;
+      returnsAtMs = Infinity;
+      for (const { savedAtMs } of corrections) {
+        returnsAtMs = Math.min(returnsAtMs, savedAtMs);
+        latestMs = Math.max(latestMs, savedAtMs);
+      }
+    },
+    /** The slot and correction to save; both as they were when nothing changes. */
+    correct: (input: {
+      readonly schedule: ScheduledTaskSchedule;
+      readonly slot: DateTime.DateTime;
+      readonly correction: SlotCorrection | null;
+      readonly now: DateTime.DateTime;
+      readonly savedAt: DateTime.DateTime | undefined;
+      readonly lastRunAt?: DateTime.DateTime | undefined;
+    }): { readonly slot: DateTime.DateTime; readonly correction: SlotCorrection | null } => {
+      const { schedule, slot, now, savedAt, lastRunAt } = input;
       const slotMs = DateTime.toEpochMillis(slot);
-      const back = returning.get(id);
-      if (back?.slotMs === slotMs) return back.original;
+      const nowMs = DateTime.toEpochMillis(now);
+      let correction = input.correction?.slotMs === slotMs ? input.correction : null;
+      if (correction !== null && correction.savedAtMs <= nowMs) {
+        if (jumped) return { slot: DateTime.makeUnsafe(correction.originalMs), correction: null };
+        correction = null;
+      }
       const corrected = slotSavedAhead(schedule, slot, savedAt, now, lastRunAt);
-      if (corrected === null) return null;
+      if (corrected === null) return { slot, correction };
       const correctedMs = DateTime.toEpochMillis(corrected);
-      const earlier = corrections.get(id);
-      corrections.set(id, {
-        ...(earlier?.slotMs === slotMs
-          ? earlier
-          : {
-              original: slot,
-              // Without a save time this is an interval, saved at most one interval before its slot.
-              savedAtMs:
-                savedAt === undefined
-                  ? slotMs - (correctedMs - DateTime.toEpochMillis(now))
-                  : DateTime.toEpochMillis(savedAt),
-            }),
-        slotMs: correctedMs,
-      });
-      return corrected;
+      return {
+        slot: corrected,
+        correction: {
+          slotMs: correctedMs,
+          originalMs: correction?.originalMs ?? slotMs,
+          savedAtMs:
+            correction?.savedAtMs ??
+            // Without a save time this is an interval, saved at most one interval before its slot.
+            (savedAt === undefined
+              ? slotMs - (correctedMs - nowMs)
+              : DateTime.toEpochMillis(savedAt)),
+        },
+      };
     },
   };
 };

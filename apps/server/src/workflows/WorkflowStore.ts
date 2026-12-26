@@ -21,6 +21,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
+import {
+  decodeSlotCorrection,
+  encodeSlotCorrection,
+  type SlotCorrection,
+} from "../scheduledTasks/Schedule.ts";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 export { WorkflowRun, WorkflowRunStatus, WorkflowStep };
@@ -531,8 +536,18 @@ export class WorkflowStore extends Context.Service<
       /** Return null in place of the stored result. */
       readonly omitResult?: boolean | undefined;
     }) => Effect.Effect<ReadonlyArray<RunSummaryRow>>;
-    readonly triggerNext: (triggerId: string) => Effect.Effect<string | undefined>;
-    readonly triggerSet: (triggerId: string, nextAt: string) => Effect.Effect<void>;
+    readonly triggerNext: (triggerId: string) => Effect.Effect<
+      | {
+          readonly nextAt: string;
+          readonly correction: SlotCorrection | null;
+        }
+      | undefined
+    >;
+    readonly triggerSet: (
+      triggerId: string,
+      nextAt: string,
+      correction?: SlotCorrection | null,
+    ) => Effect.Effect<void>;
     /** Forgets every trigger but these, so one that comes back starts over. */
     readonly triggerIds: Effect.Effect<ReadonlyArray<string>>;
     readonly triggersKeep: (triggerIds: ReadonlyArray<string>) => Effect.Effect<void>;
@@ -1938,15 +1953,23 @@ export const make = Effect.gen(function* () {
       return result === "preview" ? yield* cacheResultPreviews(rows) : rows;
     }),
     triggerNext: Effect.fn("WorkflowStore.triggerNext")(function* (triggerId) {
-      const rows = yield* sql<{ next_at: string }>`
-        SELECT next_at FROM workflow_triggers WHERE trigger_id = ${triggerId}
+      const [row] = yield* sql<{ next_at: string; slot_correction_json: string | null }>`
+        SELECT next_at, slot_correction_json FROM workflow_triggers WHERE trigger_id = ${triggerId}
       `.pipe(Effect.orDie);
-      return rows[0]?.next_at;
+      if (row === undefined) return undefined;
+      return { nextAt: row.next_at, correction: decodeSlotCorrection(row.slot_correction_json) };
     }),
-    triggerSet: Effect.fn("WorkflowStore.triggerSet")(function* (triggerId, nextAt) {
+    triggerSet: Effect.fn("WorkflowStore.triggerSet")(function* (
+      triggerId,
+      nextAt,
+      correction = null,
+    ) {
+      const correctionJson = correction === null ? null : encodeSlotCorrection(correction);
       yield* sql`
-        INSERT INTO workflow_triggers (trigger_id, next_at) VALUES (${triggerId}, ${nextAt})
-        ON CONFLICT (trigger_id) DO UPDATE SET next_at = excluded.next_at
+        INSERT INTO workflow_triggers (trigger_id, next_at, slot_correction_json)
+        VALUES (${triggerId}, ${nextAt}, ${correctionJson})
+        ON CONFLICT (trigger_id) DO UPDATE SET
+          next_at = excluded.next_at, slot_correction_json = excluded.slot_correction_json
       `.pipe(Effect.orDie);
     }),
     triggerIds: sql<{ trigger_id: string }>`SELECT trigger_id FROM workflow_triggers`.pipe(

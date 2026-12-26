@@ -536,6 +536,16 @@ const migrationEntries = [
   ],
   [186, "FewerEventIndexWrites", () => import("./Migrations/186_FewerEventIndexWrites.ts")],
   [187, "ResumingMessageIndex", () => import("./Migrations/187_ResumingMessageIndex.ts")],
+  [
+    188,
+    "ScheduledTaskSlotCorrection",
+    () => import("./Migrations/188_ScheduledTaskSlotCorrection.ts"),
+  ],
+  [
+    189,
+    "WorkflowTriggerSlotCorrection",
+    () => import("./Migrations/189_WorkflowTriggerSlotCorrection.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -548,7 +558,8 @@ const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
 
 // The newest migration that can outlast the fixed 30-minute deadline of older service launchers on
 // a large database. Under one, a remote update refuses a large database with it pending. Move this
-// to a newer migration that rebuilds indexes over every turn item, event, or message.
+// to a newer migration that rebuilds indexes over every turn item, event, or message, unless it is
+// much cheaper: on a real database, 185-187 together read about a quarter of what 139 reads.
 export const LATEST_DEADLINE_BREAKING_MIGRATION_ID = 139;
 
 // Node accounts for the process's cgroup limit. Leave room for the WAL and other allocations.

@@ -88,11 +88,14 @@ import {
 import { MAX_OVERDUE_ARM_MS } from "../orchestration-v2/usageLimitRecovery.ts";
 import {
   currentFixedTimeSlot,
+  decodeSlotCorrection,
+  encodeSlotCorrection,
   isMissedFixedTimeRun,
   isSameSchedule,
   makeSlotCorrections,
   nextScheduledRunAt,
   rezonedFixedTimeSlot,
+  type SlotCorrection,
 } from "./Schedule.ts";
 import {
   redactHeaders,
@@ -804,8 +807,14 @@ export const layer = Layer.effect(
         readonly secret: string | null;
         readonly secretChanged: boolean;
       },
-    ) =>
-      sql<{ task_id: string }>`
+    ) => {
+      const keepsSlot = sql`${keptSchedule === null ? 0 : 1} = 1
+        AND scheduled_tasks.schedule_json IN (
+          excluded.schedule_json,
+          ${keptSchedule === null ? null : JSON.stringify(keptSchedule)}
+        )
+        AND scheduled_tasks.enabled = excluded.enabled`;
+      return sql<{ task_id: string }>`
         INSERT INTO scheduled_tasks (
           task_id,
           title,
@@ -888,14 +897,10 @@ export const layer = Layer.effect(
           -- Keep a next_run_at that a finishing run moved during this save, unless
           -- another edit changed the schedule or enabled state meanwhile.
           next_run_at = CASE
-            WHEN ${keptSchedule === null ? 0 : 1} = 1
-              AND scheduled_tasks.schedule_json IN (
-                excluded.schedule_json,
-                ${keptSchedule === null ? null : JSON.stringify(keptSchedule)}
-              )
-              AND scheduled_tasks.enabled = excluded.enabled
-            THEN scheduled_tasks.next_run_at
-            ELSE excluded.next_run_at
+            WHEN ${keepsSlot} THEN scheduled_tasks.next_run_at ELSE excluded.next_run_at
+          END,
+          slot_correction_json = CASE
+            WHEN ${keepsSlot} THEN scheduled_tasks.slot_correction_json
           END,
           -- Only rotate changes a live token, so a save racing a rotation
           -- cannot bring the old URL back.
@@ -918,6 +923,7 @@ export const layer = Layer.effect(
             : taskError("Schedule task not found.", { taskId: task.id }),
         ),
       );
+    };
 
     const deleteRow = (id: ScheduledTaskId) =>
       sql
@@ -1986,38 +1992,59 @@ export const layer = Layer.effect(
         readonly schedule_json: string;
         readonly next_run_at: string;
         readonly last_run_at: string | null;
+        readonly last_run_status: string;
+        readonly slot_correction_json: string | null;
         readonly saved_at: string;
       }>`
-        SELECT task_id, schedule_json, next_run_at, last_run_at,
+        SELECT task_id, schedule_json, next_run_at, last_run_at, last_run_status,
+          slot_correction_json,
           -- A run that ends after the clock is put back still counted from its start.
           MAX(updated_at, COALESCE(last_run_at, updated_at)) AS saved_at
         FROM scheduled_tasks
-        WHERE enabled = 1 AND next_run_at IS NOT NULL AND last_run_status <> 'running'
+        WHERE enabled = 1 AND next_run_at IS NOT NULL
       `.pipe(NodeSqliteClient.readOnly);
+      const corrections: SlotCorrection[] = [];
       for (const row of rows) {
+        const savedCorrection = decodeSlotCorrection(row.slot_correction_json);
+        // Its slot is left alone, but a run started by hand can leave a corrected slot in place.
+        if (row.last_run_status === "running") {
+          if (savedCorrection !== null) corrections.push(savedCorrection);
+          continue;
+        }
         const schedule = yield* Effect.option(decodeScheduleJson(row.schedule_json));
         const saved = DateTime.make(row.next_run_at);
         if (Option.isNone(schedule) || Option.isNone(saved)) continue;
         const savedAt = Option.getOrUndefined(DateTime.make(row.saved_at));
-        const slot =
-          slotCorrections.correct(
-            row.task_id,
-            schedule.value,
-            saved.value,
-            now,
-            savedAt,
+        const corrected = slotCorrections.correct({
+          schedule: schedule.value,
+          slot: saved.value,
+          correction: savedCorrection,
+          now,
+          savedAt,
+          lastRunAt:
             row.last_run_at === null
               ? undefined
               : Option.getOrUndefined(DateTime.make(row.last_run_at)),
-          ) ?? rezonedFixedTimeSlot(schedule.value, saved.value, now);
-        if (slot === null) continue;
+        });
+        if (corrected.correction !== null) corrections.push(corrected.correction);
+        const slot = DateTime.Equivalence(corrected.slot, saved.value)
+          ? (rezonedFixedTimeSlot(schedule.value, saved.value, now) ?? saved.value)
+          : corrected.slot;
+        const moved = !DateTime.Equivalence(slot, saved.value);
+        const correctionJson =
+          corrected.correction === null ? null : encodeSlotCorrection(corrected.correction);
+        if (!moved && correctionJson === row.slot_correction_json) continue;
         yield* sql`
-          UPDATE scheduled_tasks SET next_run_at = ${iso(slot)}, updated_at = ${iso(now)}
+          UPDATE scheduled_tasks
+          SET slot_correction_json = ${correctionJson}
+            ${moved ? sql`, next_run_at = ${iso(slot)}, updated_at = ${iso(now)}` : sql``}
           WHERE task_id = ${row.task_id} AND next_run_at = ${row.next_run_at}
             AND schedule_json = ${row.schedule_json} AND last_run_status <> 'running'
+            AND slot_correction_json IS ${row.slot_correction_json}
         `;
-        yield* notifyChanged;
+        if (moved) yield* notifyChanged;
       }
+      slotCorrections.swept(corrections);
     });
     // Unset until the first poll, which also covers a zone change while the server was off.
     const slotsZone = yield* Ref.make<string | null>(null);
@@ -2563,6 +2590,7 @@ export const layer = Layer.effect(
           UPDATE scheduled_tasks
           SET enabled = ${input.enabled ? 1 : 0},
               next_run_at = ${next},
+              slot_correction_json = NULL,
               updated_at = ${iso(now)}
           WHERE task_id = ${input.id}
           RETURNING task_id

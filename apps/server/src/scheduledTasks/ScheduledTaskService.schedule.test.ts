@@ -15,12 +15,15 @@ import {
   type ScheduledTaskError,
   ScheduledTaskUpsertInput,
 } from "@t3tools/contracts/scheduledTask";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -694,66 +697,96 @@ it.effect("a dispatch that never returns does not stop other due tasks", () =>
 
 const withClockPolls = <A, E, R>(
   schedule: ScheduledTaskUpsertInput["schedule"],
-  use: (
-    pollAt: (time: string) => Effect.Effect<number, ScheduledTaskError>,
-    task: Effect.Effect<ScheduledTask | undefined, ScheduledTaskError>,
-  ) => Effect.Effect<A, E, R>,
+  use: (server: {
+    readonly pollAt: (time: string) => Effect.Effect<number, ScheduledTaskError>;
+    readonly task: Effect.Effect<ScheduledTask | undefined, ScheduledTaskError>;
+    readonly restart: Effect.Effect<void>;
+    readonly pauseAndResume: Effect.Effect<void, ScheduledTaskError>;
+    readonly save: (
+      schedule: ScheduledTaskUpsertInput["schedule"],
+    ) => Effect.Effect<void, ScheduledTaskError>;
+  }) => Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
     const launches = yield* Ref.make(0);
     const runDueWork = yield* Ref.make<Effect.Effect<void>>(Effect.void);
-    const serviceLayer = makeScheduledTaskServiceLayer({
-      // Capture the poll pass: a jump of the test clock would poll at every tick in between.
-      scheduler: {
-        register: (name, work) =>
-          name !== "scheduled-tasks"
-            ? Effect.void
-            : Effect.context<Effect.Services<typeof work>>().pipe(
-                Effect.flatMap((context) =>
-                  Ref.set(runDueWork, work.pipe(Effect.provideContext(context), Effect.ignore)),
-                ),
+    const start = Effect.gen(function* () {
+      const scope = yield* Scope.make();
+      const context = yield* Layer.build(
+        makeScheduledTaskServiceLayer({
+          sql,
+          // Capture the poll pass: a jump of the test clock would poll at every tick in between.
+          scheduler: {
+            register: (name, work) =>
+              name !== "scheduled-tasks"
+                ? Effect.void
+                : Effect.context<Effect.Services<typeof work>>().pipe(
+                    Effect.flatMap((services) =>
+                      Ref.set(
+                        runDueWork,
+                        work.pipe(Effect.provideContext(services), Effect.ignore),
+                      ),
+                    ),
+                  ),
+          },
+          decorateLaunch: (real) => ({
+            ...real,
+            isNonGitProject: () => Effect.succeed(false),
+            launch: (input) =>
+              Ref.update(launches, (count) => count + 1).pipe(
+                Effect.as(makeStubLaunchResult(ThreadId.make("thread-clock"), input)),
               ),
-      },
-      decorateLaunch: (real) => ({
-        ...real,
-        isNonGitProject: () => Effect.succeed(false),
-        launch: (input) =>
-          Ref.update(launches, (count) => count + 1).pipe(
-            Effect.as(makeStubLaunchResult(ThreadId.make("thread-clock"), input)),
-          ),
-      }),
+          }),
+        }),
+      ).pipe(Scope.provide(scope), Effect.orDie);
+      return { scope, service: Context.get(context, ScheduledTaskService.ScheduledTaskService) };
     });
-    return yield* Effect.gen(function* () {
-      const service = yield* ScheduledTaskService.ScheduledTaskService;
-      yield* service.upsert(
-        yield* decodeUpsertInput({
+    let server = yield* start;
+    yield* Effect.addFinalizer((exit) => Effect.suspend(() => Scope.close(server.scope, exit)));
+    const list = Effect.suspend(() => server.service.list());
+    const id = ScheduledTaskId.make("task-clock");
+    const save = (next: ScheduledTaskUpsertInput["schedule"]) =>
+      Effect.gen(function* () {
+        const input = yield* decodeUpsertInput({
+          id,
           title: "Recurring",
           prompt: "Check progress",
           enabled: true,
-          schedule,
+          schedule: next,
           projectId: "project-clock",
           workspaceStrategy: { type: "root" },
           modelSelection: { instanceId: "codex", model: "gpt-5.4" },
           runtimeMode: "full-access",
           interactionMode: "default",
-        }),
-      );
-      return yield* use(
-        (time) =>
-          TestClock.setTime(Date.parse(time)).pipe(
-            Effect.andThen(Effect.flatten(Ref.get(runDueWork))),
-            Effect.andThen(service.list()),
-            Effect.andThen(Ref.get(launches)),
-          ),
-        service.list().pipe(Effect.map(({ tasks }) => tasks[0])),
-      );
-    }).pipe(Effect.provide(serviceLayer));
-  });
+        }).pipe(Effect.orDie);
+        yield* server.service.upsert(input);
+      });
+    yield* save(schedule);
+    return yield* use({
+      pollAt: (time) =>
+        TestClock.setTime(Date.parse(time)).pipe(
+          Effect.andThen(Effect.flatten(Ref.get(runDueWork))),
+          Effect.andThen(list),
+          Effect.andThen(Ref.get(launches)),
+        ),
+      task: list.pipe(Effect.map(({ tasks }) => tasks[0])),
+      restart: Effect.gen(function* () {
+        yield* Scope.close(server.scope, Exit.void);
+        server = yield* start;
+      }),
+      pauseAndResume: Effect.gen(function* () {
+        yield* server.service.setEnabled({ id, enabled: false });
+        yield* server.service.setEnabled({ id, enabled: true });
+      }),
+      save,
+    });
+  }).pipe(Effect.scoped, Effect.provide(SqlitePersistence.layerMemory));
 
 it.effect("a recurring task keeps running after the clock was briefly ahead", () =>
   Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse("2026-07-01T10:00:00.000Z"));
-    yield* withClockPolls({ type: "interval", everyMs: 300_000 }, (pollAt) =>
+    yield* withClockPolls({ type: "interval", everyMs: 300_000 }, ({ pollAt }) =>
       Effect.gen(function* () {
         expect(yield* pollAt("2026-07-02T10:00:00.000Z")).toBe(1);
         // The clock is right again, and an hour passes.
@@ -764,26 +797,79 @@ it.effect("a recurring task keeps running after the clock was briefly ahead", ()
   }),
 );
 
-it.effect.each([
-  { schedule: { type: "fixed_time", timeOfDay: "09:00" }, back: "2026-07-01T09:06:00.000Z" },
-  { schedule: { type: "fixed_time", timeOfDay: "09:00" }, back: "2026-07-01T14:00:00.000Z" },
-  { schedule: { type: "interval", everyMs: 86_400_000 }, back: "2026-07-01T14:00:00.000Z" },
-] as const)("a clock briefly behind does not repeat a $schedule.type run at $back", (row) =>
+it.effect.each(
+  (
+    [
+      { schedule: { type: "fixed_time", timeOfDay: "09:00" }, back: "2026-07-01T09:06:00.000Z" },
+      { schedule: { type: "fixed_time", timeOfDay: "09:00" }, back: "2026-07-01T14:00:00.000Z" },
+      { schedule: { type: "interval", everyMs: 86_400_000 }, back: "2026-07-01T14:00:00.000Z" },
+    ] as const
+  ).flatMap((row) =>
+    // While the clock is behind, the server stays up, restarts, or is down until it is right.
+    (["none", "behind", "until back"] as const).map((restart) => ({ ...row, restart })),
+  ),
+)(
+  "a clock briefly behind does not repeat a $schedule.type run at $back, restart: $restart",
+  (row) =>
+    Effect.gen(function* () {
+      vi.stubEnv("TZ", "UTC");
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
+      yield* TestClock.setTime(Date.parse("2026-06-30T09:00:00.000Z"));
+      yield* withClockPolls(row.schedule, ({ pollAt, task, restart }) =>
+        Effect.gen(function* () {
+          expect(yield* pollAt("2026-07-01T09:00:02.000Z")).toBe(1);
+          const ran = yield* task;
+          yield* pollAt("2026-06-30T09:06:00.000Z");
+          if (row.restart !== "none") yield* restart;
+          if (row.restart === "behind") yield* pollAt("2026-06-30T09:07:00.000Z");
+          expect(yield* pollAt(row.back)).toBe(1);
+          expect(yield* task).toMatchObject({
+            nextRunAt: ran?.nextRunAt,
+            lastRunStatus: ran?.lastRunStatus,
+          });
+        }),
+      );
+    }),
+);
+
+it.effect("a corrected run still comes when the time passes without a clock change", () =>
   Effect.gen(function* () {
-    vi.stubEnv("TZ", "UTC");
-    yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
     yield* TestClock.setTime(Date.parse("2026-06-30T09:00:00.000Z"));
-    yield* withClockPolls(row.schedule, (pollAt, task) =>
+    yield* withClockPolls({ type: "interval", everyMs: 86_400_000 }, ({ pollAt, restart }) =>
       Effect.gen(function* () {
         expect(yield* pollAt("2026-07-01T09:00:02.000Z")).toBe(1);
-        const ran = yield* task;
         yield* pollAt("2026-06-30T09:06:00.000Z");
-        expect(yield* pollAt(row.back)).toBe(1);
-        expect(yield* task).toMatchObject({
-          nextRunAt: ran?.nextRunAt,
-          lastRunStatus: ran?.lastRunStatus,
-        });
+        yield* pollAt("2026-07-01T08:59:30.000Z");
+        yield* pollAt("2026-07-01T09:00:10.000Z");
+        // The restart must not bring back what the server saw was no clock change.
+        yield* restart;
+        expect(yield* pollAt("2026-07-01T09:06:00.000Z")).toBe(2);
       }),
     );
   }),
+);
+
+it.effect.each(["one-time run", "pause and resume"] as const)(
+  "a %s at a corrected time stays when the clock comes back",
+  (edit) =>
+    Effect.gen(function* () {
+      const corrected = "2026-07-01T09:06:00.000Z";
+      yield* TestClock.setTime(Date.parse("2026-06-30T09:00:00.000Z"));
+      yield* withClockPolls(
+        { type: "interval", everyMs: 86_400_000 },
+        ({ pollAt, task, save, pauseAndResume }) =>
+          Effect.gen(function* () {
+            expect(yield* pollAt("2026-07-01T09:00:00.000Z")).toBe(1);
+            yield* pollAt("2026-06-30T09:06:00.000Z");
+            expect((yield* task)?.nextRunAt).toBe(corrected);
+            yield* edit === "one-time run"
+              ? save({ type: "once", runAt: corrected })
+              : pauseAndResume;
+            expect((yield* task)?.nextRunAt).toBe(corrected);
+            yield* pollAt("2026-07-01T09:05:00.000Z");
+            expect((yield* task)?.nextRunAt).toBe(corrected);
+            expect(yield* pollAt(corrected)).toBe(2);
+          }),
+      );
+    }),
 );

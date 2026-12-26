@@ -544,6 +544,10 @@ function fakeClaudeCli(script: string): string {
   return cli;
 }
 
+// macOS shows no process the environment of its own binaries, such as /bin/sleep, and a detached
+// job is found by its environment. The byte says the shell has become node.
+const DETACHED_JOB = `-e 'process.stdout.write("1"); setTimeout(() => {}, 600000)'`;
+
 const openFakeCli = (cli: string) =>
   Effect.gen(function* () {
     const runner = yield* ClaudeAgentSdkQueryRunner;
@@ -568,8 +572,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const dir = NodePath.dirname(cli);
       const fifo = NodePath.join(dir, "alive");
       NodeChildProcess.execFileSync("mkfifo", [fifo]);
+      NodeFS.writeFileSync(
+        NodePath.join(dir, "detached.sh"),
+        `"${process.execPath}" ${DETACHED_JOB} > alive & echo $! > pid\n`,
+      );
       const alive = NodeFS.createReadStream(fifo);
-      const started = new Promise<void>((resolve) => alive.once("open", () => resolve()));
+      const started = new Promise<void>((resolve) => alive.once("data", () => resolve()));
       const stopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
       alive.resume();
       yield* Effect.addFinalizer(() =>
@@ -649,7 +657,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const args = [
         "-c",
         `read -r line
-        perl -e 'setpgrp(0,0); exec @ARGV' sh -c 'sleep 600 > alive & echo $! > pid'
+        perl -e 'setpgrp(0,0); exec @ARGV' sh detached.sh
         echo '{"id":1,"result":{"capabilities":{}}}'
         cat >/dev/null`,
       ];
@@ -816,11 +824,15 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const cli = fakeClaudeCli(
         [
           'dir=$(dirname "$0")',
-          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 600 > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
+          `perl -e 'setpgrp(0, 0); exec @ARGV' sh "$dir/detached.sh" "$dir"`,
           "cat > /dev/null",
         ].join("\n"),
       );
       const dir = NodePath.dirname(cli);
+      NodeFS.writeFileSync(
+        NodePath.join(dir, "detached.sh"),
+        `"${process.execPath}" ${DETACHED_JOB} > "$1/alive" & echo $! > "$1/leftover.pid"\n`,
+      );
       NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, "alive")]);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -831,7 +843,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         }),
       );
       const alive = NodeFS.createReadStream(NodePath.join(dir, "alive"));
-      const leftoverStarted = new Promise<void>((resolve) => alive.once("open", () => resolve()));
+      const leftoverStarted = new Promise<void>((resolve) => alive.once("data", () => resolve()));
       const leftoverStopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
       alive.resume();
 

@@ -44,6 +44,7 @@ import {
   makeSlotCorrections,
   nextScheduledRunAt,
   rezonedFixedTimeSlot,
+  type SlotCorrection,
 } from "../scheduledTasks/Schedule.ts";
 import { currentScheduleId } from "./triggers.ts";
 import { constantTimeEquals } from "../scheduledTasks/webhookVerification.ts";
@@ -460,26 +461,30 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   const fireSchedules = Effect.gen(function* () {
     const now = yield* localNow;
     slotCorrections.observe(DateTime.toEpochMillis(now));
+    const corrections: SlotCorrection[] = [];
     for (const definition of latestDefinitions) {
       for (const trigger of definition.triggers) {
         if (trigger.kind !== "schedule") continue;
         const id = stateId(definition, trigger);
-        const due = yield* store.triggerNext(id);
+        const saved = yield* store.triggerNext(id);
+        const due = saved?.nextAt;
         let intervalDueAt: DateTime.DateTime | undefined;
         let nextAfter: DateTime.DateTime = now;
-        if (due !== undefined) {
+        if (saved !== undefined && due !== undefined) {
           const dueAt = DateTime.makeUnsafe(due);
-          const corrected = slotCorrections.correct(
-            id,
-            trigger.schedule,
-            dueAt,
+          const { slot: correctedAt, correction } = slotCorrections.correct({
+            schedule: trigger.schedule,
+            slot: dueAt,
+            correction: saved.correction,
             now,
-            schedulesSweptAt,
-          );
-          if (corrected !== null) {
-            yield* store.triggerSet(id, DateTime.formatIso(corrected));
+            savedAt: schedulesSweptAt,
+          });
+          if (correction !== null) corrections.push(correction);
+          if (!DateTime.Equivalence(correctedAt, dueAt)) {
+            yield* store.triggerSet(id, DateTime.formatIso(correctedAt), correction);
             continue;
           }
+          if (correction === null && saved.correction !== null) yield* store.triggerSet(id, due);
           const rezoned = rezonedFixedTimeSlot(trigger.schedule, dueAt, now);
           if (rezoned !== null) {
             // A crash can leave a time saved whose run has started: its new time is that same run.
@@ -532,6 +537,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
         yield* store.triggerSet(id, nextAt.toISOString());
       }
     }
+    slotCorrections.swept(corrections);
     schedulesSweptAt = now;
   }).pipe(Effect.withSpan("Workflows.fireSchedules"));
 
@@ -591,7 +597,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       for (const trigger of definition.triggers) {
         if (trigger.kind !== "issues" && trigger.kind !== "pullRequests") continue;
         const id = stateId(definition, trigger);
-        const since = yield* store.triggerNext(id);
+        const since = (yield* store.triggerNext(id))?.nextAt;
         if (since === undefined) {
           yield* store.triggerSet(id, DateTime.formatIso(now));
           continue;

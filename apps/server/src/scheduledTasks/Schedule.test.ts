@@ -99,16 +99,15 @@ describe("scheduled task schedule calculation", () => {
     // Seconds ahead, today's 22:13 has just run and must not run again.
     { savedAt: "2026-12-24T22:13:02.000Z", now: "2026-12-24T22:12:58.000Z", slot: 25, moved: null },
   ])("a daily slot saved at $savedAt moves to $moved at $now", ({ savedAt, now, slot, moved }) => {
-    const corrected = makeSlotCorrections().correct(
-      "daily",
-      { type: "fixed_time", timeOfDay: "22:13" },
-      DateTime.makeUnsafe(`2026-12-${slot}T22:13:00.000Z`),
-      DateTime.makeZonedUnsafe(now, { timeZone: "UTC" }),
-      DateTime.makeUnsafe(savedAt),
-    );
-    expect(corrected ? DateTime.formatIso(corrected) : null).toBe(
-      moved === null ? null : `2026-12-${moved}T22:13:00.000Z`,
-    );
+    const corrected = makeSlotCorrections().correct({
+      schedule: { type: "fixed_time", timeOfDay: "22:13" },
+      slot: DateTime.makeUnsafe(`2026-12-${slot}T22:13:00.000Z`),
+      correction: null,
+      now: DateTime.makeZonedUnsafe(now, { timeZone: "UTC" }),
+      savedAt: DateTime.makeUnsafe(savedAt),
+    });
+    expect(DateTime.formatIso(corrected.slot)).toBe(`2026-12-${moved ?? slot}T22:13:00.000Z`);
+    expect(corrected.correction === null).toBe(moved === null);
   });
 
   it("compares schedules structurally", () => {
