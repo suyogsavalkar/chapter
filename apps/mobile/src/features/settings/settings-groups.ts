@@ -21,12 +21,12 @@ export const SETTINGS_GROUPS = [
   {
     id: "ai-connections",
     title: msg("AI connections"),
-    rows: ["SettingsProviderAccounts", "usage"],
+    rows: ["SettingsProviderAccounts", "SettingsTools", "usage"],
   },
   {
     id: "apps-and-computers",
     title: msg("Apps & computers"),
-    rows: ["SettingsTools", "SettingsEnvironments"],
+    rows: ["SettingsEnvironments"],
   },
   {
     id: "privacy-and-permissions",

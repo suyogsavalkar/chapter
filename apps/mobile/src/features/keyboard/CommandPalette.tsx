@@ -431,8 +431,8 @@ export function CommandPalette(props: {
       {
         key: "tools",
         kind: "action",
-        title: gt`MCP servers`,
-        searchTerms: ["tools", "mcp", "sign in", "oauth"],
+        title: gt`Connectors`,
+        searchTerms: ["tools", "mcp", "servers", "sign in", "oauth"],
         run: () => openSettings(navigation, "SettingsTools"),
       },
       {

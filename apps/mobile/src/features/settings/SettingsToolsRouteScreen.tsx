@@ -24,13 +24,14 @@ import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { type McpServerForm, McpServerSheet } from "./McpServerSheet";
+import { OfficialConnectorsSection } from "./OfficialConnectorsSection";
 import { pushSettingsPage } from "./settings-navigation";
 import { useTools, useToolsEnvironment } from "./tools";
 import { UnreadToolsSection } from "./UnreadToolsSection";
 
 /**
- * Settings → Tools: every MCP server once, with its state on each environment. A server's page
- * holds what can be done with it.
+ * Settings → Connectors: the official connectors, then every MCP server once, with its state on each
+ * environment. A server's page holds what can be done with it.
  */
 export function SettingsToolsRouteScreen() {
   const gt = useGT();
@@ -52,7 +53,7 @@ export function SettingsToolsRouteScreen() {
     pushSettingsPage(navigation, "SettingsToolsServer", { serverKey, everywhere });
   const signIn = useAddedServerSignIn(environments, form !== null, open);
   return (
-    <SettingsScreen title={gt`Tools`} menus={[environmentMenu]}>
+    <SettingsScreen title={gt`Connectors`} menus={[environmentMenu]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -67,7 +68,16 @@ export function SettingsToolsRouteScreen() {
         ) : (
           <>
             <UnreadToolsSection environments={environments} />
+            <OfficialConnectorsSection
+              online={online}
+              addable={addable}
+              addLock={addLock}
+              onOpen={(serverName) => open(serverName)}
+              onForm={setForm}
+              onAdded={signIn.added}
+            />
             <EnvironmentMatrix
+              title={gt`MCP servers`}
               rows={rows}
               environments={online}
               renderIcon={(row) => <McpServerIcon icon={row.icon} command={row.command} />}

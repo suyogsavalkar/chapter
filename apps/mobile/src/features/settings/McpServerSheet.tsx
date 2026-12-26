@@ -33,7 +33,7 @@ import {
   type ToolFormChoice,
 } from "@t3tools/client-runtime/tools-matrix";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { useGT, useMessages } from "gt-react-native";
+import { type Msg, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
 
@@ -44,6 +44,7 @@ import { ListInputRow } from "../../components/ui/ListInputRow";
 import { ListRow } from "../../components/ui/ListRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
+import { Notice } from "../../components/ui/Notice";
 import { Sheet } from "../../components/ui/Sheet";
 import { type SheetFormHandle, SheetFormScrollView } from "../../components/ui/SheetFormScrollView";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -57,6 +58,13 @@ export interface McpServerForm {
   readonly mode: McpServerFormMode;
   /** The environments it saves to until the user picks others. An edit stays within them. */
   readonly environmentIds: ReadonlyArray<EnvironmentId>;
+  /** Fills in a server being added, for one whose details Chapter knows. */
+  readonly preset?: {
+    readonly name: string;
+    readonly draft: McpServerDraft;
+    /** What to do before the form can be completed. */
+    readonly setupHint: string | Msg | undefined;
+  };
 }
 
 /** Adds, edits or imports an MCP server on the chosen environments. */
@@ -68,10 +76,12 @@ export function McpServerSheet(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { mode, environmentIds } = props.form;
+  const { mode, environmentIds, preset } = props.form;
   const environments = useAllToolsEnvironments();
   const [choice, setChoice] = useState<ToolFormChoice>(() => environmentFormChoice(environmentIds));
-  const [draft, setDraft] = useState(() => toolFormDraft(mode, environments, environmentIds));
+  const [draft, setDraft] = useState(
+    () => preset?.draft ?? toolFormDraft(mode, environments, environmentIds),
+  );
   const saving = choice.saving.size > 0;
   const targets = toolFormTargets(mode, environments, environmentIds, draft, choice);
   const { listed, chosen, waiting, canSetStartup, fixed } = targets;
@@ -160,11 +170,13 @@ export function McpServerSheet(props: {
   return (
     <Sheet
       title={
-        mode.kind === "add"
-          ? gt`Add an MCP server`
-          : mode.kind === "edit"
-            ? gt`Edit ${{ server: mode.name }}`
-            : gt`Add ${{ server: mode.name }} to Chapter`
+        preset !== undefined
+          ? gt`Add ${{ server: preset.name }} to Chapter`
+          : mode.kind === "add"
+            ? gt`Add an MCP server`
+            : mode.kind === "edit"
+              ? gt`Edit ${{ server: mode.name }}`
+              : gt`Add ${{ server: mode.name }} to Chapter`
       }
       fullHeight
       open={finished === null}
@@ -209,7 +221,10 @@ export function McpServerSheet(props: {
       onClose={closed}
     >
       <SheetFormScrollView ref={scroll}>
-        {mode.kind === "add" ? (
+        {preset?.setupHint === undefined ? null : (
+          <Notice icon="info.circle" message={m(preset.setupHint)} />
+        )}
+        {mode.kind === "add" && preset === undefined ? (
           <ListSection title={gt`How Chapter reaches it`} separated>
             <ListChoiceRow
               label={gt`Command`}

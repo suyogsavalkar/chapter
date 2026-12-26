@@ -256,7 +256,7 @@ function useSettingsGroups(accountRow: SettingsListRow | null): SettingsListSect
       label: m(WORKSPACE_TAB_LABELS.usage),
       onPress: () => selectTab("usage"),
     },
-    SettingsTools: serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`),
+    SettingsTools: serverPage("SettingsTools", "cable.connector", gt`Connectors`),
     SettingsEnvironments: page("SettingsEnvironments", "desktopcomputer", gt`Environments`, {
       value: `${environmentCount}`,
       valuePosition: "trailing",

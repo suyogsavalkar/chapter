@@ -25,6 +25,7 @@ const SECTIONS = [
     title: "Server settings",
     rows: [
       { id: "SettingsProviderAccounts", label: "Provider accounts" },
+      { id: "SettingsTools", label: "Connectors" },
       { id: "SettingsEnvironmentSourceControl", label: "Source control & issues" },
     ],
   },
@@ -51,14 +52,17 @@ describe("filterSettingsSections", () => {
     { query: "vibration", expected: [["Interface", ["Chat"]]] },
     { query: "haptics", expected: [["Interface", ["Chat"]]] },
     { query: "opening threads", expected: [["Interface", ["Chat"]]] },
-    { query: "agents", expected: [["Server settings", ["Provider accounts"]]] },
+    { query: "agents", expected: [["Server settings", ["Provider accounts", "Connectors"]]] },
+    { query: "tools", expected: [["Server settings", ["Connectors"]]] },
     { query: "read aloud", expected: [["Interface", ["Voice"]]] },
     { query: "automatic updates", expected: [["Server settings", ["Provider accounts"]]] },
     { query: "status checks", expected: [["Server settings", ["Provider accounts"]]] },
     { query: "compact idle threads", expected: [["Server settings", ["Provider accounts"]]] },
     {
       query: "server settings",
-      expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
+      expected: [
+        ["Server settings", ["Provider accounts", "Connectors", "Source control & issues"]],
+      ],
     },
   ])("$query", ({ query, expected }) => {
     expect(visible(query)).toEqual(expected);

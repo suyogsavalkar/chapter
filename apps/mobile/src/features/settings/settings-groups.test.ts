@@ -29,6 +29,9 @@ it("puts every row in exactly one of the six groups", () => {
     ["Preferences", false],
     ["Advanced", true],
   ]);
+  expect(
+    SECTIONS.find((group) => group.id === "ai-connections")?.rows.map((row) => row.id),
+  ).toEqual(["SettingsProviderAccounts", "SettingsTools", "usage"]);
   expect(SECTIONS.flatMap((group) => group.rows.map((row) => row.id)).toSorted()).toEqual([
     "SettingsAbout",
     "SettingsAccess",

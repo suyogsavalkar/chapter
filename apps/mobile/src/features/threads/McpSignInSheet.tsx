@@ -35,12 +35,12 @@ export type McpSignInTarget =
       readonly providerThreadId: ProviderThreadId;
       readonly server: string;
     }
-  /** A server of the environment's or a project's, signed in from Settings → Tools; T3 keeps it. */
+  /** A server of the environment's or a project's, signed in from Settings → Connectors; T3 keeps it. */
   | { readonly gateway: true; readonly server: string; readonly projectId?: ProjectId };
 
 /**
  * Signs an agent's MCP server in from the notice that says it needs one, or one of the
- * environment's servers from Settings → Tools. The user approves in a browser, then pastes back
+ * environment's servers from Settings → Connectors. The user approves in a browser, then pastes back
  * the address it lands on, which is often a localhost page on another machine.
  */
 export function McpSignInSheet(props: {
