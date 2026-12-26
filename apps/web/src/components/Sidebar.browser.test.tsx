@@ -114,6 +114,13 @@ function project(id: string): Project {
   };
 }
 
+/** Lists ordinary threads too, which the sidebar leaves out by default. */
+function listCodingThreads(): Disposable {
+  const previous = getClientSettings();
+  __setClientSettingsForTests({ ...previous, showCodingThreadsInSidebar: true });
+  return { [Symbol.dispose]: () => __setClientSettingsForTests(previous) };
+}
+
 it("starts an assistant from the header, on a picked machine when there are several", async () => {
   using stack = new DisposableStack();
   const [laptop, studio] = [EnvironmentId.make("local"), EnvironmentId.make("remote")];
@@ -149,6 +156,7 @@ it("starts an assistant from the header, on a picked machine when there are seve
 });
 
 it("hides and restores an environment's threads and drafts with a saved filter", async () => {
+  using _codingThreads = listCodingThreads();
   using stack = new DisposableStack();
   const style = document.createElement("style");
   style.textContent = appCss;
@@ -203,6 +211,7 @@ it.each([
 ] as const)(
   "offers a way back when the environment filter hides every %s",
   async (_hidden, otherProject) => {
+    using _codingThreads = listCodingThreads();
     using stack = new DisposableStack();
     const ui = useUiStateStore.getState();
     stack.defer(() => useUiStateStore.setState(ui, true));
@@ -238,6 +247,7 @@ it.each([
 
 // regression: #33251 opening a thread outside the project filter reset it to All projects
 it("keeps unrelated projects filtered out when a thread outside the filter opens", async () => {
+  using _codingThreads = listCodingThreads();
   using stack = new DisposableStack();
   const ui = useUiStateStore.getState();
   stack.defer(() => useUiStateStore.setState(ui, true));
@@ -280,6 +290,80 @@ it("keeps unrelated projects filtered out when a thread outside the filter opens
 });
 
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them
+describe("sidebar without coding threads", () => {
+  it("lists only assistants by default, still finds coding threads, and brings them back", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    const drafts = useComposerDraftStore.getState();
+    stack.defer(() => useComposerDraftStore.setState(drafts, true));
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    const web = project("web");
+    const settled = {
+      ...threadShell(web.id, 1),
+      title: "Settled chore",
+      settledOverride: "settled" as const,
+    };
+    const open = threadShell(web.id, 0);
+    vi.mocked(useProjects).mockReturnValue([web]);
+    stack.defer(() => vi.mocked(useProjects).mockRestore());
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      open,
+      settled,
+      { ...threadShell(web.id, 2), title: "Reels assistant", threadRole: "assistant" },
+    ]);
+    stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
+    // The open coding thread has no row either.
+    vi.mocked(useThreadRouteTarget).mockReturnValue({
+      kind: "server",
+      threadRef: scopeThreadRef(open.environmentId, open.id),
+    });
+    stack.defer(() => vi.mocked(useThreadRouteTarget).mockRestore());
+    const draftId = DraftId.make("unsent-draft");
+    drafts.setProjectDraftThreadId(scopeProjectRef(web.environmentId, web.id), draftId, {
+      threadId: ThreadId.make("unsent-draft-thread"),
+    });
+    drafts.setPrompt(draftId, "Unsent prompt");
+    const routeReveal = { observedKey: null, pendingKey: null };
+    const sidebar = () => (
+      <SidebarProvider>
+        <Sidebar routeReveal={routeReveal} />
+      </SidebarProvider>
+    );
+
+    await using screen = await render(sidebar());
+    const rowKeys = () =>
+      [...document.querySelectorAll("[data-sidebar-row]")].map((row) =>
+        row.getAttribute("data-sidebar-row"),
+      );
+    await expect.element(screen.getByText("Reels assistant").first()).toBeInTheDocument();
+    expect(rowKeys()).toEqual(["local:thread-2"]);
+    expect(screen.getByTestId("sidebar-draft-row").elements()).toEqual([]);
+    expect(screen.getByText("Threads", { exact: true }).elements()).toEqual([]);
+
+    // The only jump slot is the assistant's.
+    await userEvent.keyboard("{Control>}2{/Control}");
+    await userEvent.keyboard("{Control>}1{/Control}");
+    await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe("/local/thread-2"));
+
+    const search = screen.getByRole("combobox");
+    await search.fill("Settled chore");
+    await expect.element(screen.getByRole("option", { name: /Settled chore/ })).toBeInTheDocument();
+    await search.fill("");
+
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, showCodingThreadsInSidebar: true });
+    await screen.rerender(sidebar());
+    await vi.waitFor(() =>
+      expect(rowKeys()).toEqual(
+        expect.arrayContaining(["local:thread-2", "local:thread-0", "shelf:settled"]),
+      ),
+    );
+    await expect.element(screen.getByText("Threads", { exact: true })).toBeInTheDocument();
+    await expect.element(screen.getByTestId("sidebar-draft-row")).toBeInTheDocument();
+  });
+});
+
 describe("sidebar numbered jumps", () => {
   it("numbers assistants, then the unsent draft above the threads", async () => {
     const initial = useComposerDraftStore.getState();
@@ -287,7 +371,7 @@ describe("sidebar numbered jumps", () => {
     stack.defer(() => useComposerDraftStore.setState(initial, true));
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, showCodingThreadsInSidebar: true });
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     const web = project("web");
     vi.mocked(useProjects).mockReturnValue([web]);
@@ -359,6 +443,7 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {
+    using _codingThreads = listCodingThreads();
     using stack = new DisposableStack();
     const activeProject = project("active");
     const threads = Array.from({ length: 5 }, (_, index) => threadShell(activeProject.id, index));
@@ -430,6 +515,7 @@ describe("sidebar render isolation", () => {
   });
 
   it("reuses the sorted Settled shelf while only an active thread changes", async () => {
+    using _codingThreads = listCodingThreads();
     const activeProject = project("active");
     const active = threadShell(activeProject.id, 0);
     const settled = Array.from({ length: 40 }, (_, index) => ({
@@ -484,7 +570,11 @@ describe("sidebar render isolation", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      showCodingThreadsInSidebar: true,
+      sidebarWorkingShelfEnabled: false,
+    });
 
     const activeProject = project("active");
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
@@ -647,7 +737,11 @@ describe("sidebar settle sweep", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      showCodingThreadsInSidebar: true,
+      sidebarWorkingShelfEnabled: false,
+    });
 
     const activeProject = project("active");
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
@@ -715,6 +809,7 @@ describe("sidebar settle sweep", () => {
 describe("sidebar thread click", () => {
   // regression: #40715 macOS counts quick clicks on different rows, so the next row got detail 2 and was ignored
   it("opens another thread when the click arrives with a double-click count", async () => {
+    using _codingThreads = listCodingThreads();
     const activeProject = project("active");
     const threads = [threadShell(activeProject.id, 0), threadShell(activeProject.id, 1)];
     const routeThreadRef: ScopedThreadRef = {
@@ -765,6 +860,7 @@ describe("sidebar thread click", () => {
 
 describe("sidebar settled pagination", () => {
   it("retries a failed page without revealing another one", async () => {
+    using _codingThreads = listCodingThreads();
     // Threads below `loaded` are listed; a page past them fails while `failing` is set.
     let loaded = 0;
     let failing = false;
@@ -832,6 +928,7 @@ describe("sidebar settled pagination", () => {
 
   // regression: #55393 one offline environment's failed page blocked revealing rows other environments already loaded
   it("reveals loaded rows while another environment's page has failed", async () => {
+    using _codingThreads = listCodingThreads();
     const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
     using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => ({
       ...originalShelf(input),
@@ -882,6 +979,7 @@ describe("sidebar settled pagination", () => {
 describe("sidebar settled placement", () => {
   // regression: #57384 a settled thread showed in Active while its environment's config was missing
   it("keeps a settled thread in Settled while its environment's config has not loaded", async () => {
+    using _codingThreads = listCodingThreads();
     const activeProject = project("active");
     vi.mocked(useProjects).mockReturnValue([activeProject]);
     vi.mocked(useQuietThreadShells).mockReturnValue([
@@ -920,6 +1018,7 @@ describe("sidebar settled placement", () => {
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
+      showCodingThreadsInSidebar: true,
       sidebarRowLayout: { hidden: ["projectIcon"] },
     });
     const activeProject = project("active");
@@ -1327,7 +1426,11 @@ describe("sidebar thread card layout", () => {
     stack.defer(() => style.remove());
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: layout });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      showCodingThreadsInSidebar: true,
+      sidebarRowLayout: layout,
+    });
     const shortProject = project("web");
     const longName = "a-project-name-long-enough-to-crowd-any-line-it-is-placed-on";
     const remoteId = EnvironmentId.make("remote");
@@ -1517,7 +1620,7 @@ describe("sidebar thread card layout", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, showCodingThreadsInSidebar: true });
     const proj = project("t3code");
     const workingWithSubagents = makeThreadFixture({
       environmentId: proj.environmentId,
@@ -1616,6 +1719,7 @@ describe("sidebar thread card layout", () => {
 describe("sidebar thread group collapse", () => {
   // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
   it("expands a group in Snoozed without collapsing it in Active", async () => {
+    using _codingThreads = listCodingThreads();
     using stack = new DisposableStack();
     for (const key of ["chapter:sidebar:collapsed-groups", "chapter:sidebar:snoozed-expanded"]) {
       const previous = window.localStorage.getItem(key);
@@ -1686,6 +1790,7 @@ describe("sidebar thread group rows", () => {
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
+      showCodingThreadsInSidebar: true,
       sidebarRowLayout: { hidden: ["projectIcon"] },
     });
     await using _restore = {
@@ -1720,6 +1825,7 @@ describe("sidebar thread group rows", () => {
 
 describe("sidebar thread hover card", () => {
   it("lays a right-to-left machine name out right to left", async () => {
+    using _codingThreads = listCodingThreads();
     using stack = new DisposableStack();
     const activeProject = project("active");
     const machineName = "حاسوب المكتب الرئيسي في الطابق الثاني";
@@ -1750,6 +1856,7 @@ describe("sidebar thread hover card", () => {
 describe("sidebar thread project name", () => {
   // regression: #57096 a thread in a repository's subfolder project showed the repository's name
   it("names a subfolder project, not its repository group, on the thread row", async () => {
+    using _codingThreads = listCodingThreads();
     const repositoryIdentity = {
       canonicalKey: "github.com/example-org/demo-repo",
       locator: {

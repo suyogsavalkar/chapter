@@ -2,6 +2,12 @@
 
 Use a separate thread for each task. Choose **New worktree** when a task needs its own Git branch and working directory; threads sharing a checkout share its branch, so Chapter blocks branch switches while one is running.
 
+## Show coding threads in the sidebar
+
+The sidebar, and the chat list on mobile, show only your assistants. To list your other threads below them, with drafts and the Working, Snoozed, and Settled sections, turn on **Settings → Labs → Show coding threads in sidebar**, or choose it in the command palette. Each device keeps its own setting.
+
+While they are hidden, your threads keep running, and **Search** and the command palette still find them. The sections, groups, and folders described below apply when coding threads are shown.
+
 ## Filter the thread list
 
 Use **Search** at the top of the list to find a thread by title, branch, project, or message.
@@ -82,7 +88,7 @@ On web and desktop, set **Settings → General → Project order** to **Manual**
 
 ## Keep an assistant in your list
 
-Assistants list at the top, above your threads, with their latest message. Choose **+** next to Search, or search for **New assistant** in the command palette, and give it a name. You can also choose its look, and a provider alone or with a specific model. Instructions you add wait in the chat as an unsent first message, on that device. On mobile, it's also on the **Choose project** screen. You don't need a project. Chapter makes a folder for the assistant's files and lists it as a project. If you use more than one machine, pick the one it should work on, because the assistant stays there. The folder stays if you rename or delete the assistant.
+Assistants list at the top, with their latest message. Choose **+** next to Search, or search for **New assistant** in the command palette, and give it a name. You can also choose its look, and a provider alone or with a specific model. Instructions you add wait in the chat as an unsent first message, on that device. On mobile, it's also on the **Choose project** screen. You don't need a project. Chapter makes a folder for the assistant's files and lists it as a project. If you use more than one machine, pick the one it should work on, because the assistant stays there. The folder stays if you rename or delete the assistant.
 
 To have an assistant work in an existing project, choose **New assistant** from that project's menu. To keep an existing conversation, choose **Convert to assistant** from an active thread's menu. The messages stay in place.
 

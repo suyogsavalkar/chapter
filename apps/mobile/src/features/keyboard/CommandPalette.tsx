@@ -286,6 +286,9 @@ export function CommandPalette(props: {
   const activeThread = useQuietThreadShell(activeThreadRef);
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const savePreferences = useAtomCommand(saveMobilePreferences);
+  const showCodingThreads = useAtomValue(mobilePreferencesAtom, (prefs) =>
+    AsyncResult.isSuccess(prefs) ? prefs.value.showCodingThreadsInSidebar === true : null,
+  );
   const boringSidebarEnabled = useAtomValue(mobilePreferencesAtom, (prefs) =>
     AsyncResult.isSuccess(prefs) ? prefs.value.boringSidebarEnabled === true : null,
   );
@@ -460,6 +463,17 @@ export function CommandPalette(props: {
         run: () => selectTab(tab),
       })),
     );
+    if (showCodingThreads !== null) {
+      actions.push({
+        key: "toggleCodingThreads",
+        kind: "action",
+        title: showCodingThreads
+          ? gt`Hide coding threads in sidebar`
+          : gt`Show coding threads in sidebar`,
+        searchTerms: ["toggle coding threads", "assistants only", "settled", "snoozed", "working"],
+        run: () => void savePreferences({ showCodingThreadsInSidebar: !showCodingThreads }),
+      });
+    }
     if (boringSidebarEnabled !== null) {
       actions.push({
         key: "toggleBoringSidebar",
@@ -687,6 +701,7 @@ export function CommandPalette(props: {
     destinations,
     activeThread,
     activeThreadRef,
+    showCodingThreads,
     boringSidebarEnabled,
     savePreferences,
     environments.length,

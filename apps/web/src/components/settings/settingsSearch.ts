@@ -553,6 +553,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
   },
   {
+    id: "coding-threads-in-sidebar",
+    title: msg("Show coding threads in sidebar"),
+    to: "/settings/labs",
+    searchTerms: [msg("hide threads assistants only working snoozed settled drafts list")],
+  },
+  {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
     to: "/settings/labs",

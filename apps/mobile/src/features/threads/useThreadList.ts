@@ -181,6 +181,7 @@ export function useThreadList(input: {
   readonly now: string;
   readonly pendingOrder: LayoutInput["pendingOrder"];
   readonly shelfPreferencesLoaded: boolean;
+  readonly showCodingThreads: boolean;
   readonly toggledGroupKeys?: ReadonlySet<string>;
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
@@ -261,7 +262,7 @@ export function useThreadList(input: {
   );
   const olderSettledShelf = useOlderSettledShelf({
     scopes,
-    expanded: input.settledShelfExpanded,
+    expanded: input.showCodingThreads && input.settledShelfExpanded,
     // A search lists only matches, so the shelf would page forever; loaded pages stay.
     visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
   });
@@ -269,6 +270,7 @@ export function useThreadList(input: {
   const layout = useMemo(
     () =>
       buildThreadListItems({
+        showCodingThreads: input.showCodingThreads,
         pendingOrder: input.pendingOrder,
         threads: threads.filter((thread) => thread.archivedAt === null),
         environmentId: input.environmentId,
@@ -307,6 +309,7 @@ export function useThreadList(input: {
         ),
       }),
     [
+      input.showCodingThreads,
       input.pendingOrder,
       threads,
       input.environmentId,
@@ -369,6 +372,7 @@ export function useThreadList(input: {
     return buildThreadListRowItems({
       items: layout.items,
       assistants: layout.assistants,
+      listsCodingThreads: layout.listsCodingThreads,
       pendingTasks,
       projectFolders: layout.projectFolders,
       workingCount: layout.workingCount,

@@ -49,6 +49,7 @@ import {
   partitionThreadList,
   resolveThreadListSection,
   searchThreadList,
+  withoutCodingThreadSections,
   type ThreadListMessageMatches,
   type ThreadListSection,
 } from "./threadList.ts";
@@ -869,6 +870,8 @@ export interface ThreadListLayout {
   readonly items: ThreadListItem[];
   /** The Assistants section, whose rows lead `items`. Null in search results. */
   readonly assistants: { readonly count: number; readonly state: AssistantListState } | null;
+  /** False while the list shows assistants alone; search results always list every thread. */
+  readonly listsCodingThreads: boolean;
   readonly projectFolders?: ReadonlyArray<ThreadListProjectFolder> | null;
   readonly hiddenSettledCount: number;
   /** The settled rows the shelf may list, before its visible limit. */
@@ -1193,6 +1196,8 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   /** Heads the list with the Assistants section; without it the rows list on their own. */
   readonly assistants?: ThreadListLayout["assistants"];
   readonly pendingTasks: ReadonlyArray<P>;
+  /** False leaves out the pending tasks, which all start coding threads. */
+  readonly listsCodingThreads?: boolean;
   readonly projectFolders?: ThreadListLayout["projectFolders"];
   readonly workingCount?: number;
   readonly workingShelfExpanded?: boolean;
@@ -1254,13 +1259,15 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
       canMoveDown: move?.canMoveDown === true,
     };
   });
-  const pendingItems = input.pendingTasks.map((pendingTask, index): ThreadListRowItem<P> => ({
-    type: "list-pending",
-    key: `list-${pendingTask.key}`,
-    pendingTask,
-    showPendingDivider: index === 0,
-    showTrailingDivider: false,
-  }));
+  const pendingItems = (input.listsCodingThreads === false ? [] : input.pendingTasks).map(
+    (pendingTask, index): ThreadListRowItem<P> => ({
+      type: "list-pending",
+      key: `list-${pendingTask.key}`,
+      pendingTask,
+      showPendingDivider: index === 0,
+      showTrailingDivider: false,
+    }),
+  );
   const workingCount = input.workingCount ?? 0;
   const workingShelfHeaderIndex = input.workingShelfHeaderIndex ?? null;
   const snoozedCount = input.snoozedCount ?? 0;
@@ -1367,6 +1374,8 @@ let sortSettledThreadsReusingLast:
 const NO_CONTENT_ONLY_KEYS: ReadonlySet<string> = new Set();
 
 export function buildThreadListItems(input: {
+  /** Off, the list holds only assistants. A search still lists every match. */
+  readonly showCodingThreads: boolean;
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly environmentId: EnvironmentId | null;
@@ -1414,11 +1423,11 @@ export function buildThreadListItems(input: {
   const scopedProjectKeys = input.projectRefs
     ? new Set(input.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`))
     : null;
-  const projectFolders = input.projectFolders ?? null;
+  const projectFolders = input.showCodingThreads ? (input.projectFolders ?? null) : null;
   const workingShelfEnabled = input.workingShelfEnabled === true && projectFolders === null;
   sortSettledThreadsReusingLast ??= createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
   sortSectionsReusingLast ??= createMemoizedSectionThreadSorters<EnvironmentThreadShell>();
-  const partition = partitionThreadList({
+  const fullPartition = partitionThreadList({
     threads: input.threads,
     now,
     environmentId: input.environmentId,
@@ -1438,7 +1447,7 @@ export function buildThreadListItems(input: {
     // the web sidebar use. Each row keeps its shelf's look.
     const { projectTitleByKey, environmentLabelById } = input;
     const { results, contentMatches } = searchThreadList(
-      filterSearchableThreads(partition.searchableThreads),
+      filterSearchableThreads(fullPartition.searchableThreads),
       input.searchQuery,
       input.messageMatches,
       Date.parse(now),
@@ -1462,11 +1471,13 @@ export function buildThreadListItems(input: {
         threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
       ),
     );
-    const slim = new Set([...partition.snoozedThreads, ...partition.settledThreads]);
-    const snoozedThreads = new Set(partition.snoozedThreads);
+    const slim = new Set([...fullPartition.snoozedThreads, ...fullPartition.settledThreads]);
+    const snoozedThreads = new Set(fullPartition.snoozedThreads);
     const pinnedThreads = new Set([
-      ...partition.assistantThreads.filter((thread) => assistantOrderSection(thread) === "pinned"),
-      ...partition.pinnedThreads,
+      ...fullPartition.assistantThreads.filter(
+        (thread) => assistantOrderSection(thread) === "pinned",
+      ),
+      ...fullPartition.pinnedThreads,
     ]);
     return {
       items: results.map((thread, index) => ({
@@ -1478,6 +1489,7 @@ export function buildThreadListItems(input: {
         isLast: index === results.length - 1,
       })),
       assistants: null,
+      listsCodingThreads: true,
       hiddenSettledCount: 0,
       listedSettledThreads: [],
       workingCount: 0,
@@ -1486,10 +1498,14 @@ export function buildThreadListItems(input: {
       snoozedShelfHeaderIndex: null,
       settledCount: 0,
       settledShelfHeaderIndex: null,
-      nextSnoozeWakeAt: partition.nextSnoozeWakeAt,
+      nextSnoozeWakeAt: fullPartition.nextSnoozeWakeAt,
       contentOnlyThreadKeys,
     };
   }
+
+  const partition = input.showCodingThreads
+    ? fullPartition
+    : withoutCodingThreadSections(fullPartition);
 
   // A pending reorder can split a group, so its members are put back together.
   const orderedPinned = adjacentGroupMembers(
@@ -1514,7 +1530,7 @@ export function buildThreadListItems(input: {
     parkedRouteThreadKey: selectedThreadKey,
     settledLimit: input.settledLimit ?? Number.POSITIVE_INFINITY,
     isListedSettled: input.isListedSettled,
-    unloadedSettledCount: input.unloadedSettledCount,
+    unloadedSettledCount: input.showCodingThreads ? input.unloadedSettledCount : 0,
   });
 
   const items: ThreadListItem[] = [];
@@ -1617,6 +1633,7 @@ export function buildThreadListItems(input: {
       count: assistantCount,
       state: assistantListState(assistantCount, input.threads),
     },
+    listsCodingThreads: input.showCodingThreads,
     projectFolders: folders,
     hiddenSettledCount: shelves.hiddenSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,
@@ -1626,7 +1643,7 @@ export function buildThreadListItems(input: {
     snoozedShelfHeaderIndex,
     settledCount: shelves.settledCount,
     settledShelfHeaderIndex,
-    nextSnoozeWakeAt: partition.nextSnoozeWakeAt,
+    nextSnoozeWakeAt: fullPartition.nextSnoozeWakeAt,
     contentOnlyThreadKeys: NO_CONTENT_ONLY_KEYS,
     groupHeadings,
   };

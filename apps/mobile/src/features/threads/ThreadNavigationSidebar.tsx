@@ -305,6 +305,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     snoozedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
+    showCodingThreads,
     boringSidebarEnabled,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
@@ -323,7 +324,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggleShowAll: toggleProjectFolderShowAll,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
-    enabled: boringSidebarEnabled,
+    enabled: showCodingThreads && boringSidebarEnabled,
     projectScopes,
     threads: launchingThreads,
     filterScope: selectedProjectScope,
@@ -376,6 +377,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     now,
     pendingOrder,
     shelfPreferencesLoaded,
+    showCodingThreads,
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
@@ -850,7 +852,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
 
   const listFooter = searching ? null : (
     <>
-      {listsNoThreads && listItems.length > 0 && selectedProjectScope !== null ? listEmpty : null}
+      {threadListLayout.listsCodingThreads &&
+      listsNoThreads &&
+      listItems.length > 0 &&
+      selectedProjectScope !== null
+        ? listEmpty
+        : null}
       <ThreadListProfileRow pane="sidebar" />
     </>
   );

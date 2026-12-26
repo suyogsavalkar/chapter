@@ -86,6 +86,7 @@ describe("home project scopes", () => {
     expect(scopes).toHaveLength(2);
     const scratchScope = scopes.find((scope) => scope.representative.isScratch)!;
     const filtered = buildThreadListItems({
+      showCodingThreads: true,
       threads,
       environmentId: null,
       projectRefs: scratchScope.projectRefs,
@@ -110,6 +111,7 @@ describe("home project scopes", () => {
     ]);
     expect(
       buildThreadListItems({
+        showCodingThreads: true,
         threads,
         environmentId: remoteEnvironmentId,
         projectRefs: remoteScratch.projectRefs,
