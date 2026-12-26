@@ -21,6 +21,7 @@ import {
   createModelSelection,
   isRuntimeModelDefaultAlias,
   normalizeCustomModelSlug,
+  normalizeModelSlug,
   readCustomModelEntries,
   resolveSelectableModel,
 } from "@t3tools/shared/model";
@@ -270,6 +271,39 @@ export function resolveAppModelSelection(
     resolveSelectableModel(resolvedProvider, selectedModel, options) ??
     getDefaultServerModel(providers, resolvedProvider)
   );
+}
+
+/** Every instance's models as the model picker lists them, and the slug it marks as selected. */
+export function resolveModelPickerOptions(input: {
+  readonly settings: UnifiedSettings;
+  readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly selectedInstanceId: ProviderInstanceId;
+  readonly selectedProvider: ProviderDriverKind;
+  readonly selectedModel: string;
+}) {
+  const { settings, selectedInstanceId, selectedModel } = input;
+  const modelOptionsByInstance = new Map<ProviderInstanceId, ReadonlyArray<AppModelOption>>();
+  for (const entry of input.instanceEntries) {
+    modelOptionsByInstance.set(
+      entry.instanceId,
+      getAppModelOptionsForInstance(
+        settings,
+        entry,
+        entry.instanceId === selectedInstanceId ? selectedModel : null,
+        // The composer only resolves to a hidden model when a started thread keeps its own.
+        { keepHiddenSelection: true },
+      ),
+    );
+  }
+  const listed = modelOptionsByInstance
+    .get(selectedInstanceId)
+    ?.some((option) => option.slug === selectedModel);
+  return {
+    modelOptionsByInstance,
+    pickerModel: listed
+      ? selectedModel
+      : (normalizeModelSlug(selectedModel, input.selectedProvider) ?? selectedModel),
+  };
 }
 
 export function resolveAppModelSelectionForInstance(

@@ -41,7 +41,7 @@ function rowTitle(
   const title = subagent.title?.trim();
   if (title) return formatSubagentDisplayTitle(title);
   const prompt = subagent.prompt.trim();
-  if (prompt.length === 0) return resolve(msg("Subagent"));
+  if (prompt.length === 0) return resolve(msg({ context: "one piece of handed-off work" })`Task`);
   return promptTitle(prompt);
 }
 

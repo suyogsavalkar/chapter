@@ -169,8 +169,8 @@ export function resolveSubagentPillSegment(
         msg`${plural(
           { total },
           {
-            one: part`${{ live: turn.liveCount }} of ${{ total }} agent working`,
-            other: part`${{ live: turn.liveCount }} of ${{ total }} agents working`,
+            one: part`${{ live: turn.liveCount }} of ${{ total }} task running`,
+            other: part`${{ live: turn.liveCount }} of ${{ total }} tasks running`,
           },
         )}`,
       ),
@@ -182,8 +182,8 @@ export function resolveSubagentPillSegment(
       msg`${plural(
         { count: turn.settledCount },
         {
-          one: part`${{ count: turn.settledCount }} agent done`,
-          other: part`${{ count: turn.settledCount }} agents done`,
+          one: part`${{ count: turn.settledCount }} task done`,
+          other: part`${{ count: turn.settledCount }} tasks done`,
         },
       )}`,
     ),

@@ -263,7 +263,7 @@ function relationshipHint(
   if (edge.kind === "transfer") return resolve(msg("Open context transfer in this chat"));
   if (edge.kind === "subagent") {
     return edge.sourceThreadId === currentThreadId
-      ? resolve(msg("Open subagent"))
+      ? resolve(msg("Open task"))
       : resolve(msg("Open parent agent in this chat"));
   }
   return edge.sourceThreadId === currentThreadId
@@ -361,7 +361,11 @@ function RemoteSubagentRow(props: {
   };
   const showElapsed = !failed && deriveSubagentElapsedMs(timing, 0) !== null;
   const title = relationshipThreadTitle({
-    title: childTitle ?? titles.data?.[childRef.threadId] ?? props.agent.title ?? gt`Subagent`,
+    title:
+      childTitle ??
+      titles.data?.[childRef.threadId] ??
+      props.agent.title ??
+      gt({ context: "one piece of handed-off work" })`Task`,
     isSubagent: true,
   });
   const opener = useLinkedThreadOpener(props.parentRef, remoteChild, title);
@@ -906,7 +910,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     });
     setStoppingId(null);
     if (result._tag === "Failure") {
-      toastManager.add({ type: "error", title: gt`Could not stop subagent` });
+      toastManager.add({ type: "error", title: gt`Could not stop task` });
     }
   };
 
@@ -1175,14 +1179,14 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
                   variant="ghost"
                   part="icon"
                   tone="destructive"
-                  aria-label={gt`Stop subagent ${{ threadTitle }}`}
+                  aria-label={gt`Stop task ${{ threadTitle }}`}
                   disabled={stoppingId !== null}
                   onClick={() => void stopSubagent(threadId, agent)}
                 />
               }
               label={
                 <>
-                  <T>Stop subagent</T>
+                  <T>Stop task</T>
                 </>
               }
               side="left"
@@ -1202,7 +1206,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   // Previous rows include archived children, which the Subagents panel leaves out.
   const hasSubagents =
     subagentsOpen || active.length > 0 || remoteActive.length > 0 || threadHasSubagents;
-  const panelLabel = subagentsOpen ? gt`Close right panel` : gt`Open subagents in panel`;
+  const panelLabel = subagentsOpen ? gt`Close right panel` : gt`Open tasks in panel`;
 
   return (
     <TooltipProvider>

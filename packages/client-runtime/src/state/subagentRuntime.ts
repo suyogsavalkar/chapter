@@ -155,8 +155,8 @@ export function waitingOnSubagentsLabel(count: number, resolve: M = mSource): st
     msg`${plural(
       { count },
       {
-        "=1": "Waiting on a subagent",
-        other: part`Waiting on ${{ count }} subagents`,
+        "=1": "Waiting on a task",
+        other: part`Waiting on ${{ count }} tasks`,
       },
     )}`,
   );

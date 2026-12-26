@@ -92,7 +92,7 @@ For Chapter Connect issues, see [Chapter Connect troubleshooting](./t3-connect-t
 
 Chapter automatically prunes old internal history while keeping conversations. To keep large databases small, turn on **Settings → Labs → Delete old tool calls** on each machine. Once its database passes 1 GiB, Chapter then permanently deletes tool calls, their output and reasoning that nobody has needed for a while:
 
-- **Subagents:** after 2 days without activity. The parent thread keeps the prompt and the answer.
+- **Tasks:** after 2 days without activity. The parent thread keeps the prompt and the answer.
 - **Other threads:** after 30 days without activity.
 - **Compacted threads:** 2 days after a compaction, long tool input and output from before it goes. The calls stay with the start and end of a long input, and commands keep the last 2,000 characters of their output.
 

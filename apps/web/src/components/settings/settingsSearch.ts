@@ -962,11 +962,11 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "proactive-panels",
-    title: msg("Open subagents, pull requests, and changes panels proactively"),
+    title: msg("Open tasks, pull requests, and changes panels proactively"),
     to: "/settings/diffs",
     searchTerms: [
       msg(
-        "proactive automatically open subagents agents diff pull request pr right panel agent completion",
+        "proactive automatically open tasks subagents agents diff pull request pr right panel agent completion",
       ),
     ],
   },
@@ -1007,11 +1007,11 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "side-thread-open-target",
-    title: msg("Open subagents and side chats in"),
+    title: msg("Open tasks and side chats in"),
     to: "/settings/chat",
     searchTerms: [
       msg(
-        "subagent side chat linked thread click right panel side panel main view command ctrl middle click",
+        "task subagent side chat linked thread click right panel side panel main view command ctrl middle click",
       ),
     ],
   },

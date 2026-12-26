@@ -87,6 +87,8 @@ export function ComposerControlsBar(props: {
    * agent's own options, such as a session mode, stay.
    */
   showCodingTools: boolean;
+  /** False while the chat's model picker is in the Assistant tab. */
+  showModelPicker: boolean;
   modelPickerOpen: boolean;
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
@@ -146,7 +148,9 @@ export function ComposerControlsBar(props: {
     overflowShowsPermissions,
     pickerOwnsModeShortcut,
   } = resolveComposerControlsOwnership({
-    matchesDefault: accessMatchesDefault || props.permissionsShownInStrip,
+    // Without the picker, whose footer holds Permissions, only the chip can change them.
+    matchesDefault:
+      (accessMatchesDefault && props.showModelPicker) || props.permissionsShownInStrip,
     collapsed: composerControlsCollapsed,
     measuredHiddenBlockCount,
   });
@@ -245,9 +249,11 @@ export function ComposerControlsBar(props: {
       footer={
         <ComposerPickerFooter
           traits={props.showCodingTools ? traitsInput : null}
-          runtimeMode={compatibleRuntimeMode}
-          runtimeModeOptions={compatibleRuntimeModeOptions}
-          onRuntimeModeChange={handleRuntimeModeChange}
+          permissions={{
+            runtimeMode: compatibleRuntimeMode,
+            options: compatibleRuntimeModeOptions,
+            onChange: handleRuntimeModeChange,
+          }}
         />
       }
       terminalOpen={terminalOpen}
@@ -283,7 +289,7 @@ export function ComposerControlsBar(props: {
     </ComposerControl>
   ) : (
     <>
-      {composerModelPicker}
+      {props.showModelPicker ? composerModelPicker : null}
 
       <>
         {restingBlockDefs.map((def, index) => {

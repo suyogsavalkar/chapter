@@ -1801,10 +1801,10 @@ describe("v2 run and attempt history", () => {
       expect(lines(derive([settled[0]!, agent], true))).toEqual(["user", "Worked for 2s"]);
       expect(lines(derive([settled[0]!, agent], true, conversation))).toEqual([
         "user",
-        "Ran 1 subagent",
+        "Ran 1 task",
       ]);
       expect(lines(derive([settled[0]!, agent], true, { ...conversation, runs: [runId] }))).toEqual(
-        ["user", "Ran 1 subagent", "agent"],
+        ["user", "Ran 1 task", "agent"],
       );
 
       // Citing or finding a folded draft shows that draft and none of the work around it.
@@ -3177,7 +3177,7 @@ describe("linked timeline resources", () => {
       ],
     });
     expect(rows.find((row) => row.kind === "thinking")).toMatchObject({
-      label: "Waiting on 2 subagents",
+      label: "Waiting on 2 tasks",
     });
   });
 
@@ -3212,7 +3212,7 @@ describe("linked timeline resources", () => {
       ],
     });
     expect(rows.find((row) => row.kind === "thinking")).toMatchObject({
-      label: "Waiting on 2 subagents",
+      label: "Waiting on 2 tasks",
     });
     expect(rows.find((row) => row.kind === "working")).toMatchObject({
       agents: { running: 2 },

@@ -444,7 +444,9 @@ export function SubagentNotificationLink(props: {
       origin={agent.origin}
       status={agent.status}
       driver={agent.driver}
-      title={formatSubagentDisplayTitle(agent.title ?? gt`Subagent`)}
+      title={formatSubagentDisplayTitle(
+        agent.title ?? gt({ context: "one piece of handed-off work" })`Task`,
+      )}
       result={agent.result}
       progress={agent.progress}
       startedAt={agent.startedAt}
@@ -489,7 +491,11 @@ export function SubagentTurnItemLink({
       origin={item.origin}
       status={item.status}
       driver={item.driver}
-      title={formatSubagentDisplayTitle(item.title || background?.fallbackTitle || gt`Subagent`)}
+      title={formatSubagentDisplayTitle(
+        item.title ||
+          background?.fallbackTitle ||
+          gt({ context: "one piece of handed-off work" })`Task`,
+      )}
       result={item.result}
       progress={item.progress}
       startedAt={item.startedAt}
@@ -596,7 +602,7 @@ function SubagentTimelineLink(props: {
             <ThreadDetailsControl
               part="backgroundAgent"
               data-v2-item-type="subagent"
-              aria-label={open && !action ? `${gt`Open subagent`}: ${props.title}` : undefined}
+              aria-label={open && !action ? `${gt`Open task`}: ${props.title}` : undefined}
               aria-description={statusLabel}
               {...(open
                 ? trigger(

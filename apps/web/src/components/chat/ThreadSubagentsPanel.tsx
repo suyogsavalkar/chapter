@@ -379,7 +379,7 @@ function RemoteSubagentRow(props: {
     nonEmptyTitle(childShell?.title) ??
       nonEmptyTitle(titles.data?.[childRef.threadId]) ??
       nonEmptyTitle(subagent.title) ??
-      gt`Subagent`,
+      gt({ context: "one piece of handed-off work" })`Task`,
   );
   const opener = useLinkedThreadOpener(ctx.threadRef, remoteChild, title);
   const provider = ctx.providersByEnvironment
@@ -472,7 +472,7 @@ function SubagentRowItem(props: {
       nonEmptyTitle(childShell?.title) ??
       nonEmptyTitle(subagent?.title) ??
       (subagent && subagent.prompt.trim().length > 0 ? promptTitle(subagent.prompt) : null) ??
-      gt`Subagent`,
+      gt({ context: "one piece of handed-off work" })`Task`,
   );
   const metadataSelection =
     subagent?.modelSelection ?? (subagent?.model?.trim() ? undefined : childShell?.modelSelection);
@@ -763,14 +763,10 @@ function SubagentRowItem(props: {
                   label={
                     stopTarget.kind === "workflow"
                       ? gt`Stop entire workflow`
-                      : gt`Stop subagent ${{ threadTitle: title }}`
+                      : gt`Stop task ${{ threadTitle: title }}`
                   }
                   tooltip={
-                    stopTarget.kind === "workflow" ? (
-                      <T>Stop entire workflow</T>
-                    ) : (
-                      <T>Stop subagent</T>
-                    )
+                    stopTarget.kind === "workflow" ? <T>Stop entire workflow</T> : <T>Stop task</T>
                   }
                   disabled={ctx.stoppingId !== null}
                   onClick={() => ctx.stopTarget(stopKey, stopTarget)}
@@ -932,8 +928,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title:
-          target.kind === "workflow" ? gt`Could not stop workflow` : gt`Could not stop subagent`,
+        title: target.kind === "workflow" ? gt`Could not stop workflow` : gt`Could not stop task`,
       });
     }
   };
@@ -958,11 +953,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
           <>
             <BotIcon aria-hidden className="size-6 text-muted-foreground/60" />
             <p className="text-sm font-medium">
-              {familyReadState === "failed" ? (
-                <T>Could not load subagents</T>
-              ) : (
-                <T>No subagents yet</T>
-              )}
+              {familyReadState === "failed" ? <T>Could not load tasks</T> : <T>No tasks yet</T>}
             </p>
             {familyReadState === "failed" ? (
               <Button
@@ -1037,7 +1028,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
                 are mounted. */}
               <LegendList<ThreadSubagentOverviewRow>
                 role="list"
-                aria-label={gt`Subagents`}
+                aria-label={gt({ context: "work an agent handed off" })`Tasks`}
                 scrollElement={scrollElement}
                 data={overview.rows}
                 keyExtractor={(row) => row.key}
@@ -1048,7 +1039,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
               {familyReadState === "failed" ? (
                 <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 px-2 pt-2 text-xs text-muted-foreground">
                   <span className="min-w-0 truncate">
-                    <T>Could not load subagents</T>
+                    <T>Could not load tasks</T>
                   </span>
                   <Button
                     size="xs"
@@ -1069,8 +1060,8 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
               {gt`${plural(
                 { count: overview.totalCount },
                 {
-                  one: part`${{ count: overview.totalCount }} subagent`,
-                  other: part`${{ count: overview.totalCount }} subagents`,
+                  one: part`${{ count: overview.totalCount }} task`,
+                  other: part`${{ count: overview.totalCount }} tasks`,
                 },
               )}`}
             </span>

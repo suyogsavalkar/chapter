@@ -34,7 +34,7 @@ export function NativeChildWorkSheet(props: {
   );
   const children = query.data?.children;
   return (
-    <Sheet title={gt`Subagent work`} onClose={props.onClose}>
+    <Sheet title={gt`Task work`} onClose={props.onClose}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
@@ -45,7 +45,7 @@ export function NativeChildWorkSheet(props: {
         }}
       >
         <Text className="font-sans text-xs text-foreground-secondary">
-          <T>Read only. These subagents cannot take messages.</T>
+          <T>Read only. These tasks cannot take messages.</T>
         </Text>
         {query.error !== null ? (
           <Text selectable className="font-sans text-sm text-danger-foreground">
@@ -57,7 +57,7 @@ export function NativeChildWorkSheet(props: {
           </Text>
         ) : children.length === 0 ? (
           <Text className="font-sans text-sm text-foreground-secondary">
-            <T>The provider has no record of which subagents this call started.</T>
+            <T>The provider has no record of which tasks this call started.</T>
           </Text>
         ) : (
           children.map((child) => <NativeChild key={child.conversationId} child={child} />)
@@ -80,7 +80,9 @@ function NativeChild(props: { readonly child: OrchestrationV2NativeChildWork }) 
   const { child } = props;
   return (
     <View className="gap-2">
-      <Text className="font-t3-bold text-sm text-foreground">{child.role || gt`Subagent`}</Text>
+      <Text className="font-t3-bold text-sm text-foreground">
+        {child.role || gt({ context: "one piece of handed-off work" })`Task`}
+      </Text>
       <Text selectable className="font-sans text-sm text-foreground-secondary">
         {child.prompt}
       </Text>

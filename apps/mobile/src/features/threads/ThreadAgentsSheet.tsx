@@ -426,7 +426,7 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
       data={listItems}
       ListEmptyComponent={
         <Text className="pt-6 text-center text-sm text-foreground-muted">
-          <T>No agents yet</T>
+          <T>No tasks yet</T>
         </Text>
       }
       extraData={{ tree, selectedPhaseByWorkflow }}
@@ -498,7 +498,7 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   if (isInspector) {
     return (
       <SheetPane surface="screen">
-        <AppBar title={gt`Agents`} subtitle={subtitle} />
+        <AppBar title={gt({ context: "work an agent handed off" })`Tasks`} subtitle={subtitle} />
         <ScreenContent insetHorizontal>{content}</ScreenContent>
       </SheetPane>
     );
@@ -506,7 +506,11 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
 
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt`Agents`} subtitle={subtitle} onClose={() => navigation.goBack()} />
+      <SheetHeader
+        title={gt({ context: "work an agent handed off" })`Tasks`}
+        subtitle={subtitle}
+        onClose={() => navigation.goBack()}
+      />
       <ScreenContent>{content}</ScreenContent>
     </View>
   );
@@ -706,10 +710,10 @@ function AgentRowBody(props: {
       onPress={target === null ? undefined : () => tree.onOpen(target, displaySubagent.title)}
       accessibilityHint={
         target === null
-          ? gt`Provider-managed agent. Its work appears in the transcript.`
+          ? gt`Provider-managed task. Its work appears in the transcript.`
           : target.linked === undefined
-            ? gt`Opens this agent's thread`
-            : gt`Opens a read-only view of this agent's thread on ${{ label: target.linked.label }}`
+            ? gt`Opens this task's thread`
+            : gt`Opens a read-only view of this task's thread on ${{ label: target.linked.label }}`
       }
       stop={props.stop}
     />

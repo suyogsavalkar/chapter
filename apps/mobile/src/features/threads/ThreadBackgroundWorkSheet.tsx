@@ -147,10 +147,9 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
           ) : null}
           {agents.length > 0 ? (
             <View className="pb-2">
-              <Text
-                accessibilityRole="header"
-                className="py-1.5 font-t3-bold text-sm"
-              >{gt`Subagents`}</Text>
+              <Text accessibilityRole="header" className="py-1.5 font-t3-bold text-sm">{gt({
+                context: "work an agent handed off",
+              })`Tasks`}</Text>
               {agents.map((row) => {
                 const { agent, request, item } = row;
                 const child = subagentThreadTarget(

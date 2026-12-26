@@ -1041,7 +1041,7 @@ export function useThreadComposerState(input: {
     if (selectedThreadShell?.lineage.sideChat === true)
       return resolve(msg("Side chats cannot start side chats."));
     if (selectedThreadShell?.lineage.relationshipToParent === "subagent") {
-      return resolve(msg("Subagent threads cannot start side chats."));
+      return resolve(msg("Task threads cannot start side chats."));
     }
     if (!selectedThreadShell || !serverConfig) {
       return resolve(msg("Side chats are not ready yet. Try again in a moment."));

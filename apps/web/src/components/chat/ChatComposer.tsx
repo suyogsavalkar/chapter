@@ -105,7 +105,7 @@ import {
 } from "./folderDrop";
 import { wslImagePasteReader } from "./composerFocusRedirect";
 import { splitTransferredFiles } from "./workspaceFileDrop";
-import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
+import { createModelSelection } from "@t3tools/shared/model";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import {
   lazy,
@@ -329,7 +329,7 @@ import { closeOpenPopups } from "../ui/open-popups";
 import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { hasProviderSetup } from "./ProviderStatusBanner";
-import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
+import { resolveModelPickerOptions } from "../../modelSelection";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread } from "../../types";
 import {
@@ -413,6 +413,11 @@ import {
 } from "./preparingComposerImages";
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
+import {
+  isAssistantModelPickerOpen,
+  openAssistantModelPicker,
+  toggleAssistantModelPicker,
+} from "./assistantModelPickerTrigger";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
@@ -1406,27 +1411,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedModel,
     selectedModelOptionsForDispatch,
   );
-  const selectedModelForPicker = selectedModel;
-  const modelOptionsByInstance = new Map<ProviderInstanceId, ReadonlyArray<AppModelOption>>();
-  for (const entry of providerInstanceEntries) {
-    modelOptionsByInstance.set(
-      entry.instanceId,
-      getAppModelOptionsForInstance(
-        settings,
-        entry,
-        entry.instanceId === selectedInstanceId ? selectedModelForPicker : null,
-        // The composer only resolves to a hidden model when a started thread keeps its own.
-        { keepHiddenSelection: true },
-      ),
-    );
-  }
-
-  const selectedModelForPickerWithCustomFallback = (() => {
-    const currentOptions = modelOptionsByInstance.get(selectedInstanceId) ?? [];
-    return currentOptions.some((option) => option.slug === selectedModelForPicker)
-      ? selectedModelForPicker
-      : (normalizeModelSlug(selectedModelForPicker, selectedProvider) ?? selectedModelForPicker);
-  })();
+  const { modelOptionsByInstance, pickerModel: selectedModelForPickerWithCustomFallback } =
+    resolveModelPickerOptions({
+      settings,
+      instanceEntries: providerInstanceEntries,
+      selectedInstanceId,
+      selectedProvider,
+      selectedModel,
+    });
 
   const [composerCursor, setComposerCursor] = useState(() => {
     const value = isLiteralPendingAnswer ? (activePendingProgress?.customAnswer ?? prompt) : prompt;
@@ -1505,6 +1497,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const hiddenThread = use(HiddenThreadContext);
   // The window that shows this composer: a thread pop-out's keys and focus are its own.
   const view = useOwnerWindow();
+  // A queued message has its own model, which only this composer edits. An assistant beside another
+  // chat shares that chat's panel, which has no details of its own.
+  const modelPickerInDetails =
+    props.assistantName !== undefined &&
+    !isEditingQueuedMessage &&
+    (hiddenThread || !backgroundThread);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to keydown, window blur and the desktop paste-as-text event to arm plain-text paste
   useEffect(() => {
     // A background composer listens on its own form, so it never hears the main composer's keys.
@@ -2708,7 +2706,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         });
         if (applied) {
           setComposerHighlightedItemId(null);
-          setIsComposerModelPickerOpen(true);
+          if (modelPickerInDetails) openAssistantModelPicker(routeThreadRef, view);
+          else setIsComposerModelPickerOpen(true);
         }
         return;
       }
@@ -3527,6 +3526,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         modelOptionsByInstance={modelOptionsByInstance}
         terminalOpen={terminalOpen}
         showCodingTools={props.showCodingTools}
+        showModelPicker={!modelPickerInDetails}
         modelPickerOpen={isComposerModelPickerOpen}
         onModelPickerOpenChange={setIsComposerModelPickerOpen}
         modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
@@ -4594,6 +4594,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   }, []);
 
   const openModelPicker = () => {
+    if (modelPickerInDetails) {
+      openAssistantModelPicker(routeThreadRef, view);
+      return;
+    }
     if (composerControlsHidden) {
       if (composerBlurFrameRef.current !== null) {
         window.cancelAnimationFrame(composerBlurFrameRef.current);
@@ -4738,13 +4742,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
       },
       toggleModelPicker: () => {
-        if (isComposerModelPickerOpen) {
+        if (modelPickerInDetails) {
+          toggleAssistantModelPicker(routeThreadRef, view);
+        } else if (isComposerModelPickerOpen) {
           setIsComposerModelPickerOpen(false);
         } else {
           openModelPickerStable();
         }
       },
       openControl: (command) => {
+        if (command === "composer.effort" && modelPickerInDetails) {
+          openAssistantModelPicker(routeThreadRef, view, "effort");
+          return;
+        }
         if (composerBlurFrameRef.current !== null) {
           window.cancelAnimationFrame(composerBlurFrameRef.current);
           composerBlurFrameRef.current = null;
@@ -4767,7 +4777,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         trigger.click();
       },
       compactContext: compactThreadContextStable,
-      isModelPickerOpen: () => isComposerModelPickerOpen,
+      isModelPickerOpen: () =>
+        modelPickerInDetails
+          ? isAssistantModelPickerOpen(view.document)
+          : isComposerModelPickerOpen,
       isVoiceInputActive: () => voiceInputActive,
       requestStop: () => {
         const stop = (isComposerCollapsedMobile ? collapsedStopRef : footerStopRef).current;
@@ -4946,6 +4959,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       voiceInputActive,
       applyPromptReplacementStable,
       isComposerModelPickerOpen,
+      modelPickerInDetails,
+      view,
+      routeThreadRef,
       openModelPickerStable,
       readComposerSnapshotStable,
       resetComposerTrigger,
