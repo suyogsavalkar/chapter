@@ -82,7 +82,7 @@ On web and desktop, set **Settings → General → Project order** to **Manual**
 
 ## Keep an assistant in your list
 
-Assistants have their own section at the top of the thread list. Choose **New assistant** there, or search for it in the command palette, and give it a name. On mobile, it's also on the **Choose project** screen. You don't need a project. Chapter makes a folder for the assistant's files and lists it as a project. If you use more than one machine, pick the one it should work on, because the assistant stays there. The folder stays if you rename or delete the assistant.
+Assistants have their own section at the top of the thread list. Choose **New assistant** there, or search for it in the command palette, and give it a name. You can also choose its look, and a provider alone or with a specific model. Instructions you add wait in the chat as an unsent first message, on that device. On mobile, it's also on the **Choose project** screen. You don't need a project. Chapter makes a folder for the assistant's files and lists it as a project. If you use more than one machine, pick the one it should work on, because the assistant stays there. The folder stays if you rename or delete the assistant.
 
 To have an assistant work in an existing project, choose **New assistant** from that project's menu, or filter the thread list to the project first. To keep an existing conversation, choose **Convert to assistant** from an active thread's menu. The messages stay in place.
 

@@ -32,6 +32,7 @@ import {
 import {
   contextCompactionLabel,
   providerErrorPresentation,
+  workEntryDisplayIndicatesToolFailure,
   workEntryIndicatesToolFailure,
 } from "@t3tools/client-runtime/work-log/presentation";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
@@ -60,7 +61,7 @@ import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import { shallow } from "zustand/vanilla/shallow";
 
-export { workEntryDisplayIndicatesToolFailure } from "@t3tools/client-runtime/work-log/presentation";
+export { workEntryDisplayIndicatesToolFailure };
 
 export type WorkLogToolLifecycleStatus =
   | "idle"
@@ -152,6 +153,8 @@ export type TimelineEntry = (
       readonly itemId: TurnItemId;
       readonly revision: string;
       readonly mcpApp: McpAppReference;
+      /** The tool that made the card failed. */
+      readonly failed?: true;
     }
   | {
       readonly id: string;
@@ -765,13 +768,14 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
       continue;
     }
 
+    const workEntry =
+      reusableWorkEntries?.get(row) ??
+      projectedWorkEntry(row, input.resolve ?? mSource, input.locale);
     entries.push({
       id: item.id,
       kind: "work",
       createdAt,
-      entry:
-        reusableWorkEntries?.get(row) ??
-        projectedWorkEntry(row, input.resolve ?? mSource, input.locale),
+      entry: workEntry,
       ...attemptMetadata,
     });
 
@@ -787,6 +791,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         itemId: row.sourceItemId,
         revision: turnItemDetailRevision(item),
         mcpApp,
+        ...(workEntryDisplayIndicatesToolFailure(workEntry) ? { failed: true as const } : {}),
         ...attemptMetadata,
       });
     }

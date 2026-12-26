@@ -149,7 +149,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
 import { markdownImageSizeKey, viewedImageMarkdownSource } from "@t3tools/shared/markdownLinks";
-import { showsCalmTimeline } from "@t3tools/client-runtime/work-log/calm-timeline";
+import {
+  showsCalmTimeline,
+  showsConversationTimeline,
+} from "@t3tools/client-runtime/work-log/calm-timeline";
 import {
   contextCompactionTokenCounts,
   resolveViewedImageAsset,
@@ -479,6 +482,8 @@ const FEED_PADDING_TOP = 12;
 const VIEWED_IMAGE_GAP = 8;
 const USER_BUBBLE_HORIZONTAL_PADDING = 3.5 * 3.5;
 const ASSISTANT_ROW_HORIZONTAL_PADDING = 3.5;
+// The bubble's padding and its border.
+const REPLY_BUBBLE_HORIZONTAL_INSET = USER_BUBBLE_HORIZONTAL_PADDING + 1;
 // Virtualization remounts old rows; only newly created content should replay an entrance.
 const FRESH_ENTRY_WINDOW_MS = 3_000;
 function isFreshTimestamp(input: string): boolean {
@@ -2199,6 +2204,32 @@ const EMPTY_ASSISTANT_MESSAGE_TEXT_ATOM = Atom.make<string | null>(null).pipe(
   Atom.withLabel("mobile-assistant-message-text:empty"),
 );
 
+/** Holds a reply's markdown, in a card where the thread reads as a conversation. */
+function ReplyBubble(props: {
+  readonly bubble: boolean;
+  readonly contentWidth: number;
+  readonly duoColumns: boolean;
+  readonly hasWideBlock: boolean;
+  readonly children: ReactNode;
+}) {
+  const inset = props.bubble ? REPLY_BUBBLE_HORIZONTAL_INSET * 2 : 0;
+  const content = (
+    <MarkdownImageAvailableWidthContext value={Math.max(0, props.contentWidth - inset)}>
+      {props.children}
+    </MarkdownImageAvailableWidthContext>
+  );
+  if (!props.bubble) return content;
+  const width = props.duoColumns ? "100%" : props.contentWidth;
+  return (
+    <View
+      className="min-w-0 self-start rounded-[20px] border border-border-subtle bg-card-alt px-3.5 py-2.5"
+      style={props.hasWideBlock ? { width } : { maxWidth: width }}
+    >
+      {content}
+    </View>
+  );
+}
+
 type AssistantMessageRowProps = {
   readonly message: Extract<ThreadFeedRow, { type: "message" }>["message"];
   readonly detailRef: ScopedThreadRef | null;
@@ -2209,6 +2240,8 @@ type AssistantMessageRowProps = {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly showAssistantMeta: boolean;
   readonly failedRun: boolean;
+  readonly conversation: boolean;
+  readonly duoColumns: boolean;
   readonly markdownContentWidth: number;
   readonly markdownStyles: MarkdownStyleSet;
   readonly markdownLinkHandlers: MarkdownLinkHandlers;
@@ -2258,7 +2291,12 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
       {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
     >
       {renderedText.trim().length > 0 ? (
-        <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+        <ReplyBubble
+          bubble={props.conversation}
+          contentWidth={props.markdownContentWidth}
+          duoColumns={props.duoColumns}
+          hasWideBlock={hasWideBlock}
+        >
           <AssistantMarkdownContent
             markdown={shownMarkdown}
             environmentId={props.environmentId}
@@ -2273,7 +2311,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
             readAloudId={readAloudId}
             readAloudReadable={showAssistantMeta}
           />
-        </MarkdownImageAvailableWidthContext>
+        </ReplyBubble>
       ) : null}
       <MessageAttachmentList
         attachments={attachments}
@@ -2389,6 +2427,7 @@ function renderFeedEntry(
     readonly reviewCommentColors: ReviewCommentColors;
     readonly reviewCommentBubbleWidth: number;
     readonly themeAppearance: "light" | "dark";
+    readonly conversation: boolean;
     readonly duoColumns: boolean;
     readonly userBubbleMaxWidth: number;
     readonly markdownContentWidth: number;
@@ -2534,7 +2573,12 @@ function renderFeedEntry(
   if (entry.type === "sent-message") {
     return (
       <View className="mb-1 px-1">
-        <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+        <ReplyBubble
+          bubble={props.conversation && entry.text.trim().length > 0}
+          contentWidth={props.markdownContentWidth}
+          duoColumns={props.duoColumns}
+          hasWideBlock={hasWideMarkdownBlock(entry.text, WIDE_MARKDOWN_BLOCK_OPTIONS)}
+        >
           <AssistantMarkdownContent
             markdown={entry.text}
             environmentId={props.environmentId}
@@ -2546,7 +2590,7 @@ function renderFeedEntry(
             renderImage={props.renderMarkdownImage}
             skills={props.skills}
           />
-        </MarkdownImageAvailableWidthContext>
+        </ReplyBubble>
         {entry.text.trim().length > 0 ? (
           <View className="mt-1 flex-row items-center gap-1">
             <CopyTextButton
@@ -3193,6 +3237,8 @@ function renderFeedEntry(
         attachments={attachments}
         showAssistantMeta={showAssistantMeta}
         failedRun={entry.failedRun}
+        conversation={props.conversation}
+        duoColumns={props.duoColumns}
         markdownContentWidth={props.markdownContentWidth}
         markdownStyles={styles}
         markdownLinkHandlers={props.markdownLinkHandlers}
@@ -3560,15 +3606,16 @@ function useThreadFeedPresentation(
   expandedTurnIds: ReadonlySet<RunId>,
   expandedWorkGroups: Record<string, boolean>,
   revealedMessageId: MessageId | null,
+  conversation: boolean,
 ) {
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
   const locale = useLocale();
   const toolCallVisibility = props.toolCallVisibility ?? "showAll";
-  const calm = useQuietThreadShellSelector(
-    scopeThreadRef(props.environmentId, props.threadId),
-    (shell) => showsCalmTimeline(shell, toolCallVisibility),
-  );
+  const calm =
+    useQuietThreadShellSelector(scopeThreadRef(props.environmentId, props.threadId), (shell) =>
+      showsCalmTimeline(shell, toolCallVisibility),
+    ) || conversation;
   const presentation = appendPendingThreadMessages(
     deriveThreadFeedPresentation(
       props.feed,
@@ -3588,6 +3635,7 @@ function useThreadFeedPresentation(
         childThreadInputs: props.childThreadInputs,
         toolCallVisibility,
         calm,
+        conversation,
         revealedMessageId,
         windowsHost: props.windowsHost ?? false,
       },
@@ -3877,6 +3925,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     minimumPadding: horizontalPadding,
   });
   const contentWidth = Math.max(0, usableViewportWidth - contentHorizontalPadding * 2);
+  const conversation = useQuietThreadShellSelector(
+    scopeThreadRef(props.environmentId, props.threadId),
+    (shell) => showsConversationTimeline(shell, props.showCodingTools ?? true),
+  );
   const userBubbleMaxWidth = contentWidth * 0.85;
   const markdownContentWidth = Math.max(0, contentWidth - ASSISTANT_ROW_HORIZONTAL_PADDING * 2);
   const reviewCommentBubbleWidth = Math.min(Math.max(280, contentWidth * 0.85), contentWidth);
@@ -4605,6 +4657,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     skills: props.skills,
     workflowOpening,
     liveAvatar: props.liveAvatar,
+    conversation,
   };
   const reportHeaderMaterialVisibility = (visible: boolean) => {
     if (headerMaterialVisibleRef.current === visible) {
@@ -4693,22 +4746,38 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     expandedTurnIds,
     expandedWorkGroups,
     revealedMessageId,
+    conversation,
   );
   // Keep these derivations separate so React Compiler can reuse extraData. A fresh
   // extraData makes LegendList recheck fixed sizes for every row, including offscreen ones.
+  const runWorking = props.activeWorkStartedAt !== null && props.latestRun?.status !== "preparing";
   const presentedFeed = useMemo(
     () =>
       appendGuestPendingMessages(
-        appendPendingTurn(basePresentedFeed, { zen: props.toolCallVisibility === "zen" }, m),
+        appendPendingTurn(
+          basePresentedFeed,
+          { zen: props.toolCallVisibility === "zen", conversation, working: runWorking },
+          m,
+        ),
         guestShare,
         m,
       ),
-    [appendPendingTurn, basePresentedFeed, props.toolCallVisibility, m, guestShare],
+    [
+      appendPendingTurn,
+      basePresentedFeed,
+      props.toolCallVisibility,
+      conversation,
+      runWorking,
+      m,
+      guestShare,
+    ],
   );
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
+  // The reveal alone can show the message, so its run opens only if that has not.
   const jumpRunId =
     jumpReady &&
+    revealedMessageId === jumpToMessageId &&
     !presentedFeed.some((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
       ? messageFoldRunId(props.feed, jumpToMessageId, presentedFeed, props.latestRun)
       : null;
@@ -5496,6 +5565,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             reviewCommentColors,
             reviewCommentBubbleWidth,
             themeAppearance,
+            conversation,
             duoColumns,
             userBubbleMaxWidth,
             markdownContentWidth,

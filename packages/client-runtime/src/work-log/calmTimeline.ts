@@ -22,14 +22,35 @@ import {
 
 /**
  * Whether a timeline reads like messaging a person: work shows as one plain line until opened.
- * The only gate, so another per-assistant condition belongs here. A tool call setting the user
- * picked wins outright, and a thread whose shell is missing keeps the standard timeline.
+ * A tool call setting the user picked wins outright, and a thread whose shell is missing keeps the
+ * standard timeline. A conversation (below) is always calm, whatever that setting.
  */
 export function showsCalmTimeline(
   thread: Pick<OrchestrationV2AppThread, "threadRole"> | null,
   toolCallVisibility: ToolCallVisibility,
 ): boolean {
   return thread !== null && toolCallVisibility === "showAll" && isAssistantThread(thread);
+}
+
+/**
+ * Whether an assistant chat reads as a conversation: replies in bubbles, live work as a passing
+ * trace, and finished work gone. Turning its coding tools on brings the work back.
+ */
+export function showsConversationTimeline(
+  thread: Pick<OrchestrationV2AppThread, "threadRole"> | null,
+  showCodingTools: boolean,
+): boolean {
+  return thread !== null && !showCodingTools && isAssistantThread(thread);
+}
+
+/**
+ * Whether a conversation still shows a settled turn's work: when the turn never replied, or a step
+ * failed after the last thing it said. `sinceReply` is `null` for a turn without a reply.
+ */
+export function conversationKeepsWork(
+  sinceReply: ReadonlyArray<WorkLogPresentationEntry> | null,
+): boolean {
+  return sinceReply === null || countFailedSteps(sinceReply) > 0;
 }
 
 /** When a newer attempt replaced this one: `undefined` if none did, `null` if the time is unknown. */
