@@ -1619,7 +1619,12 @@ describe("v2 run and attempt history", () => {
       const derive = (
         timelineEntries: TimelineEntry[],
         calm: boolean | undefined,
-        options: { working?: boolean; runs?: RunId[]; groups?: string[] } = {},
+        options: {
+          working?: boolean;
+          runs?: RunId[];
+          groups?: string[];
+          conversation?: boolean;
+        } = {},
       ) =>
         deriveMessagesTimelineRows({
           timelineEntries,
@@ -1632,6 +1637,7 @@ describe("v2 run and attempt history", () => {
           expandedRunIds: new Set(options.runs),
           expandedWorkGroupIds: new Set(options.groups),
           ...(calm === undefined ? {} : { calm }),
+          ...(options.conversation === undefined ? {} : { conversation: options.conversation }),
         });
       const lines = (rows: MessagesTimelineRow[]) =>
         rows.map((row) =>
@@ -1697,6 +1703,49 @@ describe("v2 run and attempt history", () => {
         "broke",
       ]);
       expect(derive(settled, false)).toEqual(derive(settled, undefined));
+
+      // With coding tools hidden, only live work and failures no reply followed stay.
+      const conversation = { conversation: true };
+      const thought: TimelineEntry = {
+        id: "thought",
+        kind: "work",
+        createdAt: at(3),
+        entry: {
+          id: "thought",
+          createdAt: at(3),
+          runId,
+          label: "Thinking",
+          detail: "The ledger is missing a row.",
+          tone: "thinking",
+          itemType: "reasoning",
+          toolLifecycleStatus: "completed",
+        },
+      };
+      const tracing = derive([...live.slice(0, 3), thought, ran("two", 4, "inProgress")], true, {
+        ...conversation,
+        working: true,
+      });
+      expect(lines(tracing)).toEqual(["user", "note", "Using tools…"]);
+      expect(tracing.at(-1)).toMatchObject({ thought: { id: "thought" } });
+      // Nothing to trace yet, or nothing running between steps: still visibly at work.
+      for (const count of [1, 3]) {
+        const quiet = derive(settled.slice(0, count), true, { ...conversation, working: true });
+        expect(quiet.map((row) => row.id)).toEqual(["user", "live-activity-row"]);
+      }
+      for (const runs of [[], [runId]]) {
+        expect(lines(derive(settled, true, { ...conversation, runs }))).toEqual([
+          "user",
+          "note",
+          "answer",
+          "1 step failed",
+          "assistant-meta:answer",
+        ]);
+      }
+      expect(lines(derive(settled.slice(0, 3), true, conversation))).toEqual([
+        "user",
+        "Used 2 tools · 1 step failed",
+      ]);
+      expect(derive(settled, true, { conversation: false })).toEqual(derive(settled, true));
     });
   });
 

@@ -4,6 +4,7 @@ import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
 import { T, useGT, useMessages, Var } from "gt-react";
+import { ShowCodingToolsContext } from "~/assistantCodingToolsStore";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import {
@@ -45,7 +46,10 @@ import {
   toggleRunFold,
 } from "@t3tools/client-runtime/work-log/run-folds";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
-import { showsCalmTimeline } from "@t3tools/client-runtime/work-log/calm-timeline";
+import {
+  showsCalmTimeline,
+  showsConversationTimeline,
+} from "@t3tools/client-runtime/work-log/calm-timeline";
 import { useQuietThreadShellSelector } from "../../state/entities";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import { flushSync } from "react-dom";
@@ -660,9 +664,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const toolCallVisibility =
     findActive && preferredToolCallVisibility === "zen" ? "hideAll" : preferredToolCallVisibility;
   // Without a shell (guest page, unsynced thread) the role is unknown and the timeline stays standard.
-  const calm = useQuietThreadShellSelector(parseScopedThreadKey(listIdentityKey), (shell) =>
-    showsCalmTimeline(shell, toolCallVisibility),
+  const showCodingTools = use(ShowCodingToolsContext);
+  const conversation = useQuietThreadShellSelector(parseScopedThreadKey(listIdentityKey), (shell) =>
+    showsConversationTimeline(shell, showCodingTools),
   );
+  const calm =
+    useQuietThreadShellSelector(parseScopedThreadKey(listIdentityKey), (shell) =>
+      showsCalmTimeline(shell, toolCallVisibility),
+    ) || conversation;
   const revealedMessageId = citationRequest?.citation.messageId ?? null;
   // Imported turns and post-steer work fold under synthetic keys, not the entries' run ids.
   const findFoldRunIds = findActive
@@ -784,6 +793,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     worktreeSetup,
     toolCallVisibility,
     calm,
+    conversation,
     revealedMessageId,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
@@ -1530,6 +1540,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     subagentRequests,
     renderHtmlRender,
     liveAvatar,
+    conversation,
     turnItemSource,
     workflowOpening,
     onForkFromRun,

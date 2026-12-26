@@ -13,6 +13,7 @@ import { useAppearancePreferences } from "../../features/settings/appearance/App
 import { AndroidHeaderIconButton, AndroidScreenHeader } from "./AndroidScreenHeader.android";
 import { AndroidAnchoredMenu } from "./AndroidAnchoredMenu.android";
 import { SymbolView } from "./AppSymbol";
+import { cn } from "../../lib/cn";
 import { AppText } from "./AppText";
 import { ScreenHeaderButton } from "./ScreenHeaderButton.android";
 import { Button } from "./Button";
@@ -170,7 +171,14 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
     >
       <View className="flex-row items-center gap-1.5">
         {props.titleMenu?.avatar}
-        <AppText textRole="title" numberOfLines={1} className="shrink text-header-foreground">
+        <AppText
+          textRole="title"
+          numberOfLines={1}
+          className={cn(
+            "shrink text-header-foreground",
+            props.titleMenu?.avatar && "font-t3-bold text-xl",
+          )}
+        >
           {props.title}
         </AppText>
         <SymbolView name="chevron.down" size={12} tintColorClassName="accent-icon-muted" />

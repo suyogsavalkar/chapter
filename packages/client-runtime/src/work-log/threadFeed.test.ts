@@ -2068,7 +2068,11 @@ describe("buildThreadFeed", () => {
       feed: ReadonlyArray<ThreadFeedEntry>,
       latestRun: ThreadFeedLatestRun,
       calm: boolean | undefined,
-      open: { readonly runs?: RunId[]; readonly groups?: string[] } = {},
+      open: {
+        readonly runs?: RunId[];
+        readonly groups?: string[];
+        readonly conversation?: boolean;
+      } = {},
     ) =>
       deriveThreadFeedPresentation(
         feed,
@@ -2082,6 +2086,7 @@ describe("buildThreadFeed", () => {
           toolCallVisibility: "showAll",
           revealedMessageId: null,
           ...(calm === undefined ? {} : { calm }),
+          ...(open.conversation === undefined ? {} : { conversation: open.conversation }),
         },
       );
     const lines = (rows: ReadonlyArray<ThreadFeedEntry>) =>
@@ -2158,6 +2163,63 @@ describe("buildThreadFeed", () => {
       "activity-group",
       "activity-group",
     ]);
+
+    // With coding tools hidden, only live work and failures no reply followed stay. The shared
+    // cache holds the rows built above, as it does when the user hides them.
+    const conversation = { conversation: true };
+    const thinking = {
+      ...base("item-thinking", at(5), 4),
+      type: "reasoning" as const,
+      status: "running" as const,
+      completedAt: null,
+      streaming: true,
+      text: "The ledger is missing a row.",
+    };
+    const calmSettled = present(settled, settledRun, true);
+    expect(lines(present(live, run, true, conversation))).toEqual([
+      "message",
+      "message",
+      "Using tools…",
+    ]);
+    const tracing = present(
+      buildThreadFeed(
+        [userMessage(at(1)), ran("one", 2, "completed"), note, thinking].map((item, index) =>
+          projected(item, index),
+        ),
+      ),
+      run,
+      true,
+      conversation,
+    );
+    expect(lines(tracing)).toEqual(["message", "message", "Thinking"]);
+    expect(tracing.at(-1)).toMatchObject({
+      thought: "The ledger is missing a row.",
+      streamingThoughtItemId: thinking.id,
+    });
+    // Nothing to trace yet, or nothing running between steps: still visibly at work.
+    for (const items of [[userMessage(at(1))], [userMessage(at(1)), ran("one", 2, "completed")]]) {
+      const quiet = buildThreadFeed(items.map((item, index) => projected(item, index)));
+      const rows = present(quiet, run, true, conversation);
+      expect(rows.map((row) => row.id)).toEqual([quiet[0]!.id, "live-activity-row"]);
+    }
+    for (const runs of [[], [runId]]) {
+      expect(lines(present(settled, settledRun, true, { ...conversation, runs }))).toEqual([
+        "message",
+        "message",
+        "message",
+        "1 step failed",
+      ]);
+    }
+    const unanswered = buildThreadFeed(
+      [userMessage(at(1)), ran("one", 2, "failed"), ran("two", 3, "completed")].map((item, index) =>
+        projected(item, index),
+      ),
+    );
+    expect(lines(present(unanswered, settledRun, true, conversation))).toEqual([
+      "message",
+      "Used 2 tools · 1 step failed",
+    ]);
+    expect(present(settled, settledRun, true)).toEqual(calmSettled);
   });
 
   it("never folds away what an assistant thread's user has to see", () => {
