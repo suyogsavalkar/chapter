@@ -94,6 +94,7 @@ describe("buildThreadListItems", () => {
       { ...pinned!, pinnedAt: "2026-06-01T00:00:00.000Z" },
     ];
     const layout = buildThreadListItems({
+      showCodingThreads: true,
       threads,
       environmentId: null,
       searchQuery: "",
@@ -139,6 +140,88 @@ describe("buildThreadListItems", () => {
     );
   });
 
+  it("lists only assistants without coding threads, and still searches every thread", () => {
+    const threads = [
+      { ...active!, id: ThreadId.make("assistant"), threadRole: "assistant" as const },
+      { ...pinned!, pinnedAt: "2026-06-01T00:00:00.000Z" },
+      active!,
+      working!,
+      {
+        ...settledOther!,
+        id: settledOpen!.id,
+        snoozedUntil: "2026-07-01T00:00:00.000Z",
+      },
+      { ...settledOther!, settledOverride: "settled" as const },
+    ];
+    const list = (input: {
+      readonly showCodingThreads: boolean;
+      readonly projectFolders?: boolean;
+      readonly searchQuery?: string;
+      readonly threads?: typeof threads;
+    }) => {
+      const layout = buildThreadListItems({
+        showCodingThreads: input.showCodingThreads,
+        threads: input.threads ?? threads,
+        environmentId: null,
+        searchQuery: input.searchQuery ?? "",
+        now: NOW,
+        workingShelfEnabled: true,
+        isWorking: (thread) => thread.id === working!.id,
+        projectFolders: input.projectFolders
+          ? {
+              groups: [{ key: "project", memberProjectRefs: [active!], keepEmpty: true }],
+              collapsedKeys: new Set(),
+              showAllKeys: new Set(),
+            }
+          : null,
+        // An open coding thread and settled threads this client has not loaded add no rows.
+        selectedThreadKey: `${settledOther!.environmentId}:${settledOther!.id}`,
+        settledLimit: 0,
+        unloadedSettledCount: 7,
+      });
+      const rows = buildThreadListRowItems({
+        ...layout,
+        showCodingThreads: input.showCodingThreads,
+        pendingTasks: [{ key: "pending-task" }],
+      });
+      return {
+        hiddenSettledCount: layout.hiddenSettledCount,
+        arrangeable: rows.flatMap((row) =>
+          row.type === "list-thread" && row.canArrange ? [row.item.thread.id] : [],
+        ),
+        rows: rows.map((row) => (row.type === "list-thread" ? row.item.thread.id : row.key)),
+      };
+    };
+
+    for (const projectFolders of [false, true]) {
+      expect(list({ showCodingThreads: false, projectFolders })).toEqual({
+        hiddenSettledCount: 0,
+        arrangeable: ["assistant"],
+        rows: ["assistant"],
+      });
+    }
+    expect(list({ showCodingThreads: false, threads: threads.slice(1) }).rows).toEqual([
+      "list-assistants",
+    ]);
+    expect(list({ showCodingThreads: true }).rows).toEqual([
+      "assistant",
+      "list-threads-label",
+      "list-pending-task",
+      pinned!.id,
+      active!.id,
+      "list-working-shelf",
+      "list-snoozed-shelf",
+      "list-settled-shelf",
+      settledOther!.id,
+    ]);
+    const search = { searchQuery: settledOther!.title };
+    const found = list({ showCodingThreads: false, ...search });
+    expect(found.rows).toEqual(expect.arrayContaining(["list-pending-task", settledOther!.id]));
+    // The arrange sheet leaves out the coding threads a search finds.
+    expect(found.arrangeable).not.toContain(settledOther!.id);
+    expect(list({ showCodingThreads: true, ...search }).arrangeable).toContain(settledOther!.id);
+  });
+
   it("lays out collapsible group headings and shares snooze wake labels", () => {
     const groupA = { id: "group-a", name: "Alpha" };
     const icon = { kind: "lucide", name: "bug", color: "red" } as const;
@@ -178,6 +261,7 @@ describe("buildThreadListItems", () => {
     ];
     const selectedKey = `${settledOpen!.environmentId}:${settledOpen!.id}`;
     const layout = buildThreadListItems({
+      showCodingThreads: true,
       threads,
       environmentId: active!.environmentId,
       searchQuery: "",
@@ -249,6 +333,7 @@ describe("buildThreadListItems", () => {
     const threads = [settled, { ...active!, threadRole: "assistant" as const }];
     for (const searchQuery of ["", active!.title.slice(0, 1)]) {
       const { items } = buildThreadListItems({
+        showCodingThreads: true,
         threads,
         environmentId: null,
         searchQuery,
@@ -302,6 +387,7 @@ describe("buildThreadListItems", () => {
     });
     const listed = (rows: typeof threads, pending: typeof pendingOrder | null) =>
       buildThreadListItems({
+        showCodingThreads: true,
         threads: rows,
         pendingOrder: pending,
         environmentId: null,
@@ -353,6 +439,7 @@ describe("buildThreadListItems", () => {
         ...getThreadListOrderedSection({ threads: input, section: "active", now: NOW }),
       ];
       const layout = buildThreadListItems({
+        showCodingThreads: true,
         threads: input,
         environmentId: null,
         searchQuery: "",
@@ -385,8 +472,13 @@ it("runs a group heading's Pin and Snooze on the group's current threads", () =>
     { ...settledOther!, environmentId: EnvironmentId.make("hidden"), pinnedAt, group },
   ];
   const headingIn = (environmentId: EnvironmentId | null, list = threads) =>
-    buildThreadListItems({ threads: list, environmentId, searchQuery: "", now: NOW })
-      .groupHeadings![0]!.heading;
+    buildThreadListItems({
+      showCodingThreads: true,
+      threads: list,
+      environmentId,
+      searchQuery: "",
+      now: NOW,
+    }).groupHeadings![0]!.heading;
   const ids = (plan: ReturnType<typeof resolveThreadGroupHeadingAction>) =>
     "threads" in plan ? [plan.kind, plan.threads.map((thread) => thread.id)] : [plan.kind];
 

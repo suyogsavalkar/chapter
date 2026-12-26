@@ -554,6 +554,7 @@ function OpenCommandPaletteDialog(props: {
     if (value === "action:open-thread-pull-requests") preloadThreadPullRequestsPanel();
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
+  const showCodingThreads = useClientSettings((settings) => settings.showCodingThreadsInSidebar);
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
@@ -2090,6 +2091,17 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push(changeAppearanceItem);
 
   actionItems.push(themeEditorItem);
+
+  actionItems.push({
+    kind: "action",
+    value: "action:toggle-coding-threads",
+    title: showCodingThreads
+      ? gt`Hide coding threads in sidebar`
+      : gt`Show coding threads in sidebar`,
+    searchTerms: ["toggle coding threads", "assistants only", "settled", "snoozed", "working"],
+    icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
+    run: () => updateClientSettings({ showCodingThreadsInSidebar: !showCodingThreads }),
+  });
 
   actionItems.push({
     kind: "action",

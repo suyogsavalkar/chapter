@@ -66,6 +66,12 @@ export function SettingsLabsRouteScreen() {
         <View className="gap-3">
           <SettingsSection title={gt`Sidebar`}>
             <SettingsSwitchRow
+              icon="text.bubble"
+              label={gt`Show coding threads in sidebar`}
+              value={preferences.value.showCodingThreadsInSidebar === true}
+              onValueChange={(value) => void savePreferences({ showCodingThreadsInSidebar: value })}
+            />
+            <SettingsSwitchRow
               icon="folder"
               label={gt`Boring sidebar (group by project)`}
               value={boringSidebarEnabled}
@@ -80,6 +86,9 @@ export function SettingsLabsRouteScreen() {
               onValueChange={(value) => void savePreferences({ sidebarThreadGroupTint: value })}
             />
           </SettingsSection>
+          <Text className="px-2 text-sm text-foreground-muted">
+            {gt`Your list shows only assistants until you turn on coding threads. Search still finds every thread.`}
+          </Text>
           <Text className="px-2 text-sm text-foreground-muted">
             {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
           </Text>

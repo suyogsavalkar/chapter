@@ -1567,6 +1567,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   ) => void;
   readonly canMoveUp?: boolean;
   readonly canMoveDown?: boolean;
+  readonly canArrange?: boolean;
   readonly onSwipeableWillOpen: (methods: SwipeableMethods) => void;
   readonly onSwipeableClose: (methods: SwipeableMethods) => void;
   readonly activationKey?: string;
@@ -1880,10 +1881,12 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     [snoozeMenuItems, snoozePresets],
   );
   const reorderMenuItems = useMemo<MenuAction[]>(
-    () =>
-      props.reorderSupported === true
+    () => [
+      ...(props.canArrange !== false && (props.reorderSupported === true || props.pinningSupported)
+        ? [{ id: "arrange", title: gt`Arrange threads…`, image: "line.3.horizontal" } as const]
+        : []),
+      ...(props.reorderSupported === true
         ? [
-            { id: "arrange", title: gt`Arrange threads…`, image: "line.3.horizontal" },
             {
               id: "move-up",
               title: gt`Move up`,
@@ -1897,10 +1900,16 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               attributes: { disabled: props.canMoveDown !== true },
             } satisfies MenuAction,
           ]
-        : props.pinningSupported
-          ? [{ id: "arrange", title: gt`Arrange threads…`, image: "line.3.horizontal" }]
-          : [],
-    [gt, props.canMoveDown, props.canMoveUp, props.pinningSupported, props.reorderSupported],
+        : []),
+    ],
+    [
+      gt,
+      props.canArrange,
+      props.canMoveDown,
+      props.canMoveUp,
+      props.pinningSupported,
+      props.reorderSupported,
+    ],
   );
   const pinMenuItems = useMemo<MenuAction[]>(
     () =>

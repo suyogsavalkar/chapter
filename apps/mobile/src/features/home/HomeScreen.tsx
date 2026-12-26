@@ -26,6 +26,7 @@ import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-gro
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -482,6 +483,7 @@ export function HomeScreen(props: HomeScreenProps) {
     snoozedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
+    showCodingThreads,
     boringSidebarEnabled,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
@@ -500,7 +502,7 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleShowAll: toggleProjectFolderShowAll,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
-    enabled: boringSidebarEnabled,
+    enabled: showCodingThreads && boringSidebarEnabled,
     projectScopes,
     threads: props.threads,
     filterScope: scopedProjectGroup,
@@ -554,6 +556,7 @@ export function HomeScreen(props: HomeScreenProps) {
     now,
     pendingOrder,
     shelfPreferencesLoaded,
+    showCodingThreads,
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
@@ -607,14 +610,16 @@ export function HomeScreen(props: HomeScreenProps) {
     onBeforeEnterSelection: () => openSwipeableRef.current?.close(),
   });
   const homeListItems = insertThreadListShelfSpacer(threadListItems);
-  const hasAnyThreads =
-    props.threads.some((thread) => thread.archivedAt === null) ||
-    props.pendingTasks.length > 0 ||
-    threadListLayout.settledCount > 0 ||
-    (boringSidebarEnabled &&
-      (props.projects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
-        scopedProjectGroup !== null ||
-        (threadListLayout.projectFolders?.length ?? 0) > 0));
+  const { listsCodingThreads } = threadListLayout;
+  const hasAnyThreads = listsCodingThreads
+    ? props.threads.some((thread) => thread.archivedAt === null) ||
+      props.pendingTasks.length > 0 ||
+      threadListLayout.settledCount > 0 ||
+      (boringSidebarEnabled &&
+        (props.projects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
+          scopedProjectGroup !== null ||
+          (threadListLayout.projectFolders?.length ?? 0) > 0))
+    : props.threads.some((thread) => thread.archivedAt === null && isAssistantThread(thread));
   const discovering = useAtomValue(
     relayEnvironmentDiscovery.stateValueAtom,
     (state) => !props.catalogState.hasConnections && state.refreshing,
@@ -909,6 +914,7 @@ export function HomeScreen(props: HomeScreenProps) {
         reorderSupported={item.reorderSupported}
         canMoveUp={item.canMoveUp}
         canMoveDown={item.canMoveDown}
+        canArrange={item.canArrange}
         onSnoozeThread={handleSnoozeThread}
         onUnsnoozeThread={handleUnsnoozeThread}
         onUnsettleThread={handleUnsettleThread}
@@ -1094,7 +1100,8 @@ export function HomeScreen(props: HomeScreenProps) {
         detail={gt`No threads matching "${{ query: props.searchQuery }}".`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
-    ) : !listsOnlyAssistantsHint(threadListItems) ? null : scopedProjectGroup !== null ? (
+    ) : !listsCodingThreads ||
+      !listsOnlyAssistantsHint(threadListItems) ? null : scopedProjectGroup !== null ? (
       <EmptyState
         title={gt`No threads in ${{ name: scopedProjectGroup.title }}`}
         detail={gt`Show all threads, or start a new one.`}

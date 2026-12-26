@@ -1399,6 +1399,14 @@ const measurePass = Effect.fn("clientMetrics.measurePass")(function* (options: M
     browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2 }),
   );
   const page = yield* browserPromise("page", () => context.newPage());
+  // The seeded threads are coding threads, which the sidebar leaves out by default.
+  yield* browserPromise("list coding threads", () =>
+    page.addInitScript(`(() => {
+      const key = "chapter:client-settings:v1";
+      if (self.origin !== "null" && localStorage.getItem(key) === null)
+        localStorage.setItem(key, JSON.stringify({ showCodingThreadsInSidebar: true }));
+    })()`),
+  );
   if (options.renders) {
     yield* browserPromise("render probe", () => page.addInitScript(RENDER_PROBE));
   }

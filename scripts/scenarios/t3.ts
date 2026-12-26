@@ -347,12 +347,19 @@ export const test = base.extend<{ t3: T3 }>({
       ...state,
       trackProject,
       open: async (target = "/", settings) => {
-        if (settings) {
-          await browser.addInitScript(
-            (value) => localStorage.setItem("chapter:client-settings:v1", value),
-            JSON.stringify(settings),
-          );
-        }
+        // Scenarios seed coding threads, which the sidebar leaves out by default. Without explicit
+        // settings, seed only once, so a setting the scenario changes in the app survives a reload.
+        await browser.addInitScript(
+          ({ value, replace }) => {
+            const key = "chapter:client-settings:v1";
+            if (self.origin === "null") return;
+            if (replace || localStorage.getItem(key) === null) localStorage.setItem(key, value);
+          },
+          {
+            value: JSON.stringify({ showCodingThreadsInSidebar: true, ...settings }),
+            replace: settings !== undefined,
+          },
+        );
         const baseUrl = app.baseUrl ?? "";
         await browser.setCookies(await runPromise(signIn(baseUrl)));
         await app.open(

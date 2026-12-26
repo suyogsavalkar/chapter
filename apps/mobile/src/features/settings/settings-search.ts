@@ -259,6 +259,7 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsLabs: [
     msg({ context: "settings search keyword" })`beta`,
+    msg("Show coding threads in sidebar"),
     msg({ context: "settings search keyword" })`boring sidebar`,
     msg({ context: "settings search keyword" })`group by project`,
     msg({ context: "settings search keyword" })`project folders`,

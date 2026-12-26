@@ -298,6 +298,13 @@ export function installShowcaseCapture(
       );
     }
     const themeId = themeIds[resolveThemeAppearance(storedPreferences)];
+    // The seeded threads are coding threads, which the list leaves out by default.
+    const showsCodingThreads = storedPreferences?.showCodingThreadsInSidebar === true;
+    if (storedPreferences && !showsCodingThreads) {
+      void runAtomCommand(appAtomRegistry, saveMobilePreferences, {
+        showCodingThreadsInSidebar: true,
+      });
+    }
 
     const projects = appAtomRegistry.get(environmentProjects.projectsAtom);
     const threads = appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
@@ -308,7 +315,7 @@ export function installShowcaseCapture(
       projects.length >= 3 &&
       showcaseThread !== undefined;
     if (hasServerFixture && pendingTasks === null) seedPendingTasks();
-    const hasFixture = hasServerFixture && pendingTasks?.done === true;
+    const hasFixture = hasServerFixture && pendingTasks?.done === true && showsCodingThreads;
 
     const navigationReady = rootNavigationRef.isReady();
     const rootState = navigationReady ? rootNavigationRef.getRootState() : undefined;

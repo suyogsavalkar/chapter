@@ -338,6 +338,20 @@ export function partitionThreadList<T extends PartitionableThread>(
   };
 }
 
+/** Empties the coding-thread sections, leaving the assistants. Search still finds every thread. */
+export function withoutCodingThreadSections<T>(
+  partition: Omit<ThreadListPartition<T>, "nextSnoozeWakeAt">,
+): Omit<ThreadListPartition<T>, "nextSnoozeWakeAt"> {
+  return {
+    ...partition,
+    pinnedThreads: [],
+    activeThreads: [],
+    workingThreads: [],
+    snoozedThreads: [],
+    settledThreads: [],
+  };
+}
+
 function pushToSection<T>(
   section: ThreadListSection,
   thread: T,

@@ -302,6 +302,7 @@ describe("search lists ranked matches", () => {
 
   it("lists matches by rank across shelves, then threads listed for their messages", () => {
     const layout = buildThreadListItems({
+      showCodingThreads: true,
       threads: [
         makeThread({ id: ThreadId.make("notes"), title: "Deploy notes" }),
         makeThread({ id: ThreadId.make("mentioned"), title: "Weekly notes" }),
@@ -378,6 +379,7 @@ describe("getThreadListOrderedSection", () => {
 describe("buildThreadListItems", () => {
   it("hides snoozed threads and counts them — visibility parity with web", () => {
     const layout = buildThreadListItems({
+      showCodingThreads: true,
       threads: [
         makeThread({ id: ThreadId.make("active"), title: "Active" }),
         makeThread({
@@ -404,6 +406,7 @@ describe("buildThreadListItems", () => {
 
   it("builds snoozed rows between active and settled when the shelf is expanded", () => {
     const layout = buildThreadListItems({
+      showCodingThreads: true,
       threads: [
         makeThread({ id: ThreadId.make("active"), title: "Active" }),
         makeThread({
@@ -444,6 +447,7 @@ describe("buildThreadListItems", () => {
 
   it("partitions settled threads into a slim shelf", () => {
     const layout = buildThreadListItems({
+      showCodingThreads: true,
       threads: [
         makeThread({ id: ThreadId.make("active"), title: "Active" }),
         makeThread({
@@ -476,6 +480,7 @@ describe("buildThreadListItems", () => {
 
   it("keeps settled threads in the tail and filters by search query", () => {
     const { items } = buildThreadListItems({
+      showCodingThreads: true,
       threads: [
         makeThread({ id: ThreadId.make("match"), title: "Fix login bug" }),
         makeThread({ id: ThreadId.make("miss"), title: "Greeting" }),
@@ -501,6 +506,7 @@ describe("buildThreadListItems", () => {
     const remoteEnvironmentId = EnvironmentId.make("environment-remote");
     const projectId = ProjectId.make("project-1");
     const { items } = buildThreadListItems({
+      showCodingThreads: true,
       threads: [
         makeThread({ id: ThreadId.make("local"), projectId, title: "Local" }),
         makeThread({
@@ -547,6 +553,7 @@ describe("buildThreadListItems settled paging", () => {
     ];
 
     const layout = buildThreadListItems({
+      showCodingThreads: true,
       threads,
       environmentId: null,
       searchQuery: "",
@@ -579,6 +586,7 @@ describe("buildThreadListItems settled paging", () => {
     const older = Array.from({ length: 40 }, (_, index) => settled(`g-${index}`, index, true));
     const page = (settledLimit: number, selected?: string) => {
       const layout = buildThreadListItems({
+        showCodingThreads: true,
         threads: [...shown, ...older],
         environmentId: null,
         searchQuery: "",
@@ -611,6 +619,7 @@ describe("buildThreadListItems settled paging", () => {
       });
     const threads = [settled(1), settled(2), settled(3)];
     const layout = buildThreadListItems({
+      showCodingThreads: true,
       threads,
       environmentId: null,
       searchQuery: "",
@@ -631,6 +640,7 @@ describe("buildThreadListItems settled paging", () => {
 
     // A scope whose settled threads are all older still shows its Settled header.
     const unloadedOnly = buildThreadListItems({
+      showCodingThreads: true,
       threads: [],
       environmentId: null,
       searchQuery: "",
@@ -663,6 +673,7 @@ describe("buildThreadListItems settled sort reuse", () => {
     scope: EnvironmentId | null = null,
   ) {
     return buildThreadListItems({
+      showCodingThreads: true,
       threads,
       environmentId: scope,
       searchQuery: "",
@@ -731,6 +742,7 @@ function makePendingTask(id: string): PendingNewTask {
 
 describe("buildThreadListRowItems", () => {
   const layout = buildThreadListItems({
+    showCodingThreads: true,
     threads: [
       makeThread({ id: ThreadId.make("active"), title: "active" }),
       makeThread({
@@ -885,6 +897,7 @@ describe("pending mobile thread moves", () => {
     searchQuery = "",
   ) {
     return buildThreadListItems({
+      showCodingThreads: true,
       threads: rows,
       pendingOrder,
       environmentId: null,
@@ -1159,12 +1172,22 @@ it("excludes subagents from navigation, search and ordering while retaining user
   });
   const threads = [root, child, fork];
   expect(
-    buildThreadListItems({ threads, environmentId: null, searchQuery: "", now: NOW }).items.map(
-      (item) => item.thread.id,
-    ),
+    buildThreadListItems({
+      showCodingThreads: true,
+      threads,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+    }).items.map((item) => item.thread.id),
   ).toEqual([fork.id, root.id]);
   expect(
-    buildThreadListItems({ threads, environmentId: null, searchQuery: "Child", now: NOW }).items,
+    buildThreadListItems({
+      showCodingThreads: true,
+      threads,
+      environmentId: null,
+      searchQuery: "Child",
+      now: NOW,
+    }).items,
   ).toEqual([]);
   expect(
     getThreadListOrderedSection({ threads, section: "active", now: NOW }).map(
@@ -1184,6 +1207,7 @@ describe("threadListRowsAreEqual", () => {
     latestUserMessageAt: isoAt(BASE_MS - 5 * MINUTE_MS),
   });
   const layout = buildThreadListItems({
+    showCodingThreads: true,
     threads: [thread],
     environmentId: null,
     searchQuery: "",
@@ -1288,6 +1312,7 @@ describe("Working section beta", () => {
   ];
   const build = (input: Partial<Parameters<typeof buildThreadListItems>[0]> = {}) =>
     buildThreadListItems({
+      showCodingThreads: true,
       threads,
       environmentId: null,
       searchQuery: "",
@@ -1407,6 +1432,7 @@ describe("thread list search filtering and multi-environment metadata", () => {
     });
 
     const layout = buildThreadListItems({
+      showCodingThreads: true,
       threads: [listed, remoteDelegate, departed],
       environmentId: null,
       searchQuery: "beebox compaction",

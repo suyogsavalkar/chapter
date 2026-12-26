@@ -49,6 +49,7 @@ import {
   resolveOlderSettledScopes,
   canLeadThreadList,
   searchThreadList,
+  withoutCodingThreadSections,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
@@ -572,6 +573,8 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  // Off, only assistants are listed. Search still covers every thread.
+  readonly showCodingThreads: boolean;
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
@@ -587,6 +590,7 @@ function useSidebarThreads(input: {
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
 }) {
   const {
+    showCodingThreads,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -652,6 +656,7 @@ function useSidebarThreads(input: {
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
+  const listed = showCodingThreads ? partition : withoutCodingThreadSections(partition);
   const {
     assistantThreads,
     pinnedThreads,
@@ -659,14 +664,14 @@ function useSidebarThreads(input: {
     workingThreads,
     snoozedThreads,
     settledThreads,
-  } = partition;
+  } = listed;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
       environmentIds: [...serverConfigs.keys()],
       scopedProjectKeys,
     }),
-    expanded: settledShelfExpanded,
+    expanded: showCodingThreads && settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
   const shelves = deriveThreadListShelves({
@@ -680,7 +685,9 @@ function useSidebarThreads(input: {
     parkedRouteThreadKey: shelfRouteThreadKey,
     settledLimit: settledVisibleCount,
     isListedSettled: olderSettledShelf.isListed,
-    unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
+    unloadedSettledCount: showCodingThreads
+      ? olderSettledShelf.unloadedCount(partition.visibleThreads)
+      : 0,
   });
   const olderSettledFailed = useOlderSettledShelfGrowth(
     olderSettledShelf,
@@ -752,18 +759,23 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    pinnedThreads,
+    activeThreads,
+    workingThreads,
+    snoozedThreads,
+    settledThreads,
     workingShelfEnabled,
     threads,
     searchableThreads:
       optimisticDrop === null
         ? partition.searchableThreads
         : [
-            ...assistantThreads,
-            ...pinnedThreads,
-            ...activeThreads,
-            ...workingThreads,
-            ...snoozedThreads,
-            ...settledThreads,
+            ...partition.assistantThreads,
+            ...partition.pinnedThreads,
+            ...partition.activeThreads,
+            ...partition.workingThreads,
+            ...partition.snoozedThreads,
+            ...partition.settledThreads,
           ],
     settledVisibleCount,
     settledCount,
@@ -799,9 +811,9 @@ function useSidebarThreads(input: {
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
     settledThreadKeys: new Set([
       ...assistantKeysBySection.settled,
-      ...settledThreads.map(threadShellKey),
+      ...partition.settledThreads.map(threadShellKey),
     ]),
-    snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
+    snoozedThreadKeys: new Set(partition.snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
     assistantKeys: assistantThreads.map(threadShellKey),
     assistantKeysBySection,
@@ -1177,6 +1189,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
   });
+  const showCodingThreads = useClientSettings((settings) => settings.showCodingThreadsInSidebar);
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
@@ -1354,7 +1367,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // An unsent draft's key names no thread, so it never scans the list.
     findThread: (key) =>
       key === routeRowThreadKey
-        ? threads.find((candidate) => threadShellKey(candidate) === key)
+        ? threads.find(
+            (candidate) =>
+              threadShellKey(candidate) === key &&
+              // A coding thread has no row to reveal while they are hidden.
+              (showCodingThreads || isAssistantThread(candidate)),
+          )
         : undefined,
   });
   const revealProjectGroup =
@@ -1584,6 +1602,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeys,
     activeKeys,
   } = useSidebarThreads({
+    showCodingThreads,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -1593,12 +1612,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its active threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
-      : null,
+    folderGroups:
+      showCodingThreads && boringSidebarEnabled
+        ? scopedProjectGroups.length === 0
+          ? // An archived project keeps a folder for its active threads, below the rest.
+            [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+          : scopedProjectGroups
+        : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
@@ -1787,12 +1807,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const settledThreadKeysRef = useRef(settledThreadKeys);
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
-  const { draftIds, routeDraftComposer } = useSidebarDrafts(
+  const { draftIds: savedDraftIds, routeDraftComposer } = useSidebarDrafts(
     scopedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
     excludedEnvironmentIds,
   );
+  // A draft starts a coding thread.
+  const draftIds = showCodingThreads ? savedDraftIds : EMPTY_DRAFT_IDS;
   // Draft rows sit between the assistants and the threads, and jumps and traversal follow suit.
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = showThreadList ? draftIds : EMPTY_DRAFT_IDS;
@@ -2010,7 +2032,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     wrap = true,
   ): (() => void) | null => {
     if (readRouteThreadKey(router) !== threadKey) return null;
-    const shell = threadByKeyRef.current.get(threadKey);
+    // The open thread has no row while coding threads are hidden.
+    const shell =
+      threadByKeyRef.current.get(threadKey) ??
+      searchableThreads.find((candidate) => threadShellKey(candidate) === threadKey);
     const orderedKeys = orderedThreadKeysRef.current;
     const settledKeys = settledThreadKeysRef.current;
     const snoozedKeys = snoozedThreadKeysRef.current;
@@ -2240,7 +2265,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (members.length > 0)
       return members.map((member) => scopeThreadRef(member.environmentId, member.id));
     const selected = useThreadSelectionStore.getState().selectedThreadKeys;
-    const keys = selected.has(key) ? [...selected] : [key];
+    // A selected thread can leave the list; dropping it would share a conversation nobody sees.
+    const keys = selected.has(key)
+      ? [...selected].filter(
+          (candidate) => candidate === key || threadByKeyRef.current.has(candidate),
+        )
+      : [key];
     return keys.flatMap((candidate) => {
       const ref = parseScopedThreadKey(candidate);
       return ref ? [ref] : [];
@@ -2356,6 +2386,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     commitReleasePosition: true,
   };
   const dndSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
+  const deselectHiddenThreads = useStableCallback(() => {
+    const listed = new Set(assistantKeys);
+    removeFromSelection(
+      [...useThreadSelectionStore.getState().selectedThreadKeys].filter((key) => !listed.has(key)),
+    );
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the setting also changes outside the sidebar, and the selection store outlives the rows it names
+  useEffect(() => {
+    if (!showCodingThreads) deselectHiddenThreads();
+  }, [showCodingThreads, deselectHiddenThreads]);
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
   useLayoutEffect(() => {
@@ -2610,6 +2650,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
+    showCodingThreads &&
     showThreadList &&
     (projects.length === 0 || scopedProjectGroups.length > 0 || excludedEnvironmentIds.size > 0) &&
     draftIds.length === 0 &&
@@ -2750,6 +2791,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
   const shelfLayoutKey = [
+    showCodingThreads,
     workingShelfExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,

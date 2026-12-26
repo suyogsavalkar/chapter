@@ -63,6 +63,7 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
     now: "2026-01-02T00:00:00.000Z",
     pendingOrder: null,
     shelfPreferencesLoaded: true,
+    showCodingThreads: true,
     workingShelfEnabled: true,
     workingShelfExpanded: false,
     snoozedShelfExpanded: false,
@@ -347,6 +348,7 @@ it("keeps list layout, resolvers, and unaffected rows stable across 12 hosts bec
       now,
       pendingOrder: null,
       shelfPreferencesLoaded: true,
+      showCodingThreads: true,
       workingShelfEnabled: props.workingShelfEnabled,
       workingShelfExpanded: false,
       snoozedShelfExpanded: false,
@@ -532,6 +534,7 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
   function Probe(props: {
     readonly threads?: typeof threads;
     readonly workingShelfEnabled: boolean;
+    readonly showCodingThreads?: boolean;
     readonly environmentId: EnvironmentId | null;
     readonly searchQuery: string;
     readonly pinReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
@@ -552,6 +555,7 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
       now,
       pendingOrder: null,
       shelfPreferencesLoaded: true,
+      showCodingThreads: props.showCodingThreads ?? true,
       workingShelfEnabled: props.workingShelfEnabled,
       workingShelfExpanded: false,
       snoozedShelfExpanded: true,
@@ -630,6 +634,25 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
     { canMoveUp: false, canMoveDown: true },
     { canMoveUp: true, canMoveDown: false },
   ]);
+
+  // Without coding threads only the assistants are left, and they still move.
+  await act(async () =>
+    root.render(
+      <RegistryContext value={registry}>
+        <Probe
+          threads={[...threads, ...assistants]}
+          showCodingThreads={false}
+          workingShelfEnabled={true}
+          environmentId={null}
+          searchQuery=""
+          pinReorderEnvironmentIds={onlineOnly}
+          activeReorderEnvironmentIds={onlineOnly}
+        />
+      </RegistryContext>,
+    ),
+  );
+  expect(reorderFlags()).toEqual({ "assistant-a": true, "assistant-b": true });
+  expect(latest!.items).toHaveLength(assistants.length);
 
   // Working shelf off: online pinned, active, and settled rows support reorder; snoozed and offline rows do not.
   await act(async () =>

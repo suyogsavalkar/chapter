@@ -32,6 +32,7 @@ import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2ThreadShellSnapshot,
+  isAssistantThread,
   isLiveSubagentShell,
   isListedThreadLineage,
 } from "@t3tools/contracts/orchestrationV2";
@@ -184,6 +185,7 @@ const assertShellIndexCoversShells = Effect.fnUntraced(function* () {
       | "id"
       | "projectId"
       | "lineage"
+      | "threadRole"
       | "settledOverride"
       | "settledAt"
       | "pinnedAt"
@@ -194,6 +196,7 @@ const assertShellIndexCoversShells = Effect.fnUntraced(function* () {
     id: row.id,
     projectId: row.projectId,
     lineage: row.lineage,
+    isAssistant: isAssistantThread(row),
     settledOverride: row.settledOverride,
     settledAt: iso(row.settledAt),
     pinnedAt: iso(row.pinnedAt),
@@ -3673,6 +3676,7 @@ it.effect("SQL list older settled threads below a cursor", () =>
       readonly delegatedFrom?: OrchestrationV2DelegatedFrom;
       readonly archived?: boolean;
       readonly snoozedUntilDay?: number;
+      readonly threadRole?: "assistant";
     }) =>
       store.apply(
         threadCreatedEvent(
@@ -3687,6 +3691,7 @@ it.effect("SQL list older settled threads below a cursor", () =>
               ...(input.workflowStep === true ? { workflowStep: true } : {}),
             },
             delegatedFrom: input.delegatedFrom,
+            threadRole: input.threadRole,
             archivedAt: input.archived === true ? now : null,
             settledOverride: input.settledDay === null ? null : "settled",
             settledAt: input.settledDay === null ? null : at(input.settledDay),
@@ -3709,6 +3714,7 @@ it.effect("SQL list older settled threads below a cursor", () =>
       delegatedFrom: { environmentId: EnvironmentId.make("remote"), threadId: id("b"), title: "b" },
     });
     yield* createThread({ name: "archived", settledDay: 1, archived: true });
+    yield* createThread({ name: "assistant", settledDay: 21, threadRole: "assistant" });
 
     const list = (
       before: { readonly settledAt: string; readonly threadId?: ThreadId },
@@ -14923,7 +14929,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const bytecode = yield* sql.unsafe<{ readonly p4: string | null }>(`EXPLAIN ${query}`);
         assert.isFalse(
           bytecode.some(
-            (op) => typeof op.p4 === "string" && /\$\.(delegatedFrom|lineage)/.test(op.p4),
+            (op) =>
+              typeof op.p4 === "string" && /\$\.(delegatedFrom|lineage|threadRole)/.test(op.p4),
           ),
         );
 

@@ -45,6 +45,7 @@ export function LabsSettingsPanel() {
   return (
     <SettingsPageContainer banner={<LabsNotice />}>
       <SettingsSection id="beta" title={gt`Beta`}>
+        <CodingThreadsRow />
         <BoringSidebarRow />
         <ThreadGroupsRow />
         <ThreadGroupTintRow />
@@ -87,6 +88,29 @@ function LabsNotice() {
         </Button>
       </AlertAction>
     </Alert>
+  );
+}
+
+function CodingThreadsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("coding-threads-in-sidebar")}
+      devicePreference
+      description={gt`List your other threads below your assistants, with Working, Snoozed, and Settled. While off, search and the command palette still find every thread.`}
+      control={
+        <Switch
+          checked={settings.showCodingThreadsInSidebar}
+          onCheckedChange={(checked) =>
+            updateSettings({ showCodingThreadsInSidebar: Boolean(checked) })
+          }
+          aria-label={gt`Show coding threads in sidebar`}
+        />
+      }
+    />
   );
 }
 
