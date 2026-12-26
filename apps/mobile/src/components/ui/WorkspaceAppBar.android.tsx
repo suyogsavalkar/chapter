@@ -15,14 +15,20 @@ import { Pressable, View } from "react-native";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { AndroidAnchoredMenu } from "./AndroidAnchoredMenu.android";
 import { AndroidHeaderIconButton } from "./AndroidScreenHeader.android";
+import { SymbolView, type AppSymbolName } from "./AppSymbol";
 import { AppText } from "./AppText";
 import { NativeAppBar } from "./NativeAppBar.android";
 import { useControlTheme } from "./useControlTheme";
 import { useToolbarLayout } from "./useToolbarLayout";
 
 const SEARCH_ICON = require("../../../assets/icons/search.xml");
-const FILTER_ICON = require("../../../assets/icons/filter.xml");
-const FILTER_FILLED_ICON = require("../../../assets/icons/filter-filled.xml");
+/** The menu icons the bar can draw itself; the menu's own touch target draws any other. */
+const MENU_ICONS: ReadonlyMap<AppSymbolName, number> = new Map([
+  ["ellipsis.circle", require("../../../assets/icons/ellipsis-circle.xml")],
+  ["line.3.horizontal.decrease", require("../../../assets/icons/filter.xml")],
+  ["line.3.horizontal.decrease.circle", require("../../../assets/icons/filter.xml")],
+  ["line.3.horizontal.decrease.circle.fill", require("../../../assets/icons/filter-filled.xml")],
+]);
 // Material TopAppBar: 48dp icon buttons, the last one 4dp from the end.
 const ACTION_SIZE = 48;
 const ACTION_END_INSET = 4;
@@ -37,10 +43,10 @@ export interface WorkspaceAppBarProps {
     readonly onOpen: () => void;
     readonly onClose: () => void;
   };
-  /** Stays trailing while searching, so it never moves and still narrows the results. */
-  readonly filter?: {
+  /** Stays trailing while searching, so it never moves and still acts on the results. */
+  readonly menu?: {
     readonly accessibilityLabel: string;
-    readonly customized: boolean;
+    readonly icon: AppSymbolName;
     readonly actions: MenuAction[];
     readonly onSelect: (id: string) => void;
   };
@@ -129,40 +135,46 @@ export function WorkspaceAppBar(props: WorkspaceAppBarProps) {
 /**
  * Every tab draws the same bar, so a switch only changes its contents. The actions are Compose nodes
  * and the title host keeps one height: React Native content hosted in Compose lags Compose's layout
- * by a frame whenever its size changes, which showed as the filter jumping between tabs.
+ * by a frame whenever its size changes, which showed as the menu jumping between tabs.
  */
 function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
   const gt = useGT();
-  const { search, filter } = props;
+  const { search, menu } = props;
   const searching = search?.active === true;
   const { colors } = useControlTheme();
   const tint = colors["--color-header-foreground"];
   const { height, paddingTop, paddingBottom } = useToolbarLayout();
-  const filterMenu = filter ? (
+  const barIcon = menu ? MENU_ICONS.get(menu.icon) : undefined;
+  const menuButton = menu ? (
     <AndroidAnchoredMenu
-      actions={filter.actions}
-      onPressAction={({ nativeEvent }) => filter.onSelect(nativeEvent.event)}
+      actions={menu.actions}
+      onPressAction={({ nativeEvent }) => menu.onSelect(nativeEvent.event)}
     >
       {(open) =>
         searching ? (
           <AndroidHeaderIconButton
-            accessibilityLabel={filter.accessibilityLabel}
-            icon={
-              filter.customized
-                ? "line.3.horizontal.decrease.circle.fill"
-                : "line.3.horizontal.decrease.circle"
-            }
+            accessibilityLabel={menu.accessibilityLabel}
+            icon={menu.icon}
             onPress={open}
           />
         ) : (
           // The bar draws the icon; this takes the touch so the menu can anchor to the slot.
           <Pressable
-            accessibilityLabel={filter.accessibilityLabel}
+            accessibilityLabel={menu.accessibilityLabel}
             accessibilityRole="button"
             android_ripple={{ borderless: true, radius: 20 }}
             onPress={open}
+            className="items-center justify-center"
             style={{ width: ACTION_SIZE, height: ACTION_SIZE }}
-          />
+          >
+            {barIcon === undefined ? (
+              <SymbolView
+                name={menu.icon}
+                size={24}
+                tintColorClassName="accent-header-foreground"
+              />
+            ) : null}
+          </Pressable>
         )
       }
     </AndroidAnchoredMenu>
@@ -175,7 +187,7 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
           style={{
             height,
             paddingStart: ACTION_END_INSET,
-            paddingEnd: filterMenu ? ACTION_END_INSET : 16,
+            paddingEnd: menuButton ? ACTION_END_INSET : 16,
           }}
         >
           <AndroidHeaderIconButton
@@ -184,7 +196,7 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
             onPress={search.onClose}
           />
           {search.field}
-          {filterMenu}
+          {menuButton}
         </View>
       ) : (
         <View>
@@ -214,9 +226,9 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
                 </Box>
                 <Box contentAlignment="center" modifiers={[size(ACTION_SIZE, ACTION_SIZE)]}>
                   <Icon
-                    source={filter?.customized ? FILTER_FILLED_ICON : FILTER_ICON}
+                    source={barIcon ?? SEARCH_ICON}
                     size={24}
-                    tint={filter ? tint : "transparent"}
+                    tint={barIcon === undefined ? "transparent" : tint}
                   />
                 </Box>
               </>
@@ -237,12 +249,12 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
               }}
             />
           ) : null}
-          {filter ? (
+          {menu ? (
             <View
               className="absolute"
               style={{ right: ACTION_END_INSET, top: (height - ACTION_SIZE) / 2 }}
             >
-              {filterMenu}
+              {menuButton}
             </View>
           ) : null}
         </View>

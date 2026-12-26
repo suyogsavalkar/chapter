@@ -197,38 +197,44 @@ it("hides and restores an environment's threads and drafts with a saved filter",
   await expect.element(draft).toBeInTheDocument();
 });
 
-it("offers a way back when the environment filter hides every thread", async () => {
-  using stack = new DisposableStack();
-  const ui = useUiStateStore.getState();
-  stack.defer(() => useUiStateStore.setState(ui, true));
-  const local = project("web");
-  const remote = { ...project("api"), environmentId: EnvironmentId.make("remote") };
-  useUiStateStore.setState({
-    sidebarProjectScopeKeys: [],
-    sidebarExcludedEnvironmentIds: [local.environmentId],
-  });
-  vi.mocked(useEnvironmentIdentities).mockReturnValue([
-    { environmentId: local.environmentId, label: "Laptop" },
-    { environmentId: remote.environmentId, label: "Studio" },
-  ]);
-  vi.mocked(useProjects).mockReturnValue([local, remote]);
-  vi.mocked(useQuietThreadShells).mockReturnValue([threadShell(local.id, 0)]);
-  stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
-  stack.defer(() => vi.mocked(useProjects).mockRestore());
-  stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
+it.each([
+  ["thread", true],
+  ["project", false],
+] as const)(
+  "offers a way back when the environment filter hides every %s",
+  async (_hidden, otherProject) => {
+    using stack = new DisposableStack();
+    const ui = useUiStateStore.getState();
+    stack.defer(() => useUiStateStore.setState(ui, true));
+    const local = project("web");
+    const remote = { ...project("api"), environmentId: EnvironmentId.make("remote") };
+    useUiStateStore.setState({
+      sidebarProjectScopeKeys: [],
+      sidebarExcludedEnvironmentIds: [local.environmentId],
+    });
+    vi.mocked(useEnvironmentIdentities).mockReturnValue([
+      { environmentId: local.environmentId, label: "Laptop" },
+      { environmentId: remote.environmentId, label: "Studio" },
+    ]);
+    vi.mocked(useProjects).mockReturnValue(otherProject ? [local, remote] : []);
+    vi.mocked(useQuietThreadShells).mockReturnValue([threadShell(local.id, 0)]);
+    stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
+    stack.defer(() => vi.mocked(useProjects).mockRestore());
+    stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
 
-  await using screen = await render(
-    <SidebarProvider>
-      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-    </SidebarProvider>,
-  );
-  await expect
-    .element(screen.getByText("No threads in the selected environments"))
-    .toBeInTheDocument();
-  await screen.getByRole("button", { name: "Show all environments" }).click();
-  await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
-  expect(useUiStateStore.getState().sidebarExcludedEnvironmentIds).toEqual([]);
-});
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await expect
+      .element(screen.getByText("No threads in the selected environments"))
+      .toBeInTheDocument();
+    await screen.getByRole("button", { name: "Show all environments" }).click();
+    await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
+    expect(useUiStateStore.getState().sidebarExcludedEnvironmentIds).toEqual([]);
+  },
+);
 
 // regression: #33251 opening a thread outside the project filter reset it to All projects
 it("keeps unrelated projects filtered out when a thread outside the filter opens", async () => {
@@ -972,6 +978,34 @@ function overflowingParts(card: HTMLElement) {
       : [];
   });
 }
+
+it("shows an assistant settled as a thread as a card that can be un-settled", async () => {
+  using stack = new DisposableStack();
+  const activeProject = project("active");
+  const assistant = {
+    ...threadShell(activeProject.id, 0),
+    title: "Studio assistant",
+    threadRole: "assistant" as const,
+    settledOverride: "settled" as const,
+    lastMessagePreview: "Three ideas for today",
+  };
+  vi.mocked(useProjects).mockReturnValue([activeProject]);
+  vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([assistant.environmentId]));
+  vi.mocked(useQuietThreadShells).mockReturnValue([assistant]);
+  stack.defer(() => vi.mocked(useProjects).mockRestore());
+  stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockRestore());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
+
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  const card = screen.getByTestId("sidebar-row-card").filter({ hasText: "Studio assistant" });
+  await expect.element(card.getByText("Three ideas for today")).toBeInTheDocument();
+  await expect.element(card.getByRole("button", { name: "Un-settle thread" })).toBeInTheDocument();
+  expect(card.getByRole("button", { name: "Settle thread", exact: true }).elements()).toEqual([]);
+});
 
 it("opens an assistant's linked issue and leaves out its pull request and terminal badges", async () => {
   using stack = new DisposableStack();

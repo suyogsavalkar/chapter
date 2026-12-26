@@ -3950,6 +3950,28 @@ it.effect("SQL and memory shells quote an assistant's latest finished message on
     assert.isAtMost(preview.length, 120);
     yield* expectPreview(preview);
 
+    const signed = `https://example.org/f(1)?token=secret&file=${"a".repeat(3000)}`;
+    yield* say("signed", `Ready: [download](${signed})`, { role: "assistant", createdBy: "agent" });
+    yield* expectPreview("Ready: download");
+    yield* say("inline-image", `![Chart](data:image/png;base64,${"A".repeat(3000)})`, {
+      role: "assistant",
+      createdBy: "agent",
+    });
+    yield* expectPreview("Chart");
+    yield* say(
+      "cited",
+      "See [log](<https://example.org/a b?token=secret>) or https://x.dev/?key=1",
+      {
+        role: "assistant",
+        createdBy: "agent",
+      },
+    );
+    yield* expectPreview("See log or https://x.dev/");
+    // Neither has words of its own, so the row keeps the last message that does.
+    yield* say("rule", "---", { role: "assistant", createdBy: "agent" });
+    yield* say("image", "![](attachment://file)", { role: "assistant", createdBy: "agent" });
+    yield* expectPreview("See log or https://x.dev/");
+
     yield* setRole("standard");
     yield* expectPreview(undefined);
   }).pipe(Effect.provide(layerTest)),

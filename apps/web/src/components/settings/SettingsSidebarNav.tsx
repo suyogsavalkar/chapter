@@ -59,6 +59,7 @@ import {
   SidebarInput,
 } from "../ui/sidebar";
 import { scrollToSettingsTarget } from "./settingsLayout";
+import { useSettingsDestinations, type SettingsDestination } from "./useSettingsDestinations";
 import { useSettingsSectionPrefetch } from "./useSettingsSectionPrefetch";
 import {
   searchSettings,
@@ -142,12 +143,30 @@ function SettingsSectionIcon({ to }: { to: SettingsPath }) {
   return <Icon className="size-4 shrink-0 text-(--sidebar-icon-color)" />;
 }
 
+/** Opens a page outside Settings, so it never shows as the current section. */
+function SettingsDestinationItem(props: {
+  readonly destination: SettingsDestination;
+  readonly expanded: boolean;
+}) {
+  const m = useMessages();
+  const { id, icon: Icon, label, open } = props.destination;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton data-settings-section={id} onClick={open}>
+        <Icon />
+        <span className={cn("truncate", !props.expanded && "max-md:sr-only")}>{m(label)}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
 export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const gt = useGT();
   const m = useMessages();
   const navArea = workspaceAreaProps("settings-nav", 0, gt`Settings sections`);
   const navigate = useNavigate();
   const preloadSection = useSettingsSectionPrefetch();
+  const destinations = useSettingsDestinations();
   const currentHash = useLocation({ select: (location) => location.hash });
   const activePath = SETTINGS_DETAIL_PAGE_PARENTS[pathname] ?? pathname;
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -524,6 +543,17 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       </SidebarMenu>
                     );
                   })}
+                  {destinations.developer.length > 0 ? (
+                    <SidebarMenu>
+                      {destinations.developer.map((destination) => (
+                        <SettingsDestinationItem
+                          key={destination.id}
+                          destination={destination}
+                          expanded={compactSearchOpen}
+                        />
+                      ))}
+                    </SidebarMenu>
+                  ) : null}
                   {navGroups.map((group) => (
                     <div
                       key={group.id}
@@ -593,6 +623,12 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                                 </SidebarMenuItem>
                               );
                             })}
+                            {group.id === "ai-connections" ? (
+                              <SettingsDestinationItem
+                                destination={destinations.usage}
+                                expanded={compactSearchOpen}
+                              />
+                            ) : null}
                           </SidebarMenu>
                         </div>
                       )}

@@ -1,4 +1,7 @@
-import { sectionsOutsideTabBar } from "../layout/workspace/navigation-tab-order";
+import {
+  visibleNavigationTabs,
+  type NavigationTab,
+} from "../layout/workspace/navigation-tab-order";
 import {
   NAVIGATION_TAB_ICONS,
   WORKSPACE_TAB_LABELS,
@@ -42,7 +45,7 @@ import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { SETTINGS_GROUPS, type SettingsGroupRowId } from "./settings-groups";
 import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { openAccount } from "../layout/account-presentation";
 
 export function SettingsRouteScreen() {
@@ -213,6 +216,7 @@ function useSettingsGroups(accountRow: SettingsListRow | null): SettingsListSect
   const gt = useGT();
   const m = useMessages();
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const selectTab = useSelectWorkspaceTab();
   const environmentCount = Object.keys(savedConnectionsById).length;
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
@@ -246,6 +250,12 @@ function useSettingsGroups(accountRow: SettingsListRow | null): SettingsListSect
       "person.crop.circle",
       gt`Providers`,
     ),
+    usage: {
+      id: "usage",
+      icon: NAVIGATION_TAB_ICONS.usage,
+      label: m(WORKSPACE_TAB_LABELS.usage),
+      onPress: () => selectTab("usage"),
+    },
     SettingsTools: serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`),
     SettingsEnvironments: page("SettingsEnvironments", "desktopcomputer", gt`Environments`, {
       value: `${environmentCount}`,
@@ -304,6 +314,7 @@ function useSettingsGroups(accountRow: SettingsListRow | null): SettingsListSect
   }));
 }
 
+/** Listed whether or not the tab bar shows them, so Settings always leads to each one. */
 function useSectionRows(): SettingsListRow[] {
   const m = useMessages();
   const order = useNavigationTabOrder();
@@ -312,18 +323,16 @@ function useSectionRows(): SettingsListRow[] {
   const { layout } = useAdaptiveWorkspaceLayout();
   const capacity = Platform.OS === "android" && layout.usesSplitView ? 5 : 4;
   const selectTab = useSelectWorkspaceTab();
-  return sectionsOutsideTabBar(order, hidden, capacity).flatMap((tab): SettingsListRow[] => {
-    const destination = tab === "threads" || tab === "usage" ? null : tab;
-    if (destination !== null && !destinations.includes(destination)) return [];
-    return [
-      {
-        id: tab,
-        icon: NAVIGATION_TAB_ICONS[tab],
-        label: m(
-          destination ? DEVELOPER_DESTINATION_TITLES[destination] : WORKSPACE_TAB_LABELS[tab],
-        ),
-        onPress: () => selectTab(tab),
-      },
-    ];
+  const row = (tab: NavigationTab, label: string | Msg): SettingsListRow => ({
+    id: tab,
+    icon: NAVIGATION_TAB_ICONS[tab],
+    label: m(label),
+    onPress: () => selectTab(tab),
   });
+  return [
+    ...(visibleNavigationTabs(order, hidden, capacity).includes("threads")
+      ? []
+      : [row("threads", WORKSPACE_TAB_LABELS.threads)]),
+    ...destinations.map((tab) => row(tab, DEVELOPER_DESTINATION_TITLES[tab])),
+  ];
 }

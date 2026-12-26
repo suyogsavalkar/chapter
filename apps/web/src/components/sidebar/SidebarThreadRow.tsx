@@ -1329,6 +1329,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const rowSurfaceClassName = cn(
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
+      !isAssistantCard &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
     props.isActive
@@ -2367,20 +2368,36 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                           render={
                             <button
                               type="button"
-                              aria-label={gt`Settle thread`}
-                              onClick={handleSettleClick}
+                              aria-label={
+                                variantAction === "unsettle"
+                                  ? gt`Un-settle thread`
+                                  : gt`Settle thread`
+                              }
+                              onClick={
+                                variantAction === "unsettle"
+                                  ? handleUnsettleClick
+                                  : handleSettleClick
+                              }
                               onPointerDown={handleActionPointerDown}
                               className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
                             />
                           }
                           label={
-                            <>
+                            variantAction === "unsettle" ? (
+                              <T>Un-settle thread</T>
+                            ) : (
                               <T>Settle thread</T>
-                            </>
+                            )
                           }
                         >
-                          <CheckIcon className="size-3.5" />
-                          <T>Settle</T>
+                          {variantAction === "unsettle" ? (
+                            <Undo2Icon className="size-3.5" />
+                          ) : (
+                            <>
+                              <CheckIcon className="size-3.5" />
+                              <T>Settle</T>
+                            </>
+                          )}
                         </SharedTooltipTrigger>
                       ) : null}
                     </span>

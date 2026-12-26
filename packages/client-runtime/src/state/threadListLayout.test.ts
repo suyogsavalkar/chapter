@@ -240,6 +240,26 @@ describe("buildThreadListItems", () => {
     ]);
   });
 
+  it("lists an assistant settled as a thread as a card, after the others", () => {
+    const settled = {
+      ...settledOther!,
+      threadRole: "assistant" as const,
+      settledOverride: "settled" as const,
+    };
+    const threads = [settled, { ...active!, threadRole: "assistant" as const }];
+    for (const searchQuery of ["", active!.title.slice(0, 1)]) {
+      const { items } = buildThreadListItems({
+        threads,
+        environmentId: null,
+        searchQuery,
+        now: NOW,
+      });
+      expect(items.map((item) => item.variant)).toEqual(items.map(() => "card"));
+      if (searchQuery === "")
+        expect(items.map((item) => item.thread.id)).toEqual([active!.id, settled.id]);
+    }
+  });
+
   // A group shared by the outer assistants must not pull them together: the section shows no groups.
   it.each([
     ["ungrouped", null],

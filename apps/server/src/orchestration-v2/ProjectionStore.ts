@@ -139,6 +139,7 @@ import {
   JAVASCRIPT_TRIM_WHITESPACE,
 } from "./deferredCommandMessage.ts";
 import {
+  LAST_MESSAGE_PREVIEW_CANDIDATES,
   LAST_MESSAGE_PREVIEW_SOURCE_LENGTH,
   lastMessagePreview,
   lastMessagePreviewFromProjection,
@@ -1907,7 +1908,7 @@ type ShellThreadRow = {
   readonly pending_link_request_payload_json: string | null;
   readonly latest_user_message_at: string | null;
   readonly latest_user_authored_message_at: string | null;
-  readonly last_message_text: string | null;
+  readonly last_message_texts_json: string | null;
   readonly has_actionable_proposed_plan: number;
 };
 
@@ -1984,6 +1985,7 @@ const shellIndexLineage = (row: {
 });
 
 const encodeIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
+const decodeMessageTexts = Schema.decodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 const encodeRowIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.Number)));
 // Bucket sizes must match the `>> 10` / `>> 26` trigger shifts in 161_TimelineHistoryReadIndexes.ts.
 const ORDINAL_FINE_BUCKET_SIZE = 1024;
@@ -13213,12 +13215,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     const latestUserMessageAt = latestUserMessage(false);
     const latestUserAuthoredMessageAt = latestUserMessage(true);
     // Mirrors lastMessagePreviewFromProjection. Only assistants' rows read it.
-    const lastMessageText = sql`CASE
+    const lastMessageTexts = sql`CASE
       WHEN json_extract(t.payload_json, '$.threadRole') = 'assistant'
       THEN (
+        SELECT json_group_array(newest.text) FROM (
         SELECT substr(
           json_extract(message.payload_json, '$.text'), 1, ${sql.literal(String(LAST_MESSAGE_PREVIEW_SOURCE_LENGTH))}
-        )
+        ) AS text
         FROM orchestration_v2_projection_messages message
           INDEXED BY orchestration_v2_projection_messages_thread_created_idx
         WHERE message.thread_id = t.thread_id
@@ -13238,7 +13241,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             WHERE run.run_id = message.run_id AND run.status = 'rolled_back'
           )
         ORDER BY message.created_at DESC, message.message_id DESC
-        LIMIT 1
+        LIMIT ${sql.literal(String(LAST_MESSAGE_PREVIEW_CANDIDATES))}
+        ) newest
       )
     END`;
     const linkReplyAt = sql`CASE WHEN EXISTS (
@@ -13392,7 +13396,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ) AS pending_link_request_payload_json,
               ${awarenessOnly ? sql`NULL` : latestUserMessageAt} AS latest_user_message_at,
               ${awarenessOnly ? linkReplyAt : latestUserAuthoredMessageAt} AS latest_user_authored_message_at,
-              ${awarenessOnly ? sql`NULL` : lastMessageText} AS last_message_text,
+              ${awarenessOnly ? sql`NULL` : lastMessageTexts} AS last_message_texts_json,
               EXISTS (
                 SELECT 1
                 FROM orchestration_v2_projection_plans plan
@@ -14221,7 +14225,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ),
           itemCount,
           lastMessagePreview:
-            row.last_message_text === null ? undefined : lastMessagePreview(row.last_message_text),
+            row.last_message_texts_json === null
+              ? undefined
+              : lastMessagePreview(yield* decodeMessageTexts(row.last_message_texts_json)),
           updatedAt: thread.updatedAt,
         } satisfies ShellThreadState;
       });

@@ -77,6 +77,21 @@ export function moveNavigationTab(
 /** These start in Settings instead of the tab bar; a saved choice, even an empty one, wins. */
 const DEFAULT_HIDDEN_TABS: readonly NavigationTab[] = [...SHARED_SLOT_TABS, "usage"];
 
+/** Saved with a choice of hidden tabs, so a later change of the defaults can tell the two apart. */
+export const NAVIGATION_TAB_DEFAULTS_VERSION = 2;
+
+/**
+ * Version 1 stored its defaults as if the user had picked them, which would keep Usage in the tab
+ * bar. Any other saved set differs from those defaults, so it is the user's own.
+ */
+export function isLegacyDefaultHiddenTabs(saved: readonly unknown[], version: unknown) {
+  return (
+    version === undefined &&
+    saved.length === SHARED_SLOT_TABS.length &&
+    SHARED_SLOT_TABS.every((tab) => saved.includes(tab))
+  );
+}
+
 export function resolveHiddenNavigationTabs(
   saved: readonly unknown[] = DEFAULT_HIDDEN_TABS,
 ): readonly NavigationTab[] {
@@ -102,16 +117,6 @@ export function visibleNavigationTabs(
   capacity = 4,
 ) {
   return enabledNavigationTabs(saved, hidden).slice(0, capacity);
-}
-
-/** Every section the tab bar leaves out, for Settings to list, so none is out of reach. */
-export function sectionsOutsideTabBar(
-  saved?: readonly unknown[],
-  hidden?: readonly unknown[],
-  capacity?: number,
-) {
-  const shown = visibleNavigationTabs(saved, hidden, capacity);
-  return WORKSPACE_SECTIONS.filter((tab) => !shown.includes(tab));
 }
 
 /**

@@ -2,6 +2,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
 import { SidebarProvider } from "../ui/sidebar";
+import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import { SettingsSidebarNav } from "./SettingsSidebarNav";
 import { type SettingsSearchItem } from "./settingsSearch";
 
@@ -18,6 +19,7 @@ vi.mock("./useAvailableSettingsSearchItems", () => ({
   useAvailableSettingsSearchItems: () => settingsSearch.items,
   useHasSecretProvidersEnvironment: () => false,
 }));
+vi.mock("../../state/environments", { spy: true });
 vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
 
 it("ignores composing keys in the search", async () => {
@@ -202,4 +204,29 @@ it("folds Advanced until one of its pages opens, and keeps its settings searchab
   await expect
     .element(page.getByRole("button", { name: "About" }))
     .toHaveAttribute("aria-current", "page");
+});
+
+it("leads to Usage, and to the developer lists a connected machine can fill", async () => {
+  setup();
+  using stack = new DisposableStack();
+  vi.mocked(usePullRequestsSupported).mockReturnValue(true);
+  vi.mocked(useIssuesSupported).mockReturnValue(false);
+  stack.defer(() => vi.mocked(usePullRequestsSupported).mockRestore());
+  stack.defer(() => vi.mocked(useIssuesSupported).mockRestore());
+  await using screen = await render(
+    <SidebarProvider defaultOpen>
+      <SettingsSidebarNav pathname="/settings/general" />
+    </SidebarProvider>,
+    { router: "/settings/general" },
+  );
+  await expect
+    .element(page.getByRole("button", { name: "Issues", exact: true }))
+    .not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Pull requests", exact: true }).click();
+  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/pull-requests"));
+  await page
+    .getByRole("group", { name: "AI connections" })
+    .getByRole("button", { name: "Usage" })
+    .click();
+  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/usage"));
 });

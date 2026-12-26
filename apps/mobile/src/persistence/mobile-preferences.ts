@@ -31,6 +31,7 @@ import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
+import { isLegacyDefaultHiddenTabs } from "../features/layout/workspace/navigation-tab-order";
 import type { ReviewDefaultSection } from "../features/review/reviewModel";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
@@ -136,6 +137,8 @@ export interface Preferences {
   readonly readAloud?: ReadAloudSettings;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
+  /** Which defaults `hiddenNavigationTabs` was chosen over; absent before version 2. */
+  readonly navigationTabDefaultsVersion?: number;
   /** Whether pull requests or issues last held the tab bar slot they share. */
   readonly sharedSlotTab?: "pullRequests" | "issues";
   readonly pullRequestHideTestFiles?: boolean;
@@ -273,6 +276,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readAloud?: ReadAloudSettings;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
+    navigationTabDefaultsVersion?: number;
     sharedSlotTab?: "pullRequests" | "issues";
     pullRequestHideTestFiles?: boolean;
     pullRequestHideViewedFiles?: boolean;
@@ -343,7 +347,13 @@ function sanitizePreferences(parsed: Preferences): Preferences {
 
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
 
-  if (Array.isArray(parsed.hiddenNavigationTabs)) {
+  if (typeof parsed.navigationTabDefaultsVersion === "number") {
+    preferences.navigationTabDefaultsVersion = parsed.navigationTabDefaultsVersion;
+  }
+  if (
+    Array.isArray(parsed.hiddenNavigationTabs) &&
+    !isLegacyDefaultHiddenTabs(parsed.hiddenNavigationTabs, parsed.navigationTabDefaultsVersion)
+  ) {
     preferences.hiddenNavigationTabs = parsed.hiddenNavigationTabs.filter(
       (tab): tab is string => typeof tab === "string",
     );

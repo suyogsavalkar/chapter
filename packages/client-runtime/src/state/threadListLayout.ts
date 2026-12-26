@@ -204,7 +204,7 @@ export function resolveThreadListSnoozeMenuSelection(input: {
 }
 
 export function resolveThreadListSwipeActions(input: {
-  readonly variant: ThreadListVariant;
+  readonly canUnsettle: boolean;
   readonly settlementSupported: boolean;
   readonly snoozeSupported: boolean;
   readonly snoozable: boolean;
@@ -217,7 +217,7 @@ export function resolveThreadListSwipeActions(input: {
     return { primary: "unsnooze", secondary: null };
   }
   const primary = input.settlementSupported
-    ? input.variant === "slim"
+    ? input.canUnsettle
       ? "unsettle"
       : "settle"
     : "archive";
@@ -1462,11 +1462,7 @@ export function buildThreadListItems(input: {
         threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
       ),
     );
-    const slim = new Set([
-      ...partition.assistantThreads.filter((thread) => assistantOrderSection(thread) === "settled"),
-      ...partition.snoozedThreads,
-      ...partition.settledThreads,
-    ]);
+    const slim = new Set([...partition.snoozedThreads, ...partition.settledThreads]);
     const snoozedThreads = new Set(partition.snoozedThreads);
     const pinnedThreads = new Set([
       ...partition.assistantThreads.filter((thread) => assistantOrderSection(thread) === "pinned"),
@@ -1562,16 +1558,15 @@ export function buildThreadListItems(input: {
     const rows = partition.assistantThreads.filter(
       (thread) => assistantOrderSection(thread) === section,
     );
-    const variant = section === "settled" ? "slim" : "card";
     for (const thread of section === "settled"
       ? rows
       : applyPendingThreadOrder(rows, section, pending)) {
       items.push({
         thread,
-        variant,
+        variant: "card",
         snoozed: false,
         pinned: section === "pinned",
-        wokeAt: variant === "card" ? resolveThreadListWokeAt(thread, { now }) : null,
+        wokeAt: resolveThreadListWokeAt(thread, { now }),
         isLast: false,
       });
     }

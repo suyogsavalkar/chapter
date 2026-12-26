@@ -6,6 +6,7 @@ import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  NAVIGATION_TAB_DEFAULTS_VERSION,
   moveNavigationTab,
   navigationCustomizationAvailable,
   toggleNavigationTabVisibility,
@@ -52,8 +53,8 @@ export function SettingsNavigationRouteScreen() {
       >
         <Text className="px-2 text-sm text-foreground-muted">
           {customizable
-            ? gt`Phones show the first four enabled sections; Android tablet rails show all enabled sections. Other sections appear at the top of Settings. Settings always stays last. Saved on this device.`
-            : gt`Choose which sections appear in the tab bar. The others open from the top of Settings. Saved on this device.`}
+            ? gt`Phones show the first four enabled sections; Android tablet rails show all enabled sections. Every section also opens from Settings. Settings always stays last. Saved on this device.`
+            : gt`Choose which sections appear in the tab bar. Every section also opens from Settings. Saved on this device.`}
         </Text>
         <SettingsSection title={customizable ? gt`Tab order` : gt`Navigation entries`}>
           {order
@@ -94,6 +95,7 @@ export function SettingsNavigationRouteScreen() {
                           current.hiddenNavigationTabs,
                           tab,
                         ),
+                        navigationTabDefaultsVersion: NAVIGATION_TAB_DEFAULTS_VERSION,
                       }),
                     });
                   }}
@@ -145,6 +147,7 @@ export function SettingsNavigationRouteScreen() {
             void save({
               navigationTabOrder: [],
               hiddenNavigationTabs: resolveHiddenNavigationTabs(),
+              navigationTabDefaultsVersion: NAVIGATION_TAB_DEFAULTS_VERSION,
             });
           }}
         />

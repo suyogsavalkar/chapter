@@ -3998,7 +3998,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       : environments
                           .filter(({ environmentId }) => !excludedEnvironmentIds.has(environmentId))
                           .map(({ label }) => label)
-                    ).join(", ")}
+                    ).join(", ") || clearFilterLabel}
                   </span>
                   <XIcon aria-hidden />
                 </SharedTooltipTrigger>
@@ -4141,7 +4141,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         scopeThreadRef(thread.environmentId, thread.id),
                       );
                       const isCard =
-                        section === "active" || section === "pinned" || section === "working";
+                        section === "active" ||
+                        section === "pinned" ||
+                        section === "working" ||
+                        isAssistantThread(thread);
                       const outline = outlines.get(threadKey);
                       const rowVariant = outline
                         ? "outline"
@@ -4286,6 +4289,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarEmptyState
                               key="empty-state"
                               hasProjects={projects.length > 0}
+                              hasEnvironmentFilter={hasEnvironmentFilter}
                               scopedProjectNames={scopedProjectGroups.map(
                                 (group) => group.displayName,
                               )}
