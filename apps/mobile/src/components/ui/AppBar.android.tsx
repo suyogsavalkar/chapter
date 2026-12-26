@@ -157,6 +157,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
   }
 
   const titleMenu = props.titleMenu?.items;
+  const centered = Boolean(props.titleMenu?.avatar);
   const titleContent = titleMenu?.length ? (
     <AndroidAnchoredMenu
       // The popup retains its submenu until the available actions or their date change.
@@ -166,6 +167,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
         )
         .join("/")}
       accessibilityLabel={[props.title, props.subtitle].filter(Boolean).join(", ")}
+      className={centered ? "max-w-full self-center" : undefined}
       actions={menuActionsFromAppBarItems(titleMenu)}
       onPressAction={({ nativeEvent }) => selectMenuItem(titleMenu, nativeEvent.event)}
     >
@@ -174,10 +176,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
         <AppText
           textRole="title"
           numberOfLines={1}
-          className={cn(
-            "shrink text-header-foreground",
-            props.titleMenu?.avatar && "font-t3-bold text-xl",
-          )}
+          className={cn("shrink text-header-foreground", centered && "font-t3-bold text-2xl")}
         >
           {props.title}
         </AppText>
@@ -187,7 +186,10 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
         <AppText
           textRole="label"
           numberOfLines={1}
-          className={props.subtitleAccent ? "text-primary-text" : "text-foreground-muted"}
+          className={cn(
+            props.subtitleAccent ? "text-primary-text" : "text-foreground-muted",
+            centered && "text-center",
+          )}
         >
           {props.subtitle}
         </AppText>
@@ -236,6 +238,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
     <AndroidScreenHeader
       title={props.title}
       titleContent={titleContent}
+      centerTitleContent={centered}
       subtitle={props.subtitle}
       subtitleAccent={props.subtitleAccent}
       onBack={props.onClose ? undefined : props.onBack}

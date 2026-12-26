@@ -38,9 +38,17 @@ export function AndroidHeaderIconButton(props: {
   return <IconButton {...props} tintColorClassName="accent-header-foreground" />;
 }
 
+// Material's small app bar: its edge padding, and where a title starts without a navigation icon.
+const BAR_EDGE_PADDING = 4;
+const BARE_TITLE_START = 12;
+/** A title gives up being centered before it gets narrower than this. */
+const MIN_CENTERED_TITLE_WIDTH = 160;
+
 export function AndroidScreenHeader(props: {
   readonly title: string;
   readonly titleContent?: ReactNode;
+  /** Centers `titleContent` on the whole bar, not between its buttons, while there is room. */
+  readonly centerTitleContent?: boolean;
   readonly subtitle?: string | null;
   readonly subtitleAccent?: boolean;
   readonly actions?: ReadonlyArray<AndroidHeaderAction>;
@@ -57,10 +65,27 @@ export function AndroidScreenHeader(props: {
   const inFormSheet = use(RoutedFormSheetContext);
   const { paddingTop, paddingBottom } = useToolbarLayout(props.embedded || inFormSheet);
   const [headerWidth, setHeaderWidth] = useState(0);
+  const [navigationWidth, setNavigationWidth] = useState(0);
+  const [actionsWidth, setActionsWidth] = useState(0);
   const { visibleActions, overflowActions } = splitAndroidHeaderActions(
     props.actions ?? [],
     headerWidth >= 600,
   );
+  const hasNavigation = Boolean(props.onBack || props.leading);
+  const hasActions =
+    visibleActions.length > 0 || overflowActions.length > 0 || Boolean(props.trailing);
+  const titleStart = hasNavigation ? BAR_EDGE_PADDING + navigationWidth : BARE_TITLE_START;
+  const titleEnd = BAR_EDGE_PADDING + (hasActions ? actionsWidth : 0);
+  const spareTitleWidth = Math.max(
+    0,
+    headerWidth - titleStart - titleEnd - MIN_CENTERED_TITLE_WIDTH,
+  );
+  const titleBalance = props.centerTitleContent
+    ? {
+        paddingStart: Math.min(spareTitleWidth, Math.max(0, titleEnd - titleStart)),
+        paddingEnd: Math.min(spareTitleWidth, Math.max(0, titleStart - titleEnd)),
+      }
+    : undefined;
 
   return (
     <View
@@ -80,8 +105,12 @@ export function AndroidScreenHeader(props: {
       ) : null}
       <NativeAppBar
         navigationIcon={
-          props.onBack || props.leading ? (
-            <View collapsable={false} className="flex-row items-center">
+          hasNavigation ? (
+            <View
+              collapsable={false}
+              className="flex-row items-center"
+              onLayout={(event) => setNavigationWidth(event.nativeEvent.layout.width)}
+            >
               {props.onBack ? (
                 <IconButton
                   accessibilityLabel={gt`Navigate up`}
@@ -98,7 +127,9 @@ export function AndroidScreenHeader(props: {
         title={
           props.titleContent ? (
             <RNHostView matchContents={{ vertical: true }}>
-              <View collapsable={false}>{props.titleContent}</View>
+              <View collapsable={false} style={titleBalance}>
+                {props.titleContent}
+              </View>
             </RNHostView>
           ) : !props.subtitle ? (
             <NativeText
@@ -137,8 +168,12 @@ export function AndroidScreenHeader(props: {
           )
         }
         actions={
-          visibleActions.length > 0 || overflowActions.length > 0 || props.trailing ? (
-            <View collapsable={false} className="flex-row items-center">
+          hasActions ? (
+            <View
+              collapsable={false}
+              className="flex-row items-center"
+              onLayout={(event) => setActionsWidth(event.nativeEvent.layout.width)}
+            >
               {visibleActions.map((action) =>
                 action.loading ? (
                   <View

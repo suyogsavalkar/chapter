@@ -674,21 +674,23 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ) || conversation;
   const revealedMessageId = citationRequest?.citation.messageId ?? null;
   // Imported turns and post-steer work fold under synthetic keys, not the entries' run ids.
-  const findFoldRunIds = findActive
-    ? timelineTurnFoldRunIdsByEntryId(
-        {
-          timelineEntries,
-          latestRun,
-          runningRunId,
-          isWorking,
-          runlessWorkActive,
-          toolCallVisibility,
-          calm,
-          revealedMessageId,
-        },
-        m,
-      )
-    : null;
+  // A conversation shows the reply on its own instead of opening its turn.
+  const findFoldRunIds =
+    findActive && !conversation
+      ? timelineTurnFoldRunIdsByEntryId(
+          {
+            timelineEntries,
+            latestRun,
+            runningRunId,
+            isWorking,
+            runlessWorkActive,
+            toolCallVisibility,
+            calm,
+            revealedMessageId,
+          },
+          m,
+        )
+      : null;
   const activeFindRunId =
     findActive && activeFindMatch ? findFoldRunIds?.get(activeFindMatch.entryId) : undefined;
   const [expandedFindRunId, setExpandedFindRunId] = useState<RunId | undefined>();
@@ -708,6 +710,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   if (!citationRequest && citationExpandedFor !== null) setCitationExpandedFor(null);
   const citedEntry =
     citationRequest &&
+    !conversation &&
     citationExpandedFor !== citationRequest.key &&
     citationHistory._tag !== "failed"
       ? timelineEntries.find(
@@ -751,9 +754,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ? expandRunFold(paintedRunFolds, activeFindRunId)
     : paintedRunFolds;
 
-  const activeFindAttemptId = activeFindMatch
-    ? timelineEntries.find((entry) => entry.id === activeFindMatch.entryId)?.attempt?.id
-    : undefined;
+  const activeFindAttemptId =
+    activeFindMatch && !conversation
+      ? timelineEntries.find((entry) => entry.id === activeFindMatch.entryId)?.attempt?.id
+      : undefined;
   const [expandedFindAttemptId, setExpandedFindAttemptId] = useState<RunAttemptId | undefined>();
   if (expandedFindAttemptId !== activeFindAttemptId) {
     setExpandedFindAttemptId(activeFindAttemptId);
@@ -795,6 +799,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     calm,
     conversation,
     revealedMessageId,
+    foundEntryId: findActive && activeFindMatch ? activeFindMatch.entryId : null,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
   // A long turn can page its user message out; that thread opens at the end like any other.

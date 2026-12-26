@@ -16,6 +16,7 @@ import {
   createSubagentWakeMatcher,
   waitingOnSubagentsLabel,
 } from "@t3tools/client-runtime/state/subagentRuntime";
+import { subagentGroupSummary } from "@t3tools/client-runtime/state/subagent-display";
 import * as Equal from "effect/Equal";
 import { shallow } from "zustand/vanilla/shallow";
 import { claudeResumeCompactionAge } from "@t3tools/shared/claudeCompaction";
@@ -981,7 +982,8 @@ function deriveLastReplyIndex(
     if (
       (entry.kind === "sent-message" ||
         entry.kind === "html-render" ||
-        entry.kind === "mcp-app" ||
+        // A failed tool's card is no answer to that failure.
+        (entry.kind === "mcp-app" && !entry.failed) ||
         entry.kind === "home-widget") &&
       entry.runId !== null
     ) {
@@ -1504,6 +1506,8 @@ function deriveTurnFolds(input: {
   runlessWorkActive: boolean;
   liveSubagentEntryIds: ReadonlySet<string>;
   retainedAssistantReplyEntryIds: ReadonlySet<string>;
+  /** Labels leave out how long the turn took. */
+  conversation?: boolean;
   resolve: MessageResolver;
 }): ReadonlyMap<string, TurnFold> {
   const interruptedRunIds = new Set<RunId>();
@@ -1651,7 +1655,8 @@ function deriveTurnFolds(input: {
       return total === null || spanMs === null ? null : total + spanMs;
     }, 0);
     const { resolve } = input;
-    const duration = elapsedMs !== null ? formatDuration(elapsedMs, resolve) : null;
+    const duration =
+      elapsedMs !== null && !input.conversation ? formatDuration(elapsedMs, resolve) : null;
     const label = isStoppedTurn
       ? duration
         ? resolve(msg`You stopped after ${{ duration }}`)
@@ -1695,7 +1700,7 @@ function deriveTurnFolds(input: {
         hiddenEntryIds: segmentHiddenIds(entries),
         entryIds: new Set(entries.map((entry) => entry.id)),
         label:
-          segmentMs !== null
+          segmentMs !== null && !input.conversation
             ? resolve(msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }}`)
             : resolve(msg("Continued")),
       });
@@ -2058,6 +2063,8 @@ export function deriveMessagesTimelineRows(
     /** Finished work leaves the chat; needs `calm`. See `showsConversationTimeline`. */
     conversation?: boolean;
     revealedMessageId?: MessageId | null;
+    /** The entry find is on. A conversation shows it, like a cited reply, without its turn's work. */
+    foundEntryId?: string | null;
   },
   resolve: MessageResolver = mSource,
 ): MessagesTimelineRow[] {
@@ -2151,6 +2158,7 @@ export function deriveMessagesTimelineRows(
             ...calmReplyIds,
             ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries, separateWakeRunIds),
           ]),
+          conversation,
           resolve,
         });
   const standaloneTrailingWorkEntryIds =
@@ -2174,9 +2182,15 @@ export function deriveMessagesTimelineRows(
   const foldLabel = (label: string, hiddenEntryIds: ReadonlySet<string>) => {
     if (!calm) return label;
     const work = workOf(hiddenEntryIds);
-    return conversation && work.length > 0
-      ? calmWorkSummary(work, resolve)
-      : withFailedSteps(label, countFailedSteps(work), resolve);
+    if (!conversation) return withFailedSteps(label, countFailedSteps(work), resolve);
+    if (work.length > 0) return calmWorkSummary(work, resolve);
+    const agents = [...hiddenEntryIds].flatMap((id) => {
+      const entry = timelineEntryById.get(id);
+      return entry?.kind === "event" && entry.projectedItem.item.type === "subagent"
+        ? [entry.projectedItem.item]
+        : [];
+    });
+    return agents.length > 0 ? subagentGroupSummary(agents, resolve).label : label;
   };
   const runIdIsActiveResponse = (runId: RunId | null | undefined) =>
     runId == null ? runlessWorkActive : activeVisualResponseRunIds.has(runId);
@@ -2223,6 +2237,18 @@ export function deriveMessagesTimelineRows(
     if (droppedFolds.has(fold) || !input.expandedAttemptIds?.has(fold.attemptId)) {
       for (const entryId of fold.hiddenEntryIds) {
         collapsedSupersededEntryIds.add(entryId);
+      }
+    }
+  }
+  if (conversation && (input.revealedMessageId || input.foundEntryId)) {
+    for (const entry of timelineEntries) {
+      if (
+        entry.id === input.foundEntryId ||
+        entry.id === input.revealedMessageId ||
+        (entry.kind === "message" && entry.message.id === input.revealedMessageId)
+      ) {
+        collapsedEntryIds.delete(entry.id);
+        collapsedSupersededEntryIds.delete(entry.id);
       }
     }
   }
@@ -3726,6 +3752,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.expanded === bw.expanded &&
         a.active === bw.active &&
         a.summary === bw.summary &&
+        Equal.equals(a.thought, bw.thought) &&
         Equal.equals(a.entry, bw.entry) &&
         sameWorkEntries(a.groupedEntries, bw.groupedEntries)
       );

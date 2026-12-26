@@ -4750,19 +4750,34 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   // Keep these derivations separate so React Compiler can reuse extraData. A fresh
   // extraData makes LegendList recheck fixed sizes for every row, including offscreen ones.
+  const runWorking = props.activeWorkStartedAt !== null && props.latestRun?.status !== "preparing";
   const presentedFeed = useMemo(
     () =>
       appendGuestPendingMessages(
-        appendPendingTurn(basePresentedFeed, { zen: props.toolCallVisibility === "zen" }, m),
+        appendPendingTurn(
+          basePresentedFeed,
+          { zen: props.toolCallVisibility === "zen", conversation, working: runWorking },
+          m,
+        ),
         guestShare,
         m,
       ),
-    [appendPendingTurn, basePresentedFeed, props.toolCallVisibility, m, guestShare],
+    [
+      appendPendingTurn,
+      basePresentedFeed,
+      props.toolCallVisibility,
+      conversation,
+      runWorking,
+      m,
+      guestShare,
+    ],
   );
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
+  // The reveal alone can show the message, so its run opens only if that has not.
   const jumpRunId =
     jumpReady &&
+    revealedMessageId === jumpToMessageId &&
     !presentedFeed.some((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
       ? messageFoldRunId(props.feed, jumpToMessageId, presentedFeed, props.latestRun)
       : null;

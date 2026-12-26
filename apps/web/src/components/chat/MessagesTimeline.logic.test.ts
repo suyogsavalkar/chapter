@@ -1624,6 +1624,8 @@ describe("v2 run and attempt history", () => {
           runs?: RunId[];
           groups?: string[];
           conversation?: boolean;
+          cited?: string;
+          found?: string;
         } = {},
       ) =>
         deriveMessagesTimelineRows({
@@ -1638,6 +1640,10 @@ describe("v2 run and attempt history", () => {
           expandedWorkGroupIds: new Set(options.groups),
           ...(calm === undefined ? {} : { calm }),
           ...(options.conversation === undefined ? {} : { conversation: options.conversation }),
+          ...(options.cited === undefined
+            ? {}
+            : { revealedMessageId: MessageId.make(options.cited) }),
+          ...(options.found === undefined ? {} : { foundEntryId: options.found }),
         });
       const lines = (rows: MessagesTimelineRow[]) =>
         rows.map((row) =>
@@ -1746,6 +1752,76 @@ describe("v2 run and attempt history", () => {
         "Used 2 tools · 1 step failed",
       ]);
       expect(derive(settled, true, { conversation: false })).toEqual(derive(settled, true));
+
+      // Turning coding tools on mid-turn drops the thought from a row that is otherwise the same.
+      const traced = computeStableMessagesTimelineRows(tracing, { byId: new Map(), result: [] });
+      const calmTracing = derive(
+        [...live.slice(0, 3), thought, ran("two", 4, "inProgress")],
+        true,
+        { working: true },
+      );
+      expect(
+        computeStableMessagesTimelineRows(calmTracing, traced).result.at(-1),
+      ).not.toHaveProperty("thought");
+
+      // A failed tool's own card is not a reply to that failure; what the assistant says next is.
+      const card = (failed: boolean): TimelineEntry => ({
+        id: "mcp-app:one",
+        kind: "mcp-app",
+        createdAt: at(1),
+        runId,
+        sourceThreadId: ThreadId.make("thread"),
+        itemId: TurnItemId.make("one"),
+        revision: "1",
+        mcpApp: { attachmentId: "app", server: "s", tool: "t", resourceUri: "ui://s/t" },
+        ...(failed ? { failed: true as const } : {}),
+      });
+      const failedCall = [settled[0]!, settled[1]!, card(true)];
+      expect(lines(derive(failedCall, true, conversation))).toEqual([
+        "user",
+        "1 step failed",
+        "mcp-app:one",
+      ]);
+      expect(lines(derive([...failedCall, settled[5]!], true, conversation))).toEqual([
+        "user",
+        "mcp-app:one",
+        "answer",
+      ]);
+      expect(
+        lines(derive([settled[0]!, ran("one", 1, "completed"), card(false)], true, conversation)),
+      ).toEqual(["user", "mcp-app:one"]);
+
+      // A turn of only agents never says how long it took.
+      const agent: TimelineEntry = {
+        id: "agent",
+        kind: "event",
+        createdAt: at(2),
+        projectedItem: { item: { type: "subagent", status: "completed", runId } } as never,
+      };
+      expect(lines(derive([settled[0]!, agent], true))).toEqual(["user", "Worked for 2s"]);
+      expect(lines(derive([settled[0]!, agent], true, conversation))).toEqual([
+        "user",
+        "Ran 1 subagent",
+      ]);
+      expect(lines(derive([settled[0]!, agent], true, { ...conversation, runs: [runId] }))).toEqual(
+        ["user", "Ran 1 subagent", "agent"],
+      );
+
+      // Citing or finding a folded draft shows that draft and none of the work around it.
+      const draft = {
+        ...message("draft", "assistant", "The numbers might match.", 3),
+        projectedItem: { item: { type: "assistant_message", status: "interrupted" } } as never,
+      };
+      const redrafted = [settled[0]!, settled[1]!, draft, settled[4]!, settled[5]!];
+      const answered = ["user", "answer"];
+      expect(lines(derive(redrafted, true, conversation))).toEqual(answered);
+      for (const target of [{ cited: "draft" }, { found: "draft" }]) {
+        expect(lines(derive(redrafted, true, { ...conversation, ...target }))).toEqual([
+          "user",
+          "draft",
+          "answer",
+        ]);
+      }
     });
   });
 

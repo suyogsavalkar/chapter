@@ -2072,6 +2072,8 @@ describe("buildThreadFeed", () => {
         readonly runs?: RunId[];
         readonly groups?: string[];
         readonly conversation?: boolean;
+        readonly revealed?: string;
+        readonly hasSubagents?: boolean;
       } = {},
     ) =>
       deriveThreadFeedPresentation(
@@ -2084,7 +2086,8 @@ describe("buildThreadFeed", () => {
         cache,
         {
           toolCallVisibility: "showAll",
-          revealedMessageId: null,
+          revealedMessageId: open.revealed === undefined ? null : MessageId.make(open.revealed),
+          hasSubagents: open.hasSubagents ?? false,
           ...(calm === undefined ? {} : { calm }),
           ...(open.conversation === undefined ? {} : { conversation: open.conversation }),
         },
@@ -2220,6 +2223,96 @@ describe("buildThreadFeed", () => {
       "Used 2 tools · 1 step failed",
     ]);
     expect(present(settled, settledRun, true)).toEqual(calmSettled);
+
+    const settledLines = (
+      items: ReadonlyArray<OrchestrationV2TurnItem>,
+      open?: { readonly revealed?: string; readonly runs?: RunId[] },
+    ) =>
+      lines(
+        present(
+          buildThreadFeed(items.map((item, index) => projected(item, index))),
+          settledRun,
+          true,
+          { ...conversation, hasSubagents: true, ...open },
+        ).filter((row) => row.type !== "run-fold" || !row.agentsOnly),
+      );
+    // A failed tool's own card is not a reply to that failure; what the assistant says next is.
+    const call = (status: "completed" | "failed"): OrchestrationV2TurnItem => ({
+      ...base("item-call", at(2), 1),
+      type: "dynamic_tool",
+      toolName: "s.t",
+      status,
+      input: {},
+      output: {
+        t3McpApp: { attachmentId: "app", server: "s", tool: "t", resourceUri: "ui://s/t" },
+        result: { content: [], isError: status === "failed" },
+      },
+    });
+    expect(settledLines([userMessage(at(1)), call("failed")])).toEqual([
+      "message",
+      "1 step failed",
+      "mcp-app",
+    ]);
+    expect(settledLines([userMessage(at(1)), call("failed"), assistantMessage(at(7))])).toEqual([
+      "message",
+      "mcp-app",
+      "message",
+    ]);
+    expect(settledLines([userMessage(at(1)), call("completed")])).toEqual(["message", "mcp-app"]);
+
+    // A picture is a reply.
+    const picture = {
+      ...assistantMessage(at(7)),
+      text: "",
+      attachments: [
+        {
+          type: "image" as const,
+          id: "chart",
+          name: "chart.png",
+          mimeType: "image/png",
+          sizeBytes: 1,
+        },
+      ],
+    };
+    expect(settledLines([userMessage(at(1)), ran("one", 2, "completed"), picture])).toEqual([
+      "message",
+      "message",
+    ]);
+
+    // A turn of only agents never says how long it took.
+    const agent: OrchestrationV2TurnItem = {
+      ...base("item-agent", at(3), 2),
+      type: "subagent",
+      subagentId: NodeId.make("agent"),
+      origin: "app_owned",
+      driver: ProviderDriverKind.make("codex"),
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      childThreadId: ThreadId.make("thread-agent"),
+      prompt: "check",
+      result: null,
+    };
+    expect(settledLines([userMessage(at(1)), agent])).toEqual(["message", "Ran 1 subagent"]);
+    expect(settledLines([userMessage(at(1)), agent], { runs: [runId] })).toEqual([
+      "message",
+      "Ran 1 subagent",
+      "activity-group",
+    ]);
+
+    // Jumping to a folded draft shows that draft and none of the work around it.
+    const draft = { ...note, status: "interrupted" as const };
+    const redrafted = [
+      userMessage(at(1)),
+      ran("one", 2, "failed"),
+      draft,
+      ran("two", 5, "completed"),
+      assistantMessage(at(7)),
+    ];
+    expect(settledLines(redrafted)).toEqual(["message", "message"]);
+    expect(settledLines(redrafted, { revealed: draft.messageId })).toEqual([
+      "message",
+      "message",
+      "message",
+    ]);
   });
 
   it("never folds away what an assistant thread's user has to see", () => {

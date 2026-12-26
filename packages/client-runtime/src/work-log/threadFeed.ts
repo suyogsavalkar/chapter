@@ -254,6 +254,8 @@ type RawThreadFeedEntry = (
       readonly itemId: TurnItemId;
       readonly revision: string;
       readonly app: McpAppReference;
+      /** The tool that made the card failed. */
+      readonly failed?: true;
     }
 ) & { readonly historyEndOrdinal?: number | undefined };
 
@@ -1809,14 +1811,20 @@ function deriveThreadFeedRunFolds(
   const activeRunId = unsettledRunId(latestRun);
   const foldLabel = (label: string, hidden: ReadonlyArray<ThreadFeedEntry>) => {
     if (!calm) return label;
-    const work = hidden.flatMap((entry) =>
+    const activities = hidden.flatMap((entry) =>
       entry.type === "activity-group" && !(conversation && isAgentGroup(entry))
-        ? entry.activities.map((activity) => activity.workEntry)
+        ? entry.activities
         : [],
     );
-    return conversation && work.length > 0
-      ? calmWorkSummary(work, resolve)
-      : withFailedSteps(label, countFailedSteps(work), resolve);
+    const work = activities.map((activity) => activity.workEntry);
+    if (!conversation) return withFailedSteps(label, countFailedSteps(work), resolve);
+    if (work.length > 0) return calmWorkSummary(work, resolve);
+    const agents = hidden.flatMap((entry) =>
+      entry.type === "activity-group" && isAgentGroup(entry)
+        ? entry.activities.map(({ projectedItem }) => projectedItem.item)
+        : [],
+    );
+    return agents.length > 0 ? subagentGroupSummary(agents, resolve).label : label;
   };
   const foldsByAnchorId = new Map<string, ThreadFeedRunFold>();
   for (const [runId, group] of groupsByRunId) {
@@ -1911,7 +1919,7 @@ function deriveThreadFeedRunFolds(
             );
       return total === null || spanMs === null ? null : total + spanMs;
     }, 0);
-    const duration = elapsedMs === null ? null : formatDuration(elapsedMs, resolve);
+    const duration = elapsedMs === null || conversation ? null : formatDuration(elapsedMs, resolve);
     const interrupted =
       stopped ||
       (latestRunMatches &&
@@ -1941,7 +1949,7 @@ function deriveThreadFeedRunFolds(
           runId: steerFoldRunId(runId, steer.id),
           entries,
           label:
-            segmentMs !== null
+            segmentMs !== null && !conversation
               ? resolve(msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }}`)
               : resolve(msg("Continued")),
         };
@@ -2513,8 +2521,10 @@ function finishedWorkByEntryId(
     const active = runId === activeRunId || (runlessWorkActive && runId === runlessKey);
     const lastReplyIndex = group.entries.findLastIndex((entry) =>
       entry.type === "message"
-        ? entry.message.text.trim().length > 0 && !folded.has(entry.id)
-        : entry.type !== "activity-group",
+        ? (entry.message.text.trim().length > 0 || entry.message.attachments.length > 0) &&
+          !folded.has(entry.id)
+        : // A failed tool's card is no answer to that failure.
+          entry.type !== "activity-group" && !(entry.type === "mcp-app" && entry.failed),
     );
     for (const [index, entry] of group.entries.entries()) {
       byEntryId.set(
@@ -2792,6 +2802,12 @@ export function deriveThreadFeedPresentation(
   for (const fold of foldsByAnchorId.values()) {
     if (!isRunExpanded(fold.runId)) {
       for (const entryId of fold.hiddenEntryIds) collapsedEntryIds.add(entryId);
+    }
+  }
+  if (conversation && revealedMessageId !== null) {
+    for (const entry of sourceFeed) {
+      if (threadFeedEntryMatchesSource(entry, revealedMessageId))
+        collapsedEntryIds.delete(entry.id);
     }
   }
   // The working run's fold row shows its live timer where "Worked for" lands once it settles.
@@ -3994,6 +4010,9 @@ export function buildThreadFeed(
         itemId: row.sourceItemId,
         revision: turnItemDetailRevision(item),
         app,
+        ...(workEntryDisplayIndicatesToolFailure(activity.workEntry)
+          ? { failed: true as const }
+          : {}),
       });
     }
     projectedEntriesCache.set(row, { attemptId, supersededAtMs, locale, entries: rowEntries });
