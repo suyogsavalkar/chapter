@@ -274,8 +274,8 @@ function terminalProcessLabel(count: number, resolve: MessageResolver): string {
 // The compact provider's account tab ring reaches past the icon's right edge, and the tab hangs
 // below it. A clipped line ending in it keeps room past its right edge without moving its items.
 const LINE_BADGE_ROOM_CLASS_NAME = "-mr-0.75 pr-0.75";
-/** The card's padding around a 1.25rem name line and a 1rem line under it, 0.125rem apart. */
-const ASSISTANT_CARD_HEIGHT = "3.375rem";
+/** The card's padding around the 48px cover, or the two lines beside it at a large font size. */
+const ASSISTANT_CARD_HEIGHT = "calc(max(48px, 2.375rem) + 2 * var(--sidebar-content-inset))";
 const DIMMED_PROJECT_ICON_CLASS_NAME =
   "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0";
 
@@ -1428,7 +1428,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
-        isAssistantCard ? "font-semibold" : shouldRecede ? "font-normal" : "font-medium",
+        isAssistantCard
+          ? "font-display font-semibold"
+          : shouldRecede
+            ? "font-normal"
+            : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
           : variant !== "slim"

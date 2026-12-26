@@ -56,8 +56,10 @@ test(
     });
 
     await t3.open();
-    await screen.getByRole("button", "More", { exact: true }).tap();
-    await screen.getByRole("menuitem", "Pull requests", { exact: true }).tap();
+    await browser.keyboard.press("ControlOrMeta+k");
+    const palette = screen.getByRole("dialog", "Command palette");
+    await palette.getByRole("combobox").fill("> Open pull requests");
+    await palette.getByText("Open pull requests", { exact: true }).tap();
     await searchbox.waitFor({ timeout: 60_000 });
     await expect(searchbox).toHaveValue(SAVED_KEPT);
   },

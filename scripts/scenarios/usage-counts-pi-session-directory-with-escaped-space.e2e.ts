@@ -11,7 +11,7 @@ import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 test(
   "Usage counts Pi history in a session directory ending in an escaped space",
   WEB,
-  async ({ t3, app, screen }) => {
+  async ({ t3, app, browser, screen }) => {
     const project = await t3.project("demo");
     await runPromise(
       Effect.gen(function* () {
@@ -70,7 +70,7 @@ test(
     );
 
     await t3.open("/");
-    await screen.getByRole("button", "Usage", { exact: true }).tap();
+    await browser.keyboard.press("ControlOrMeta+u");
     const usage = screen.getByRole("dialog", "Usage");
     await usage.getByRole("button", "Tokens", { exact: true }).tap();
     await usage.getByRole("button", "anthropic/claude-opus-4-5").waitFor();

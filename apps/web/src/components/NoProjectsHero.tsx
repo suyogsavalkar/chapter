@@ -1,6 +1,11 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { T, useGT } from "gt-react";
-import { BriefcaseBusinessIcon, MessageSquareDashedIcon, PlusIcon } from "lucide-react";
+import {
+  BriefcaseBusinessIcon,
+  ChevronDownIcon,
+  MessageSquareDashedIcon,
+  PlusIcon,
+} from "lucide-react";
 
 import { openCommandPalette } from "../commandPaletteBus";
 import { isElectron } from "../env";
@@ -11,6 +16,7 @@ import { openNewAssistantDialog } from "./NewAssistantDialog";
 import { NewAssistantMenu } from "./NewAssistantMenu";
 import { Button } from "./ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
+import { MenuTrigger } from "./ui/menu";
 import { SidebarInset } from "./ui/sidebar";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
@@ -36,8 +42,13 @@ function NewAssistantButton() {
   return (
     <NewAssistantMenu
       environments={environments}
-      size="sm"
-      icon={<BriefcaseBusinessIcon className="size-4" />}
+      trigger={
+        <MenuTrigger render={<Button size="sm" variant="outline" />}>
+          <BriefcaseBusinessIcon className="size-4" />
+          <T>New assistant</T>
+          <ChevronDownIcon aria-hidden className="size-3 shrink-0" />
+        </MenuTrigger>
+      }
       onChoose={({ environmentId }) => openNewAssistantDialog({ environmentId })}
     />
   );

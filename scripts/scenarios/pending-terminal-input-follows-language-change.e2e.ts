@@ -31,7 +31,8 @@ test(
       return null;
     });
 
-    await screen.getByRole("button", "Settings", { exact: true }).tap();
+    await screen.getByRole("button", /^Profile/).tap();
+    await screen.getByRole("menuitem", "Settings").tap();
     await screen.getByLabel("Language", { exact: true }).tap();
     await screen.getByText("日本語", { exact: true }).tap();
     await screen.getByLabel("言語", { exact: true }).waitFor();

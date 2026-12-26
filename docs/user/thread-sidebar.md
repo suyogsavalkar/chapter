@@ -4,13 +4,13 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 ## Filter the thread list
 
-On web and desktop, open **Projects** beside Search. If you have multiple environments, expand **All environments** and uncheck the ones you want to hide. This also hides their drafts and search results. Check **All environments** to show everything again.
+Use **Search** at the top of the list to find a thread by title, branch, project, or message.
 
-The app remembers your choices on this device. New environments appear by default. If you hide the last environment that contains your selected project, the filter switches to **All projects**. If you uncheck every environment, the app remembers the project and restores it when you select an environment that contains it.
+On web and desktop, a project or environment filter you saved in an earlier version still applies. Click its label under Search to show everything again.
 
 ## Start a thread
 
-- **Web and desktop**: **New thread** opens the project picker when you have multiple open projects (unless the sidebar is filtered to one project). `Shift`-click to start in the current project. To reuse an existing worktree, choose **New thread in this worktree** from the branch toolbar.
+- **Web and desktop**: Choose **New thread** in the command palette (`Cmd/Ctrl+K`), or press `mod+n` in the desktop app (`mod+shift+o` also works in a browser). The project picker opens when you have multiple open projects. Press `mod+shift+n` to start in the current project. To reuse an existing worktree, choose **New thread in this worktree** from the branch toolbar.
 - **Mobile**: **New thread** uses the current, filtered, or last-opened project. Disable **Settings → General → Use last project** to pick every time.
 - **Defaults**: New threads inherit your last model and mode unless the project sets its own model default.
 
@@ -82,9 +82,9 @@ On web and desktop, set **Settings → General → Project order** to **Manual**
 
 ## Keep an assistant in your list
 
-Assistants have their own section at the top of the thread list. Choose **New assistant** there, or search for it in the command palette, and give it a name. On mobile, it's also on the **Choose project** screen. You don't need a project. Chapter makes a folder for the assistant's files and lists it as a project. If you use more than one machine, pick the one it should work on, because the assistant stays there. The folder stays if you rename or delete the assistant.
+Assistants list at the top, above your threads, with their latest message. Choose **+** next to Search, or search for **New assistant** in the command palette, and give it a name. On mobile, it's also on the **Choose project** screen. You don't need a project. Chapter makes a folder for the assistant's files and lists it as a project. If you use more than one machine, pick the one it should work on, because the assistant stays there. The folder stays if you rename or delete the assistant.
 
-To have an assistant work in an existing project, choose **New assistant** from that project's menu, or filter the thread list to the project first. To keep an existing conversation, choose **Convert to assistant** from an active thread's menu. The messages stay in place.
+To have an assistant work in an existing project, choose **New assistant** from that project's menu. To keep an existing conversation, choose **Convert to assistant** from an active thread's menu. The messages stay in place.
 
 An assistant keeps its name until you rename it. It stays active even after a quiet scheduled run. It can delegate work to separate threads, which can still settle normally. On desktop, point at an assistant's row and use its arrow to list its tasks. A task opens in the right panel, beside the assistant's chat. Creating an assistant doesn't start a recurring task or keep a model running.
 

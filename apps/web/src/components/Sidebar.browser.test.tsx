@@ -30,9 +30,9 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { useState } from "react";
 
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
-import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
+import { useAssistantEnvironments } from "../hooks/useAssistantEnvironments";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
@@ -49,7 +49,6 @@ import {
   useQuietThreadShellSelector,
   useServerConfigEnvironmentIds,
 } from "../state/entities";
-import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
@@ -57,6 +56,7 @@ import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
+import { openNewAssistantDialog } from "./NewAssistantDialog";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
@@ -67,13 +67,14 @@ vi.mock(import("../state/olderSettledShelf"), async (original) => {
   const actual = await original();
   return { ...actual, useOlderSettledShelf: vi.fn(actual.useOlderSettledShelf) };
 });
-vi.mock("../state/assets", { spy: true });
 vi.mock("@t3tools/client-runtime/state/thread-sort", { spy: true });
 vi.mock("../state/entities", { spy: true });
 vi.mock("../state/environments", { spy: true });
+vi.mock("../hooks/useAssistantEnvironments", { spy: true });
 vi.mock("../hooks/useHandleNewThread", { spy: true });
 vi.mock("../hooks/useNowMinute", { spy: true });
 vi.mock("../hooks/useThreadRouteTarget", { spy: true });
+vi.mock("./NewAssistantDialog", { spy: true });
 vi.mock("./sidebar/SidebarThreadRow", { spy: true });
 vi.mock("../state/session", { spy: true });
 vi.mock("../state/use-orchestration-command", { spy: true });
@@ -113,56 +114,41 @@ function project(id: string): Project {
   };
 }
 
-describe("sidebar header new thread", () => {
-  it.each([
-    { mode: "normal", count: 2, shift: false, picker: true },
-    { mode: "boring", count: 1, shift: false, picker: false },
-  ] as const)("$mode sidebar, $count projects, shift=$shift: picker=$picker", async (scenario) => {
-    using stack = new DisposableStack();
-    const previousSettings = getClientSettings();
-    stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({
-      ...DEFAULT_CLIENT_SETTINGS,
-      boringSidebarEnabled: scenario.mode === "boring",
-    });
-    const projects = [project("active"), project("idle")].slice(0, scenario.count);
-    const currentProjectRef = {
-      environmentId: projects[0]!.environmentId,
-      projectId: projects[0]!.id,
-    };
-    const startThread = vi.fn().mockResolvedValue(null);
-    vi.mocked(useProjects).mockReturnValue(projects);
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: currentProjectRef,
-      defaultProjectFallbackReady: true,
-      handleNewThread: startThread,
-      routeDraftId: null,
-      routeThreadRef: null,
-    });
-    vi.mocked(openCommandPalette).mockClear();
-    await using screen = await render(
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }), {
-      modifiers: scenario.shift ? ["Shift"] : [],
-    });
-
-    if (scenario.picker) {
-      expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "new-thread-in" });
-      expect(startThread).not.toHaveBeenCalled();
-    } else {
-      expect(openCommandPalette).not.toHaveBeenCalled();
-      expect(startThread).toHaveBeenCalledExactlyOnceWith(currentProjectRef);
-    }
+it("starts an assistant from the header, on a picked machine when there are several", async () => {
+  using stack = new DisposableStack();
+  const [laptop, studio] = [EnvironmentId.make("local"), EnvironmentId.make("remote")];
+  const machine = (environmentId: EnvironmentId, label: string) => ({
+    environmentId,
+    label,
+    named: true,
   });
+  vi.mocked(useProjects).mockReturnValue([]);
+  vi.mocked(useAssistantEnvironments).mockReturnValue([machine(laptop, "Laptop")]);
+  stack.defer(() => vi.mocked(useProjects).mockRestore());
+  stack.defer(() => vi.mocked(useAssistantEnvironments).mockRestore());
+  vi.mocked(openNewAssistantDialog).mockClear();
+  const sidebar = () => (
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>
+  );
+  await using screen = await render(sidebar());
+  const add = screen.getByRole("button", { name: "New assistant", exact: true });
+
+  await userEvent.click(add);
+  expect(openNewAssistantDialog).toHaveBeenCalledExactlyOnceWith({ environmentId: laptop });
+
+  vi.mocked(useAssistantEnvironments).mockReturnValue([
+    machine(laptop, "Laptop"),
+    machine(studio, "Studio"),
+  ]);
+  await screen.rerender(sidebar());
+  await userEvent.click(add);
+  await page.getByRole("menuitem", { name: "On Studio" }).click();
+  expect(openNewAssistantDialog).toHaveBeenLastCalledWith({ environmentId: studio });
 });
 
-it("hides and restores an environment's threads and drafts from the project picker", async () => {
+it("hides and restores an environment's threads and drafts with a saved filter", async () => {
   using stack = new DisposableStack();
   const style = document.createElement("style");
   style.textContent = appCss;
@@ -172,9 +158,12 @@ it("hides and restores an environment's threads and drafts from the project pick
   const drafts = useComposerDraftStore.getState();
   stack.defer(() => useUiStateStore.setState(ui, true));
   stack.defer(() => useComposerDraftStore.setState(drafts, true));
-  useUiStateStore.setState({ sidebarProjectScopeKeys: [], sidebarExcludedEnvironmentIds: [] });
   const local = project("web");
   const remote = { ...project("api"), environmentId: EnvironmentId.make("remote") };
+  useUiStateStore.setState({
+    sidebarProjectScopeKeys: [],
+    sidebarExcludedEnvironmentIds: [remote.environmentId],
+  });
   vi.mocked(useEnvironmentIdentities).mockReturnValue([
     { environmentId: local.environmentId, label: "Laptop" },
     { environmentId: remote.environmentId, label: "Studio" },
@@ -200,15 +189,10 @@ it("hides and restores an environment's threads and drafts from the project pick
   );
   const draft = screen.getByTestId("sidebar-draft-row");
   const remoteThread = screen.getByText("Thread 1").first();
-  await expect.element(draft).toBeInTheDocument();
-  await expect.element(remoteThread).toBeInTheDocument();
-  await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
-  await page.getByRole("button", { name: "All environments" }).click();
-  await page.getByRole("checkbox", { name: "Studio" }).click();
   await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
   await expect.element(remoteThread).not.toBeInTheDocument();
   await expect.element(draft).not.toBeInTheDocument();
-  await page.getByRole("checkbox", { name: "All environments" }).click();
+  await screen.getByRole("button", { name: /^Show all environments/ }).click();
   await expect.element(remoteThread).toBeInTheDocument();
   await expect.element(draft).toBeInTheDocument();
 });
@@ -486,168 +470,6 @@ describe("sidebar render isolation", () => {
     const resorts = vi.mocked(sortSettledThreads).mock.results.slice(sortsBefore);
     expect(resorts).toHaveLength(1);
     expect(resorts[0]?.value[0]).toBe(resettled);
-  });
-
-  it("virtualizes a large projects menu, isolates thread rows, and defers offscreen and flyby favicons", async () => {
-    using stack = new DisposableStack();
-    const style = document.createElement("style");
-    style.textContent = appCss;
-    document.head.append(style);
-    stack.defer(() => style.remove());
-
-    const previousSettings = getClientSettings();
-    stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarProjectSortOrder: "manual" });
-
-    const previousScopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
-    useUiStateStore.getState().setSidebarProjectScopeKeys([]);
-    stack.defer(() => useUiStateStore.getState().setSidebarProjectScopeKeys(previousScopeKeys));
-
-    const projects = Array.from({ length: 120 }, (_, index) =>
-      project(`project-${String(index).padStart(3, "0")}`),
-    );
-    const threads = Array.from({ length: 4 }, (_, index) => threadShell(projects[0]!.id, index));
-    const routeThreadRef: ScopedThreadRef = {
-      environmentId: projects[0]!.environmentId,
-      threadId: threads[0]!.id,
-    };
-
-    vi.mocked(useNowMinute).mockReturnValue("2026-01-01T00:00");
-    vi.mocked(useProjects).mockReturnValue(projects);
-    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
-    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeThreadRef });
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: {
-        environmentId: projects[0]!.environmentId,
-        projectId: projects[0]!.id,
-      },
-      defaultProjectFallbackReady: true,
-      handleNewThread: vi.fn().mockResolvedValue(null),
-      routeDraftId: null,
-      routeThreadRef,
-    });
-    vi.mocked(projectFaviconUrlAtom).mockClear();
-    stack.defer(() => {
-      vi.mocked(useNowMinute).mockReset();
-      vi.mocked(useProjects).mockReset();
-      vi.mocked(useQuietThreadShells).mockReset();
-      vi.mocked(useThreadRouteTarget).mockReset();
-      vi.mocked(useHandleNewThread).mockReset();
-    });
-
-    await using screen = await render(
-      <SidebarProvider>
-        <div className="flex h-[640px] w-72 min-w-0 flex-col overflow-hidden">
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-        </div>
-      </SidebarProvider>,
-    );
-    await expect.element(screen.getByText("Thread 3").first()).toBeInTheDocument();
-
-    const requestedMenuProjectCwds = () =>
-      new Set(
-        vi
-          .mocked(projectFaviconUrlAtom)
-          .mock.calls.map(([target]) => target.cwd)
-          .filter((cwd) => cwd !== projects[0]!.workspaceRoot),
-      );
-    expect(requestedMenuProjectCwds().size).toBe(0);
-
-    const rowRenders = () => vi.mocked(SortableThreadRow).mock.calls.length;
-    const beforeOpen = rowRenders();
-    await userEvent.click(screen.getByRole("combobox", { name: "Projects", exact: true }));
-    const searchInput = page.getByPlaceholder("Search projects...");
-    await expect.element(searchInput).toBeVisible();
-
-    await vi.waitFor(() => {
-      const items = document.querySelectorAll('[data-slot="combobox-item"]');
-      expect(items.length).toBeGreaterThan(0);
-      expect(items.length).toBeLessThan(35);
-      expect(requestedMenuProjectCwds().size).toBeGreaterThan(0);
-    });
-    expect(rowRenders() - beforeOpen, "opening Projects menu re-rendered thread rows").toBe(0);
-
-    const mountedOnOpen = document.querySelectorAll('[data-slot="combobox-item"]');
-    expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("122");
-    expect(requestedMenuProjectCwds().size).toBeLessThan(mountedOnOpen.length);
-
-    // Highlight an early option via keyboard before manually scrolling far away;
-    // aria-activedescendant must keep resolving to that same mounted option.
-    const searchInputEl = searchInput.element() as HTMLInputElement;
-    await userEvent.keyboard("{ArrowDown}");
-    let activeIdBeforeScroll = "";
-    await vi.waitFor(() => {
-      const activeId = searchInputEl.getAttribute("aria-activedescendant");
-      expect(activeId).toBeTruthy();
-      const activeOption = document.getElementById(activeId!);
-      expect(activeOption?.textContent).toContain("project-000");
-      activeIdBeforeScroll = activeId!;
-    });
-
-    // Jumping past middle rows settles on the destination without fetching skipped rows.
-    const listRoot = document.querySelector<HTMLElement>('[data-slot="combobox-list"]')!;
-    const scrollEl = Array.from(listRoot.querySelectorAll<HTMLElement>("*")).find(
-      (element) => element.scrollHeight > element.clientHeight,
-    )!;
-    await act(() => {
-      scrollEl.scrollTop = 960;
-      scrollEl.dispatchEvent(new Event("scroll"));
-      scrollEl.scrollTop = 2560;
-      scrollEl.dispatchEvent(new Event("scroll"));
-    });
-
-    await vi.waitFor(() => {
-      const hasDeepLoaded = Array.from(requestedMenuProjectCwds()).some((cwd) => {
-        const match = /^\/projects\/project-(\d+)$/.exec(cwd);
-        return match !== null && Number(match[1]) >= 65;
-      });
-      expect(hasDeepLoaded).toBe(true);
-    });
-    expect(requestedMenuProjectCwds().has("/projects/project-030")).toBe(false);
-    expect(searchInputEl.getAttribute("aria-activedescendant")).toBe(activeIdBeforeScroll);
-    const activeOptionAfterScroll = document.getElementById(activeIdBeforeScroll);
-    expect(activeOptionAfterScroll).not.toBeNull();
-    expect(activeOptionAfterScroll?.textContent).toContain("project-000");
-    // Only the active row stays pinned offscreen; neighboring top rows still unmount.
-    expect(
-      Array.from(document.querySelectorAll('[data-slot="combobox-item"]')).some((item) =>
-        item.textContent?.includes("project-002"),
-      ),
-    ).toBe(false);
-
-    // Search stays isolated from thread rows, commits via Enter, and deep reopen skips row 0..5.
-    const beforeSearch = rowRenders();
-    await userEvent.type(searchInput, "project-095");
-    await expect.element(page.getByText("project-095")).toBeVisible();
-    expect(rowRenders() - beforeSearch, "searching projects re-rendered thread rows").toBe(0);
-    await userEvent.keyboard("{Enter}");
-    await expect.element(searchInput).not.toBeInTheDocument();
-    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual([
-      "local:/projects/project-095",
-    ]);
-
-    vi.mocked(projectFaviconUrlAtom).mockClear();
-    await userEvent.click(screen.getByRole("combobox", { name: "Projects: project-095" }));
-    const reopenedSearch = page.getByPlaceholder("Search projects...");
-    await expect.element(page.getByText("project-095")).toBeVisible();
-    await vi.waitFor(() => expect(requestedMenuProjectCwds().size).toBeGreaterThan(0));
-    expect(requestedMenuProjectCwds().has("/projects/project-002")).toBe(false);
-
-    await userEvent.type(reopenedSearch, "project-001");
-    await expect.element(page.getByText("project-001")).toBeVisible();
-    await userEvent.clear(reopenedSearch);
-    await expect.element(page.getByText("project-095")).toBeVisible();
-
-    await userEvent.keyboard("{ArrowDown}{Shift>}{Enter}{/Shift}");
-    await vi.waitFor(() =>
-      expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual([
-        "local:/projects/project-095",
-        "local:/projects/project-096",
-      ]),
-    );
-    await expect.element(reopenedSearch).toBeVisible();
   });
 
   it("only re-renders affected thread rows when switching threads", async () => {
