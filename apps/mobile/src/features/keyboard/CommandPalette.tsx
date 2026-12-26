@@ -65,7 +65,7 @@ import {
   useAssistantEnvironments,
   useCanCreateAssistant,
 } from "../threads/assistantThreads";
-import { requestThreadMessageJump } from "../threads/threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { useCanMoveThreads } from "../../state/threadHandoff";
 import { useCanMoveThreadWorkspace } from "../threads/useThreadWorkspace";

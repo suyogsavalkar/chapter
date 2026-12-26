@@ -55,6 +55,9 @@
     ["port"],
     ")。別のマシンの Chapter アプリが SSH 経由で起動した場合、そのアプリが再起動します。そのアプリで SSH 環境を削除するか切断するか、アプリを終了してください。その後サーバーを停止し、Chapter を開き直してください。別の CHAPTER_HOME を設定して、実行中のサーバーとペアリングすることもできます。"
   ],
+  "98f22d2462790e6b": "ローカル環境をオフにしますか？",
+  "cdb17752ff8e1e39": "The background service is already running, so Chapter can't start its own server. The service keeps running, and you can connect to it in Settings → Environments.",
+  "ef38662af2745542": "オフにして開く",
   "8d0e24a49eef1cd1": "開発サーバーを確認してから、もう一度お試しください。",
   "84da4a267b180590": "このフォルダーに Web アプリをビルドしてください。index.html が現れるとウィンドウが再読み込みされます。",
   "248cca9d2ff58753": "カスタムフロントエンドを利用できません",
@@ -133,6 +136,7 @@
   "ed6261c81e85b1be": "ほかを隠す",
   "683ee862a8f20cb3": "すべてを表示",
   "3b81d07d6c446645": [["appName"], " を終了"],
+  "e7526290d42a763c": [["appName"], " を開く"],
   "0d91c5bf1f88e860": "ファイル",
   "3d4f5cfdfbc1ee83": "開発者ツールを閉じる",
   "2fc9e196cf9b50a6": "ウィンドウを閉じる",

@@ -20,7 +20,11 @@ import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
 import { resolveOnboardingProviderLoginCommand } from "../../onboarding/providerReadiness.logic";
-import { isBrokenVersion, isFirstClassAgentDriver } from "../../onboarding/welcomePage.logic";
+import {
+  isBrokenVersion,
+  isFirstClassAgentDriver,
+  welcomeGuidesSignIn,
+} from "../../onboarding/welcomePage.logic";
 import {
   openSetupAgent,
   setUpInstance,
@@ -131,7 +135,7 @@ function terminalCommandFor(provider: ServerProvider, serverConfig: WelcomeServe
 
 const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 
-/** The headline, with Set up all, and the agents: one first-class agent open at a time. */
+/** The headline, with Set up all, and the agents: one guided agent open at a time. */
 export function WelcomeAgentsSection({
   environmentId,
   label,
@@ -151,6 +155,8 @@ export function WelcomeAgentsSection({
 }) {
   const { serverConfig, checking, readyCount, firstClass, found, available } =
     useWelcomeAgents(environmentId);
+  const guided = [...firstClass, ...found.filter(welcomeGuidesSignIn)];
+  const unguided = found.filter((provider) => !welcomeGuidesSignIn(provider));
   const gt = useGT();
   const m = useMessages();
   const managedPolicy = useManagedPolicy(environmentId);
@@ -190,7 +196,7 @@ export function WelcomeAgentsSection({
       ? "done"
       : step;
   };
-  // Other rows keep their instance's mode; only a first-class row's Set up changes it.
+  // Other rows keep their instance's mode; only a guided row's Set up changes it.
   const terminalStepOf = (provider: ServerProvider) => {
     const step = welcomeSetupStep(provider, settings, true);
     return (step === "terminalInstall" || step === "terminalSignIn") &&
@@ -263,20 +269,20 @@ export function WelcomeAgentsSection({
     setupModeLocked,
     turnOn: (provider) => turnOn(provider, true),
     finished: (instanceId) =>
-      firstClass.some(
+      guided.some(
         (provider) => provider.instanceId === instanceId && stepOf(provider) === "done",
-      ),
+      ) || unguided.some((provider) => provider.instanceId === instanceId),
     onCancel: closeTerminalFor,
   });
   const canSetUp = canManageProviders && serverConfig !== null;
-  const toSetUp = firstClass.filter((provider) => stepOf(provider) !== "done");
+  const toSetUp = guided.filter((provider) => stepOf(provider) !== "done");
   const needsWork = (instanceId: ProviderInstanceId) =>
     toSetUp.some((provider) => provider.instanceId === instanceId);
   const openId = openSetupAgent(setup.queue, needsWork);
 
   // A chat banner's Set up opens this page to set up its agent; that waits for the agent's status.
   const bannerSetupStartedRef = useRef(false);
-  const bannerAgentListed = firstClass.some((provider) => provider.instanceId === setupInstanceId);
+  const bannerAgentListed = guided.some((provider) => provider.instanceId === setupInstanceId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the Set up a chat banner asked for once the agent's status has loaded
   useEffect(() => {
     if (bannerSetupStartedRef.current || setupInstanceId === undefined) return;
@@ -363,10 +369,11 @@ export function WelcomeAgentsSection({
 
   const rows = (
     <>
-      {firstClass.map((provider) => (
+      {guided.map((provider) => (
         <SetupAgentRow
           key={provider.instanceId}
           environmentId={environmentId}
+          environmentLabel={label}
           provider={provider}
           settings={settings}
           idleDetail={
@@ -394,7 +401,7 @@ export function WelcomeAgentsSection({
           settingsLink={(actionLabel) => settingsAction(provider, actionLabel)}
         />
       ))}
-      {found.map((provider) => (
+      {unguided.map((provider) => (
         <AgentRow
           key={provider.instanceId}
           provider={provider}

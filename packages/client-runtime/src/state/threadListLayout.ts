@@ -4,6 +4,7 @@ import {
   groupRowsEqual,
   type ThreadGroupRow,
   adjacentGroupMembers,
+  placePinnedGroups,
   threadGroupIcons,
   threadGroupCollapsed,
   threadGroups,
@@ -453,12 +454,15 @@ export function getThreadListOrderedSection(
   const visible = filterVisibleThreadListThreads(input.threads, {
     delegatedUnderParent: input.delegatedUnderParent,
   });
-  const threads = visible.filter(
-    (thread) =>
-      (input.role === undefined || threadListRole(thread) === input.role) &&
-      movableSection(thread, input) === input.section,
-  );
-  return orderSection(input, input.section, input.role, threads, visible);
+  const rows = { pinned: [] as EnvironmentThreadShell[], active: [] as EnvironmentThreadShell[] };
+  for (const thread of visible) {
+    if (input.role !== undefined && threadListRole(thread) !== input.role) continue;
+    const section = movableSection(thread, input);
+    if (section === "pinned" || section === "active") rows[section].push(thread);
+  }
+  // Unpinned members of a pinned group list under Pinned and hold no place of their own.
+  placePinnedGroups([...rows.pinned], rows.active);
+  return orderSection(input, input.section, input.role, rows[input.section], visible);
 }
 
 /** A run of rows that a move stays within. */
@@ -489,6 +493,7 @@ export function getThreadListMoveRuns(
     )
       rows[role][section].push(thread);
   }
+  placePinnedGroups([...rows.thread.pinned], rows.thread.active);
   return (["assistant", "thread"] as const).flatMap((role) =>
     (["pinned", "active"] as const).flatMap((section) => {
       const threads = rows[role][section];

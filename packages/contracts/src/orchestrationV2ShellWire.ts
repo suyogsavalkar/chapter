@@ -124,6 +124,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   threadRole: "keep",
   assistantCover: "keep",
   lastMessagePreview: "keep",
+  lastResultAt: "null",
   lastVisitedAt: "null",
   opens: "null",
   titleRegeneration: "null",
