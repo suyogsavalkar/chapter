@@ -123,6 +123,7 @@ export function AssistantHeartbeatSection(props: {
     thread,
     props.brainFolder,
   );
+  if (props.brainFolder === null && task === null) return null;
   // A paused heartbeat keeps its pace, which the switch above already shows as off.
   const preset = task && parseHeartbeatPreset({ enabled: true, schedule: task.schedule });
   const cadence =

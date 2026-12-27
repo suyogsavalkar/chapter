@@ -30,7 +30,6 @@ export {
   isDedicatedAssistantProject,
   parseAssistantRoleFromMarkdown,
   parseHeartbeatPreset,
-  seedAssistantBrainFiles,
 } from "@t3tools/shared/assistant-brain";
 export type {
   AssistantBrainFileKey,

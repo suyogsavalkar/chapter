@@ -4,6 +4,7 @@ import {
   type AssistantHeartbeatSchedule,
   buildAssistantHeartbeatUpsertInput,
   findAssistantHeartbeatTask,
+  isDedicatedAssistantProject,
   parseHeartbeatPreset,
 } from "@t3tools/client-runtime/assistant-brain";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -59,6 +60,9 @@ export function AssistantHeartbeatSection(props: {
   const [busy, setBusy] = useState(false);
 
   const task = query.data ? findAssistantHeartbeatTask(query.data.tasks, threadId) : null;
+  const ownsBrain =
+    isDedicatedAssistantProject(thread.projectId, thread.id) && thread.worktreePath === null;
+  if (!ownsBrain && task === null) return null;
   const preset = parseHeartbeatPreset(task);
   const runStatus = task ? reportedScheduledRunStatus(task) : "never";
   // Until the tasks load, a heartbeat that exists would look like none, and a save would replace it.
