@@ -2006,7 +2006,10 @@ it.effect.each(["full", "targeted"] as const)(
       const driver = yield* GitVcsDriver.makeVcsDriverShape();
       const { git, checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
       const nested = path.join(cwd, "nested");
-      yield* fs.writeFileString(path.join(cwd, ".git", "info", "exclude"), ".env\n*.log\n");
+      yield* fs.writeFileString(
+        path.join(cwd, ".git", "info", "exclude"),
+        ".env\n.gitconfig\n*.log\n",
+      );
       const deleted = path.join(cwd, "deleted.log");
       if (restore === "full") {
         // An older commit that untracked the file says nothing about the checkpoint.
@@ -2024,11 +2027,12 @@ it.effect.each(["full", "targeted"] as const)(
       }
       yield* fs.makeDirectory(nested);
       yield* fs.writeFileString(path.join(cwd, ".env"), "TOKEN\n");
+      yield* fs.writeFileString(path.join(cwd, ".gitconfig"), "[user]\n");
       yield* fs.writeFileString(path.join(nested, ".env"), "NESTED\n");
       yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
       yield* fs.writeFileString(path.join(cwd, "added.txt"), "turn\n");
       if (restore === "targeted") yield* fs.writeFileString(deleted, "turn\n");
-      yield* git(["add", "-f", ".env", "added.txt"]);
+      yield* git(["add", "-f", ".env", ".gitconfig", "added.txt"]);
       if (restore === "full") {
         // Left in place, the turn's own rules would expose the nested file to clean.
         yield* fs.writeFileString(path.join(nested, ".gitignore"), "!.env\n.gitignore\n");
@@ -2049,6 +2053,7 @@ it.effect.each(["full", "targeted"] as const)(
         );
       }
       assert.equal(yield* fs.readFileString(path.join(cwd, ".env")), "TOKEN\n");
+      assert.equal(yield* fs.readFileString(path.join(cwd, ".gitconfig")), "[user]\n");
       assert.isFalse(yield* fs.exists(path.join(cwd, "added.txt")));
       assert.isFalse(yield* fs.exists(deleted));
       assert.deepStrictEqual(yield* fs.readDirectory(nested), [".env"]);

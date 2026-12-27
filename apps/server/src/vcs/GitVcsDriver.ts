@@ -3661,7 +3661,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
       if (added.stdout.length > 0) {
         const ignored = yield* listIgnoredIndexPaths(operation, input.cwd, input.excludePaths);
         yield* streamLines(operation, input.cwd, addedArgs, (line) => {
-          if (ignored.has(line) && !/(?:^"?|\/)\.git[^/]*$/i.test(line)) stagedIgnored.add(line);
+          if (ignored.has(line) && !/(?:^"?|\/)\.gitignore"?$/i.test(line)) stagedIgnored.add(line);
         });
       }
       // A checkpoint's first parent is HEAD at capture. A file only that parent has was tracked but

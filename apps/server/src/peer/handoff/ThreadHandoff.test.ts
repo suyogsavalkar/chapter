@@ -21,7 +21,7 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { Project } from "@t3tools/contracts/project";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { TaskFolder } from "@t3tools/contracts/workspaceFolders";
 import { expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
@@ -329,6 +329,7 @@ const makeLaptop = (
   taskFolder?: TaskFolder,
   // Runs after each settle reads a thread's turns, before it acts on them.
   afterSettleReadsTurns?: Effect.Effect<void>,
+  timelineReads?: Ref.Ref<ReadonlyArray<number>>,
 ) =>
   Effect.gen(function* () {
     const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
@@ -399,7 +400,7 @@ const makeLaptop = (
             }),
           ).pipe(Layer.provide(HandoffGit.layer));
     const threadsHere =
-      afterSettleReadsTurns === undefined
+      afterSettleReadsTurns === undefined && timelineReads === undefined
         ? Layer.empty
         : Layer.effect(
             ThreadManagement.ThreadManagementService,
@@ -407,13 +408,25 @@ const makeLaptop = (
               const threads = yield* ThreadManagement.ThreadManagementService;
               return ThreadManagement.ThreadManagementService.of({
                 ...threads,
+                getTimelinePage: (id, options) =>
+                  threads
+                    .getTimelinePage(id, options)
+                    .pipe(
+                      Effect.tap(({ items }) =>
+                        timelineReads === undefined
+                          ? Effect.void
+                          : Ref.update(timelineReads, (reads) => [...reads, items.length]),
+                      ),
+                    ),
                 getThreadRecords: (id, kinds, options) => {
                   const read: ReadonlyArray<string> = kinds;
                   return threads
                     .getThreadRecords(id, kinds, options)
                     .pipe(
                       Effect.tap(() =>
-                        read.includes("runs") && read.includes("messages")
+                        afterSettleReadsTurns !== undefined &&
+                        read.includes("runs") &&
+                        read.includes("messages")
                           ? afterSettleReadsTurns
                           : Effect.void,
                       ),
@@ -836,6 +849,94 @@ it.live("a thread moves with the conversation it shows, across forks and rewinds
         reply,
       ]);
       expect(yield* moved(threadId)).toEqual(["user: BEFORE_FORK", reply]);
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("a long conversation is read only as far back as the move can carry it", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const { root, laptopRepo, boxRepo } = yield* makeRepos;
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const timelineReads = yield* Ref.make<ReadonlyArray<number>>([]);
+      const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+      const a = yield* makeLaptop(
+        laptopRepo,
+        turns,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        timelineReads,
+      );
+      yield* linkTo(a.links, b, "full-access");
+      yield* seedThread(a, laptopRepo);
+      const { turnItems, runs } = yield* a.orchestrator.getThreadProjection(threadId);
+      const replied = turnItems.find((item) => item.type === "assistant_message")!;
+      const now = yield* DateTime.now;
+      const count = 300;
+      const label = (index: number) => `LONG ${index} `;
+      yield* a.sink.write({
+        events: [
+          ...Array.from({ length: count }, (_, index) => ({
+            type: "turn-item.updated" as const,
+            id: EventId.make(`event:long:${index}`),
+            threadId,
+            occurredAt: now,
+            payload: {
+              ...replied,
+              id: TurnItemId.make(`turn-item:long:${index}`),
+              messageId: MessageId.make(`message:long:${index}`),
+              nativeItemRef: null,
+              ordinal: replied.ordinal + index + 1,
+              // Three bytes a character: the budget counts bytes, not characters.
+              text: label(index) + "結".repeat(20_000),
+            },
+          })),
+          {
+            type: "subagent.updated",
+            id: EventId.make("event:long:report"),
+            threadId,
+            occurredAt: now,
+            payload: {
+              id: NodeId.make("node:long:report"),
+              threadId,
+              runId: null,
+              parentNodeId: runs[0]!.rootNodeId!,
+              origin: "provider_native",
+              createdBy: "agent",
+              driver: ProviderDriverKind.make("codex"),
+              providerInstanceId: modelSelection.instanceId,
+              providerThreadId: null,
+              childThreadId: null,
+              nativeTaskRef: null,
+              prompt: "Check the log",
+              title: null,
+              model: null,
+              status: "completed",
+              result: "LONG_REPORT",
+              startedAt: null,
+              completedAt: now,
+              updatedAt: now,
+            },
+          },
+        ],
+      });
+
+      const handoff = yield* a.handoff.start({ threadId, environmentId: box.environmentId });
+      if (handoff.state !== "departed") return yield* Effect.die("the thread did not move");
+      const { messages } = yield* idle(b.orchestrator, handoff.threadId);
+      const imported = messages.filter((message) => message.runId === null);
+      expect(imported.some((message) => message.text.includes("LONG_REPORT"))).toBe(true);
+      const carried = imported.flatMap((message) => /^LONG \d+ /.exec(message.text)?.[0] ?? []);
+      // About 60 KB each, so 69 fit in 4 MiB beside the report.
+      expect(carried).toEqual(Array.from({ length: 69 }, (_, index) => label(count - 69 + index)));
+      const reads = yield* Ref.get(timelineReads);
+      expect(Math.max(...reads)).toBeLessThanOrEqual(50);
+      expect(reads.reduce((sum, items) => sum + items, 0)).toBeLessThan(count / 2);
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );

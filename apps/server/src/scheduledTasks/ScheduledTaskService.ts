@@ -64,6 +64,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
@@ -1148,6 +1149,19 @@ export const layer = Layer.effect(
       ),
     );
 
+    // A task whose run opened a deleted thread stays, but its outcome watch cannot read that
+    // thread. The deletion cancelled the run, so record that and end the watch in one write:
+    // after a restart, a resumed watch can get here before the deletion's queued cleanup.
+    const cancelPendingOutcomes = (pending: Statement.Fragment) => sql`
+      UPDATE scheduled_tasks
+      SET last_run_error = CASE last_run_status
+            WHEN 'succeeded' THEN ${UNSUCCESSFUL_RUN_ERRORS.cancelled} ELSE last_run_error END,
+          last_run_status = 'failed', last_run_queued = 0,
+          pending_outcome_thread_id = NULL, pending_outcome_message_id = NULL
+      WHERE ${pending}
+      RETURNING task_id
+    `;
+
     // A dispatch is recorded once accepted; the turn can still fail, so follow it (from the
     // pending_outcome columns again after a restart). A one-time task whose turn completed at
     // or after its runAt is spent, so it is removed; its thread stays. A paused task always
@@ -1165,7 +1179,17 @@ export const layer = Layer.effect(
         RETURNING task_id
       `.pipe(Effect.flatMap((rows) => (rows.length > 0 ? notifyChanged : Effect.void)));
       const shell = yield* threadManagement.getThreadShell(threadId);
-      if (shell === null) return yield* finished;
+      if (shell === null) {
+        const cancelled = yield* cancelPendingOutcomes(sql`
+          task_id = ${taskId} AND pending_outcome_thread_id = ${threadId}
+          AND pending_outcome_message_id = ${messageId}
+          AND EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_threads
+            WHERE thread_id = ${threadId} AND deleted_at IS NOT NULL
+          )
+        `);
+        return yield* cancelled.length > 0 ? notifyChanged : finished;
+      }
       const thread = { projectId: shell.projectId, threadId };
       const readMessageRunId = threadManagement
         .getProjectThreadRecords(thread, ["messages"], { messageIds: [messageId] })
@@ -2682,17 +2706,9 @@ export const layer = Layer.effect(
             const removed = yield* sql<{ task_id: ScheduledTaskId }>`
             DELETE FROM scheduled_tasks WHERE thread_id = ${threadId} RETURNING task_id
           `;
-            // A task whose run opened this thread stays, but its outcome watch cannot read a
-            // deleted thread. The deletion cancelled the run, so record that here.
-            const cancelled = yield* sql`
-            UPDATE scheduled_tasks
-            SET last_run_error = CASE last_run_status
-                  WHEN 'succeeded' THEN ${UNSUCCESSFUL_RUN_ERRORS.cancelled} ELSE last_run_error END,
-                last_run_status = 'failed', last_run_queued = 0,
-                pending_outcome_thread_id = NULL, pending_outcome_message_id = NULL
-            WHERE pending_outcome_thread_id = ${threadId}
-            RETURNING task_id
-          `;
+            const cancelled = yield* cancelPendingOutcomes(
+              sql`pending_outcome_thread_id = ${threadId}`,
+            );
             return { removed, cancelled };
           }),
         )
