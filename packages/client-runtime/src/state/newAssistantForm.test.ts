@@ -6,7 +6,10 @@ import { suggestAssistantCover } from "@t3tools/shared/assistantCover";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  EMPTY_NEW_ASSISTANT_FORM,
+  NEW_ASSISTANT_HEARTBEAT_OPTIONS,
   type NewAssistantModel,
+  newAssistantBrainInput,
   newAssistantCoverInput,
   newAssistantLook,
   newAssistantProviders,
@@ -109,5 +112,29 @@ describe("new assistant form", () => {
       assistantCover: suggestAssistantCover("Editor"),
     });
     expect(newAssistantCoverInput(form, {})).toEqual({});
+  });
+
+  it("sends the role, goal and heartbeat only to a server that uses them", () => {
+    const form = {
+      ...EMPTY_NEW_ASSISTANT_FORM,
+      name: "Product Manager",
+      instructions: " Grow trials ",
+    };
+    expect(newAssistantBrainInput(form, { assistantBrain: true })).toEqual({
+      role: "Product",
+      instructions: "Grow trials",
+      heartbeatEveryMs: 2_700_000,
+    });
+    expect(
+      newAssistantBrainInput({ ...form, heartbeatEveryMs: null }, { assistantBrain: true }),
+    ).toMatchObject({ heartbeatEveryMs: null });
+    expect(newAssistantBrainInput(form, {})).toEqual({});
+  });
+
+  it("offers one way to turn a new assistant's heartbeat off", () => {
+    // A daily heartbeat has no interval to send, so listing it here would create none.
+    expect(
+      NEW_ASSISTANT_HEARTBEAT_OPTIONS.filter(({ heartbeatEveryMs }) => heartbeatEveryMs === null),
+    ).toEqual([{ preset: "off", heartbeatEveryMs: null }]);
   });
 });

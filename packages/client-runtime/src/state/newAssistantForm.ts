@@ -9,8 +9,13 @@ import {
   type AssistantCoverRole,
   assistantCoverRole,
 } from "@t3tools/shared/assistantCover";
+import {
+  ASSISTANT_HEARTBEAT_OPTIONS,
+  type AssistantHeartbeatPreset,
+} from "@t3tools/shared/assistant-brain";
 import { isRuntimeModelDefaultAlias, resolveSelectableModel } from "@t3tools/shared/model";
 
+import { canUseAssistantBrain } from "../assistantBrain.ts";
 import { canEditAssistantCover } from "../assistantCover.ts";
 import { isProviderSnapshotPickerReady } from "./providerInstanceDisplay.ts";
 
@@ -26,6 +31,8 @@ export interface NewAssistantForm {
   /** A model of `provider`. Null leaves the model to Chapter. */
   readonly model: string | null;
   readonly instructions: string;
+  /** How often the assistant wakes up to work on its own. Null is off. */
+  readonly heartbeatEveryMs: number | null;
 }
 
 export const EMPTY_NEW_ASSISTANT_FORM: NewAssistantForm = {
@@ -34,7 +41,20 @@ export const EMPTY_NEW_ASSISTANT_FORM: NewAssistantForm = {
   provider: null,
   model: null,
   instructions: "",
+  heartbeatEveryMs: 45 * 60_000,
 };
+
+interface NewAssistantHeartbeatOption {
+  readonly preset: AssistantHeartbeatPreset;
+  readonly heartbeatEveryMs: number | null;
+}
+
+/** The heartbeats to offer for a new assistant. A daily one can be picked once it exists. */
+export const NEW_ASSISTANT_HEARTBEAT_OPTIONS =
+  ASSISTANT_HEARTBEAT_OPTIONS.flatMap<NewAssistantHeartbeatOption>(({ preset, schedule }) => {
+    if (schedule === null) return [{ preset, heartbeatEveryMs: null }];
+    return schedule.type === "interval" ? [{ preset, heartbeatEveryMs: schedule.everyMs }] : [];
+  });
 
 export interface NewAssistantModel {
   readonly slug: string;
@@ -157,3 +177,23 @@ export const newAssistantCoverInput = (
   capabilities: Pick<ExecutionEnvironmentCapabilities, "assistantCovers"> | null | undefined,
 ): { readonly assistantCover?: AssistantCover } =>
   canEditAssistantCover(capabilities) ? { assistantCover: newAssistantCover(form) } : {};
+
+/**
+ * The role, goal and heartbeat to create the assistant with, left out for a server that would drop
+ * them. They reach only an assistant with a folder of its own, not one started in a project.
+ */
+export const newAssistantBrainInput = (
+  form: Pick<NewAssistantForm, "look" | "name" | "instructions" | "heartbeatEveryMs">,
+  capabilities: Pick<ExecutionEnvironmentCapabilities, "assistantBrain"> | null | undefined,
+): {
+  readonly role?: AssistantCoverRole;
+  readonly instructions?: string;
+  readonly heartbeatEveryMs?: number | null;
+} =>
+  canUseAssistantBrain(capabilities)
+    ? {
+        role: newAssistantLook(form),
+        instructions: form.instructions.trim(),
+        heartbeatEveryMs: form.heartbeatEveryMs,
+      }
+    : {};

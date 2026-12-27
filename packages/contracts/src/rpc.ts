@@ -556,6 +556,7 @@ export const WS_METHODS = {
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
   threadsCreateAssistant: "threads.createAssistant",
+  threadsInitializeAssistantBrain: "threads.initializeAssistantBrain",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1914,7 +1915,26 @@ const WsThreadsMoveWorkspaceRpc = Rpc.make(WS_METHODS.threadsMoveWorkspace, {
 
 const WsThreadsCreateAssistantRpc = Rpc.make(WS_METHODS.threadsCreateAssistant, {
   payload: OrchestrationV2CreateAssistantInput,
-  success: Schema.Struct({ projectId: ProjectId }),
+  success: Schema.Struct({
+    projectId: ProjectId,
+    /** Why the heartbeat asked for is not running. The assistant exists and works without it. */
+    heartbeatError: Schema.optional(Schema.String),
+  }),
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+/** Adds the brain files that are missing from an assistant's own folder, and changes no other. */
+const WsThreadsInitializeAssistantBrainRpc = Rpc.make(WS_METHODS.threadsInitializeAssistantBrain, {
+  payload: Schema.Struct({
+    threadId: ThreadId,
+    /** Absent keeps the role its ROLE.md names, or else follows its name. */
+    role: Schema.optional(TrimmedNonEmptyString),
+    instructions: Schema.optional(Schema.String),
+  }),
+  success: Schema.Struct({
+    created: Schema.Array(Schema.String),
+    existing: Schema.Array(Schema.String),
+  }),
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
@@ -2991,6 +3011,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
   WsThreadsCreateAssistantRpc,
+  WsThreadsInitializeAssistantBrainRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,

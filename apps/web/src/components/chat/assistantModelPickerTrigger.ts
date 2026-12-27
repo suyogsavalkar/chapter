@@ -11,7 +11,7 @@ const findTrigger = (ownerDocument: Document) =>
 
 const SHOW_DETAILS_EVENT = "assistant-show-details";
 
-/** A ref for the open cover editor: `showDetails` runs when the picker behind it is asked for. */
+/** A ref for the open editor of the details panel: `showDetails` runs when the picker behind it is asked for. */
 export function onAssistantDetailsRequested(showDetails: () => void) {
   return (editor: HTMLElement | null) => {
     if (!editor) return;
@@ -36,7 +36,7 @@ export function openAssistantModelPicker(
   // The panel may have been closed, so its trigger exists only after React commits.
   ownerWindow.requestAnimationFrame(() => {
     ownerWindow.document
-      .querySelector("[data-assistant-cover-editor]")
+      .querySelector("[data-assistant-editor]")
       ?.dispatchEvent(new Event(SHOW_DETAILS_EVENT));
     const trigger = findTrigger(ownerWindow.document);
     if (!trigger) return;

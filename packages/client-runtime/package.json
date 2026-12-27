@@ -22,6 +22,7 @@
     "./skip-mark": "./src/skipMark.ts",
     "./welcome-motion": "./src/welcomeMotion.ts",
     "./first-run-steps": "./src/firstRunSteps.ts",
+    "./assistant-brain": "./src/assistantBrain.ts",
     "./assistant-cover": "./src/assistantCover.ts",
     "./first-assistant": "./src/firstAssistant.ts",
     "./hsv-color": "./src/hsvColor.ts",

@@ -33,6 +33,7 @@ import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
 import { resolveTarget } from "../../../pullRequest/pullRequestTarget.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
+import { seedAssistantBrain } from "../../../project/assistantBrainWorkspace.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
@@ -42,6 +43,7 @@ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
+import { resolveAssistantRole } from "@t3tools/shared/assistantCover";
 import { firstListedModel, isModelHidden, replaceHiddenModel } from "@t3tools/shared/listedModels";
 import {
   automaticModelProviders,
@@ -756,6 +758,14 @@ const launchesThread = McpToolAccess.startsThreads(
             Effect.flatMap((folders) =>
               folders.ensureAssistantProject({ threadId, title: launchTitle }),
             ),
+            Effect.andThen(
+              seedAssistantBrain({
+                threadId,
+                name: launchTitle,
+                role: resolveAssistantRole(input.assistantRole, launchTitle),
+                instructions: input.message,
+              }),
+            ),
           )
         : Effect.void;
       const launchedFrom = McpInvocationContext.callerThread(scope);
@@ -805,7 +815,12 @@ const launchesThread = McpToolAccess.startsThreads(
         provisionFolder,
       ).pipe(
         Effect.mapError((error) => {
-          if (error._tag === "AttachmentClaimError" || error._tag === "AssistantProjectError") {
+          if (
+            error._tag === "AttachmentClaimError" ||
+            error._tag === "AssistantProjectError" ||
+            error._tag === "AssistantBrainSeedError" ||
+            error._tag === "AssistantBrainBlockedError"
+          ) {
             return new OrchestratorMcpFailure({
               code: "orchestration_error",
               message: error.message,

@@ -170,6 +170,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   assistantWorkspaces: Schema.optionalKey(Schema.Boolean),
   /** Stores `assistantCover`; older servers drop the field and still accept the command. */
   assistantCovers: Schema.optionalKey(Schema.Boolean),
+  /** Gives a new assistant its role, taste, playbook and journal files, and a heartbeat on request. */
+  assistantBrain: Schema.optionalKey(Schema.Boolean),
   threadProjectFromScratch: Schema.optionalKey(Schema.Boolean),
   threadTitleRegeneration: Schema.optionalKey(Schema.Boolean),
   threadVisitedTracking: Schema.optionalKey(Schema.Boolean),

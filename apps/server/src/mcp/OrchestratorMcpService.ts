@@ -80,6 +80,7 @@ import {
 } from "@t3tools/contracts/providerPolicy";
 import {
   type ScheduledTask,
+  scheduledTaskIdForCommand,
   type ScheduledTaskUpsertInput,
   scheduledTaskEffectiveSendMode,
   scheduledTaskThreadMode,
@@ -3065,7 +3066,7 @@ const make = Effect.gen(function* () {
       // A replayed key rewrites the task it created, which its user may since have raised or
       // rebound: that is an edit of the task as it now stands.
       if (commandId !== undefined) {
-        const replayedId = ScheduledTaskService.scheduledTaskIdForCommand(commandId);
+        const replayedId = scheduledTaskIdForCommand(commandId);
         const { tasks } = yield* scheduledTasks
           .list()
           .pipe(

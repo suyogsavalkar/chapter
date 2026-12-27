@@ -43,7 +43,11 @@ import {
 } from "@t3tools/contracts/orchestratorMcp";
 import type { Project } from "@t3tools/contracts/project";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ScheduledTask, ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
+import {
+  type ScheduledTask,
+  scheduledTaskIdForCommand,
+  type ScheduledTaskUpsertInput,
+} from "@t3tools/contracts/scheduledTask";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
@@ -3907,7 +3911,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                     : Ref.set(created, [
                         {
                           ...saved,
-                          id: ScheduledTaskService.scheduledTaskIdForCommand(input.commandId),
+                          id: scheduledTaskIdForCommand(input.commandId),
                         },
                       ]),
                 ),

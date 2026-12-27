@@ -119,6 +119,9 @@ export const ASSISTANT_COVER_STYLE_LABELS: Record<AssistantCoverStyle, CoverLabe
 
 /** The looks to pick from when an assistant is made. */
 export const ASSISTANT_COVER_ROLE_LABELS: Record<AssistantCoverRole, CoverLabel> = {
+  "Chief of Staff": msg({ context: "an assistant's job" })`Chief of Staff`,
+  Engineer: msg({ context: "an assistant's job, writing software" })`Engineer`,
+  Product: msg({ context: "an assistant's job, product management" })`Product`,
   "VC Scout": msg({ context: "an assistant's job" })`VC Scout`,
   Analyst: msg({ context: "an assistant's job" })`Analyst`,
   Editor: msg({ context: "an assistant's job, editing videos" })`Editor`,
@@ -129,6 +132,9 @@ export const ASSISTANT_COVER_ROLE_LABELS: Record<AssistantCoverRole, CoverLabel>
 
 /** The button that brings back the cover an assistant's name suggests. */
 export const ASSISTANT_COVER_RESET_LABELS: Record<AssistantCoverRole, CoverLabel> = {
+  "Chief of Staff": msg("Chief of Staff default"),
+  Engineer: msg("Engineer default"),
+  Product: msg("Product default"),
   "VC Scout": msg("VC Scout default"),
   Analyst: msg("Analyst default"),
   Editor: msg("Editor default"),
