@@ -5362,7 +5362,17 @@ describe("OrchestratorMcpService thread stop", () => {
               },
             }).pipe(Effect.asVoid),
           steerTurn: () => Effect.die("unused"),
-          interruptTurn: () => Effect.void,
+          interruptTurn: ({ providerThread, providerTurnId }) =>
+            Queue.offer(events, {
+              type: "turn.terminal",
+              driver,
+              providerThreadId: providerThread.id,
+              providerTurnId,
+              runOrdinal: 1,
+              status: "interrupted",
+              failure: null,
+              threadDisposition: "reusable",
+            }).pipe(Effect.asVoid),
           respondToRuntimeRequest: () => Effect.die("unused"),
           readThreadSnapshot: () => Effect.die("unused"),
           rollbackThread: () => Effect.die("unused"),
@@ -5702,6 +5712,42 @@ describe("OrchestratorMcpService thread stop", () => {
           Result.isFailure(reused) || texts.includes("Message B"),
           `Message B was neither refused nor delivered: ${JSON.stringify({ reused, texts })}`,
         );
+
+        const retry = service.sendToThread(client, {
+          threadId,
+          message: "Message A",
+          mode: "queue",
+          clientRequestId: "k1",
+        });
+        assert.include((yield* retry).next ?? "", "promote_to_steer");
+
+        // Stop holds the queue: A still waits, with no turn to promote it into.
+        const { runs } = yield* orchestrator.getThreadProjection(threadId);
+        yield* orchestrator.dispatch({
+          type: "run.interrupt",
+          commandId: CommandId.make("stop"),
+          threadId,
+          runId: runs[0]!.id,
+          holdQueue: true,
+        });
+        yield* worker.drain();
+        const held = yield* retry;
+        assert.equal(held.status, "queued");
+        assert.include(held.next ?? "", "no running turn can take it");
+        assert.notInclude(held.next ?? "", "promote_to_steer");
+
+        // The user resumes the queue, so A runs and has left it.
+        yield* orchestrator.dispatch({
+          type: "queue.resume",
+          commandId: CommandId.make("resume"),
+          threadId,
+        });
+        yield* worker.drain();
+        const ran = yield* retry;
+        assert.equal(ran.delivery, "queued");
+        assert.notEqual(ran.status, "queued");
+        assert.include(ran.next ?? "", "Already sent");
+        assert.notInclude(ran.next ?? "", "promote_to_steer");
       }).pipe(Effect.provide(layerTest));
     }),
   );

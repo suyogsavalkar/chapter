@@ -563,13 +563,16 @@ describe("AgentScope service", () => {
     }),
   );
 
-  it.effect("kills agents that ignore the shutdown stop, but not a terminal", () =>
+  it.effect.each([
+    { outcome: "times out", verbs: "timingOutVerbs" },
+    { outcome: "fails", verbs: "failingVerbs" },
+  ] as const)("kills agents, but not a terminal, when the shutdown stop $outcome", ({ verbs }) =>
     Effect.gen(function* () {
       const running = yield* Deferred.make<{
         readonly unit: string;
         readonly calls: ReadonlyArray<ReadonlyArray<string>>;
       }>();
-      const server = withFakeSystemd(({ scope, calls, timingOutVerbs }) =>
+      const server = withFakeSystemd(({ scope, calls, ...fake }) =>
         Effect.gen(function* () {
           const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
           yield* scope.wrap({
@@ -578,7 +581,7 @@ describe("AgentScope service", () => {
             name: "terminal",
             survivesRestart: true,
           });
-          timingOutVerbs.add("stop");
+          fake[verbs].add("stop");
           yield* Deferred.succeed(running, { unit: unitOf(agent), calls });
           return yield* Effect.never;
         }),

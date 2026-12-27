@@ -560,7 +560,8 @@ export const make = Effect.gen(function* () {
         timeout: SHUTDOWN_STOP_GRACE,
       })
       .pipe(Effect.option);
-    if (stopped._tag === "Some") return;
+    // Units that are already gone also fail the stop. Killing those does nothing.
+    if (stopped._tag === "Some" && stopped.value.code === 0) return;
     yield* run(systemctl, ["--user", "kill", "--signal=SIGKILL", ...units]);
   });
   if (found !== undefined) {

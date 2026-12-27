@@ -2147,10 +2147,14 @@ const withQueueSendNext = (name: string, input: unknown, value: unknown): unknow
   (value.delivery === "queued" || value.delivery === "started")
     ? {
         ...value,
-        next: orchestratorMcpQueueSendNext(value.delivery, {
-          threadId: valueText(input.threadId),
-          queuedRunId: valueText(value.runId),
-        }),
+        next: orchestratorMcpQueueSendNext(
+          // Cases that queue a message queue it behind a running turn.
+          { delivery: value.delivery, status: valueText(value.status), canSteer: true },
+          {
+            threadId: valueText(input.threadId),
+            queuedRunId: valueText(value.runId),
+          },
+        ),
       }
     : value;
 

@@ -745,18 +745,31 @@ export type OrchestratorMcpThreadSendInput = typeof OrchestratorMcpThreadSendInp
 /**
  * `next` for a `queue` send. Agents repeat the mode of their earlier sends, so the result is where
  * one that queued an urgent message can still deliver it, and where the habit is broken.
+ * `delivery` is how the message was first sent, so a retry needs the run's current `status` too.
  */
 export const orchestratorMcpQueueSendNext = (
-  delivery: string,
+  send: {
+    readonly delivery: string;
+    readonly status: string;
+    /** Whether another turn is running that a promotion could steer. */
+    readonly canSteer: boolean;
+  },
   promote: {
     readonly environmentId?: string;
     readonly threadId: string;
     readonly queuedRunId: string;
   },
-) =>
-  delivery === "queued"
+) => {
+  if (send.delivery === "started") {
+    return "The thread was idle, so this started at once and `queue` had no effect. Omit `mode` on your next message, unless it is later work: `queue` hides it from a running turn until that turn ends.";
+  }
+  if (send.delivery !== "queued" || send.status !== "queued") {
+    return "Already sent: this message has left the queue, and `status` is its turn's current state. Do not promote it or send it again.";
+  }
+  return send.canSteer
     ? `Not delivered yet: the thread is mid-turn and will finish that turn without seeing this. If the turn is waiting for it, or it changes or informs what the turn is doing (a go-ahead, a release, an answer, a contract, a correction), call \`t3_queue\` with ${JSON.stringify({ action: "promote_to_steer", ...promote })} now. Leave it queued only if it is separate, later work. Omit \`mode\` on your next message, so a running turn sees it, unless that one is later work too.`
-    : "The thread was idle, so this started at once and `queue` had no effect. Omit `mode` on your next message, unless it is later work: `queue` hides it from a running turn until that turn ends.";
+    : "Not delivered yet: this is queued, but no running turn can take it now, so it cannot be promoted. It starts when the queue moves on. If the thread was stopped, that can wait for the user. Do not send it again.";
+};
 
 export const OrchestratorMcpThreadSendResult = Schema.Struct({
   threadId: ThreadId,

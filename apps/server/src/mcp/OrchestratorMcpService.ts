@@ -4687,6 +4687,26 @@ const make = Effect.gen(function* () {
           `clientRequestId ${input.clientRequestId} was already used for a different message, so this message was not sent. Use a new clientRequestId.`,
         );
       }
+      // Fresh and result-asking sends always wait for their own turn, so nothing can deliver them sooner.
+      const hints =
+        input.mode === "queue" &&
+        !input.freshContext &&
+        input.outputSchema === undefined &&
+        input.threadId !== parent?.thread.id;
+      // A held queue stays queued with no turn to steer. The message is already sent, so a failed
+      // read only drops the hint's promotion.
+      const steerable =
+        hints && result.run.status === "queued"
+          ? yield* threadManagement
+              .getThreadRecords(input.threadId, ["runs", "providerTurns"], {
+                runStatuses: ["running"],
+                runningProviderTurnsOnly: true,
+              })
+              .pipe(
+                Effect.map(ThreadManagementService.latestSteerableRun),
+                Effect.orElseSucceed(() => undefined),
+              )
+          : undefined;
       return {
         threadId: input.threadId,
         link: threadLinkFor(scope, input.threadId, target.thread.title),
@@ -4696,17 +4716,21 @@ const make = Effect.gen(function* () {
         status: result.run.status,
         delivery: result.delivery,
         ...(result.read === undefined ? {} : { read: result.read }),
-        // Fresh and result-asking sends always wait for their own turn, so nothing can deliver them sooner.
-        ...(input.mode === "queue" &&
-        !input.freshContext &&
-        input.outputSchema === undefined &&
-        input.threadId !== parent?.thread.id
+        ...(hints
           ? {
-              next: orchestratorMcpQueueSendNext(result.delivery, {
-                ...(scope.client?.linked === true ? { environmentId: scope.environmentId } : {}),
-                threadId: input.threadId,
-                queuedRunId: result.run.id,
-              }),
+              next: orchestratorMcpQueueSendNext(
+                {
+                  delivery: result.delivery,
+                  status: result.run.status,
+                  // The queued run itself may have started since the send.
+                  canSteer: steerable !== undefined && steerable.id !== result.run.id,
+                },
+                {
+                  ...(scope.client?.linked === true ? { environmentId: scope.environmentId } : {}),
+                  threadId: input.threadId,
+                  queuedRunId: result.run.id,
+                },
+              ),
             }
           : {}),
       } satisfies OrchestratorMcpThreadSendResult;

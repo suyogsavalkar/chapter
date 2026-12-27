@@ -5,7 +5,7 @@ import { createNativeReviewDiffTheme, type NativeReviewDiffData } from "./native
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useNativeReviewDiffHighlighting } from "./useNativeReviewDiffHighlighting";
-import { buildNativeReviewTokensResetKey } from "./reviewDiffBridgeKeys";
+import { buildNativeReviewTokensResetKey, createReviewDiffHasher } from "./reviewDiffBridgeKeys";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 
 export function useNativeReviewDiffBridge(input: {
@@ -31,6 +31,7 @@ export function useNativeReviewDiffBridge(input: {
   const { nativeReviewDiffStyle } = useAppearanceCodeSurface();
   const { themeAppearance: scheme, themeId } = useAppearancePreferences();
   const appTheme = useUniwindTheme();
+  const [hashDiff] = useState(createReviewDiffHasher);
   const [surfaceGeneration, setSurfaceGeneration] = useState(0);
   const hasMountedContentRef = useRef(false);
   const [collapsedCommentIds, setCollapsedCommentIds] = useState<ReadonlySet<string>>(
@@ -58,11 +59,20 @@ export function useNativeReviewDiffBridge(input: {
         threadKey,
         sectionId,
         scheme,
-        diff,
+        diffHash: hashDiff(diff),
         fileCount: data.files.length,
         rowCount: data.rows.length,
       })}:${surfaceGeneration}`,
-    [data.files.length, data.rows.length, diff, scheme, sectionId, surfaceGeneration, threadKey],
+    [
+      data.files.length,
+      data.rows.length,
+      diff,
+      hashDiff,
+      scheme,
+      sectionId,
+      surfaceGeneration,
+      threadKey,
+    ],
   );
   const { acknowledgeTokenPatch, rejectTokenPatch, tokensPatchJson, updateVisibleRange } =
     useNativeReviewDiffHighlighting({
