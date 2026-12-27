@@ -5923,16 +5923,85 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
       });
 
       yield* tasks.setEnabled({ id: heartbeat!.id, enabled: false });
+      const tasteFile = path.join(workspaceRoot, "TASTE.md");
       yield* fileSystem.writeFileString(roleFile, "Mine now.");
-      yield* fileSystem.remove(path.join(workspaceRoot, "TASTE.md"));
+      yield* fileSystem.writeFileString(tasteFile, "No stock music.\n");
+      yield* fileSystem.remove(path.join(workspaceRoot, "PLAYBOOK.md"));
       yield* create(1_800_000);
       yield* seedAssistantBrainWorkspace({ workspaceRoot, name: "Maya" });
       assert.equal(yield* fileSystem.readFileString(roleFile), "Mine now.");
-      assert.isTrue(yield* fileSystem.exists(path.join(workspaceRoot, "TASTE.md")));
+      assert.equal(yield* fileSystem.readFileString(tasteFile), "No stock music.\n");
+      assert.isTrue(yield* fileSystem.exists(path.join(workspaceRoot, "PLAYBOOK.md")));
       assert.deepEqual(
         (yield* heartbeats).map(({ enabled, schedule }) => ({ enabled, schedule })),
         [{ enabled: false, schedule: { type: "interval", everyMs: 2_700_000 } }],
       );
+    }),
+  );
+
+  it.effect("wakes an assistant on request, and keeps one heartbeat through pauses and edits", () =>
+    Effect.gen(function* () {
+      const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const tasks = yield* ScheduledTaskService.ScheduledTaskService;
+      const threadId = ThreadId.make("assistant-woken");
+      yield* workspace.createAssistant({
+        ...assistantInput,
+        threadId,
+        heartbeatEveryMs: 2_700_000,
+      });
+      const heartbeats = tasks
+        .list()
+        .pipe(Effect.map((listed) => listed.tasks.filter((task) => task.threadId === threadId)));
+      const [heartbeat] = yield* heartbeats;
+      assert.include(heartbeat!.prompt, "<!-- chapter:assistant-heartbeat -->");
+
+      // Waking a paused assistant is one turn in its own chat, and does not resume the schedule.
+      yield* tasks.setEnabled({ id: heartbeat!.id, enabled: false });
+      const woken = yield* tasks.runNow({ id: heartbeat!.id });
+      assert.equal(woken.threadId, threadId);
+      assert.deepInclude(woken.task, {
+        enabled: false,
+        nextRunAt: null,
+        runCount: 1,
+        lastRunStatus: "succeeded",
+      });
+      const { messages } = yield* orchestrator.getThreadProjection(threadId);
+      assert.deepEqual(
+        messages.filter(({ role }) => role === "user").map(({ text }) => text),
+        [heartbeat!.prompt],
+      );
+
+      const resumed = yield* tasks.setEnabled({ id: heartbeat!.id, enabled: true });
+      assert.isNotNull(resumed.task.nextRunAt);
+      const schedule = { type: "interval", everyMs: 3_600_000 } as const;
+      // Clients leave sendMode out when they save a new cadence.
+      yield* tasks.upsert({
+        id: heartbeat!.id,
+        requireExisting: true,
+        title: heartbeat!.title,
+        prompt: heartbeat!.prompt,
+        enabled: true,
+        schedule,
+        projectId: heartbeat!.projectId,
+        threadId,
+        threadMode: "continue",
+        workspaceStrategy: heartbeat!.workspaceStrategy,
+        modelSelection,
+        runtimeMode: "auto-accept-edits",
+        interactionMode: "default",
+        creationSource: heartbeat!.creationSource,
+      });
+      const saved = yield* heartbeats;
+      assert.lengthOf(saved, 1);
+      assert.deepInclude(saved[0], {
+        id: heartbeat!.id,
+        enabled: true,
+        schedule,
+        sendMode: "queue",
+        runCount: 1,
+      });
+      assert.notEqual(saved[0]!.nextRunAt, resumed.task.nextRunAt);
     }),
   );
 

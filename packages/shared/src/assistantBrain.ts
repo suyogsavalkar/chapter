@@ -4,13 +4,7 @@ import * as DateTime from "effect/DateTime";
 
 import type { AssistantCoverRole } from "./assistantCover.ts";
 
-/** What an assistant knows, in files in its own folder that the user can read and edit. */
-export const ASSISTANT_BRAIN_FILE_NAMES = [
-  "ROLE.md",
-  "TASTE.md",
-  "PLAYBOOK.md",
-  "JOURNAL.md",
-] as const;
+const ASSISTANT_BRAIN_FILE_NAMES = ["ROLE.md", "TASTE.md", "PLAYBOOK.md", "JOURNAL.md"] as const;
 export type AssistantBrainFileName = (typeof ASSISTANT_BRAIN_FILE_NAMES)[number];
 
 /** The file a provider loads by itself. It tells the assistant to read the others. */
@@ -18,6 +12,7 @@ export const ASSISTANT_BRAIN_POINTER_FILE = "AGENTS.md";
 
 export type AssistantBrainFileKey = "role" | "taste" | "playbook" | "journal";
 
+/** What an assistant knows, in files in its own folder that the user can read and edit. */
 export const ASSISTANT_BRAIN_FILES = [
   {
     name: "ROLE.md",

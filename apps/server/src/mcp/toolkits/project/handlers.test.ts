@@ -9,6 +9,7 @@ import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestratio
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { ASSISTANT_ROLE_PROFILES } from "@t3tools/shared/assistant-brain";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -850,43 +851,75 @@ it.effect("an assistant launched without a project gets its own folder, once per
   ),
 );
 
-it.effect(
-  "an assistant launched by a thread leaves that thread's project and checkout behind",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
-        const callerProjectId = ProjectId.make("project:client-target");
-        const { modelSelection, call } = yield* clientLaunchHarness({
-          runtimeModeCeiling: "full-access",
-          launched,
-          callerThread: {
-            ...liveThreadShell(ThreadId.make("thread:bot"), {
-              runtimeMode: "full-access",
-              interactionMode: "default",
-              activeRunId: RunId.make("run:bot"),
-            }),
-            projectId: callerProjectId,
-            branch: "feature/bot",
-            worktreePath: "/worktrees/bot",
-          },
-        });
-        const launch = call("t3_thread_launch", {
-          title: "Maya",
+it.effect("an assistant hired by another gets its own folder and the files of its own role", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const callerProjectId = ProjectId.make("project:client-target");
+      const { modelSelection, built, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        callerThread: {
+          ...liveThreadShell(ThreadId.make("thread:chief-of-staff"), {
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            activeRunId: RunId.make("run:chief-of-staff"),
+          }),
+          projectId: callerProjectId,
+          branch: "feature/chief-of-staff",
+          worktreePath: "/worktrees/chief-of-staff",
+        },
+      });
+      const hire = (title: string) =>
+        call("t3_thread_launch", {
+          title,
           threadRole: "assistant",
           modelSelection,
-          clientRequestId: "maya",
+          clientRequestId: title,
         }).pipe(Effect.map((collected) => collected.at(-1)?.result));
 
-        const first = yield* launch;
-        expect(yield* launch).toEqual(first);
+      for (const [title, role] of [
+        ["Growth Engineer", "Engineer"],
+        ["Product Manager", "Product"],
+      ] as const) {
+        launched.length = 0;
+        const first = yield* hire(title);
+        expect(yield* hire(title)).toEqual(first);
         expect(launched).toHaveLength(2);
+        const projectId = ManagedProjectFolders.assistantProjectId(launched[0]!.threadId!);
         for (const input of launched) {
-          expect(input.projectId).toBe(ManagedProjectFolders.assistantProjectId(input.threadId!));
-          expect(input.workspaceStrategy).toEqual({ type: "root" });
+          expect(input).toMatchObject({ projectId, workspaceStrategy: { type: "root" } });
         }
-      }),
-    ),
+
+        const files = yield* Effect.gen(function* () {
+          const projects = yield* Project.ProjectService;
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { workspaceRoot } = Option.getOrThrow(yield* projects.getById(projectId));
+          return {
+            names: yield* fileSystem.readDirectory(workspaceRoot),
+            role: yield* fileSystem.readFileString(path.join(workspaceRoot, "ROLE.md")),
+            claude: yield* fileSystem.readFileString(path.join(workspaceRoot, "CLAUDE.md")),
+          };
+        }).pipe(Effect.provideContext(built));
+        expect(files.names.toSorted()).toEqual([
+          "AGENTS.md",
+          "CLAUDE.md",
+          "JOURNAL.md",
+          "PLAYBOOK.md",
+          "ROLE.md",
+          "TASTE.md",
+        ]);
+        expect(files.claude).toBe("@AGENTS.md\n");
+        expect(files.role).toContain(`# ${title}: ${role}`);
+        for (const action of ASSISTANT_ROLE_PROFILES[role].defaultAskFirst) {
+          expect(files.role).toContain(action);
+        }
+        // Its hirer's coordination duties stay with the hirer.
+        expect(files.role).not.toContain("Main Logistics Coordinator");
+      }
+    }),
+  ),
 );
 
 it.effect("an assistant that names no model starts with a provider that is ready to use", () =>

@@ -2,6 +2,7 @@ import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  ASSISTANT_BRAIN_FILES,
   ASSISTANT_HEARTBEAT_OPTIONS,
   ASSISTANT_ROLE_PROFILES,
   assistantHeartbeatTitle,
@@ -27,8 +28,7 @@ describe("assistant brain files", () => {
     expect(files["ROLE.md"].includes("t3_thread_send")).toBe(role === "Chief of Staff");
     expect(files["TASTE.md"]).toContain("[2026-12-26] [Active]");
     expect(files["JOURNAL.md"]).toContain("## 2026-12-26: Hired");
-    for (const name of ["ROLE.md", "TASTE.md", "PLAYBOOK.md", "JOURNAL.md"])
-      expect(files["AGENTS.md"]).toContain(name);
+    for (const { name } of ASSISTANT_BRAIN_FILES) expect(files["AGENTS.md"]).toContain(name);
   });
 
   it("writes the user's goal into the role file, and asks for one when it is blank", () => {
