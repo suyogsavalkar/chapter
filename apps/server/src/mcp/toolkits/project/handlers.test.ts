@@ -11,6 +11,7 @@ import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
@@ -825,6 +826,16 @@ it.effect("an assistant launched without a project gets its own folder, once per
         { type: "root" },
       ]);
 
+      const filesOf = (id: ProjectId) =>
+        Effect.gen(function* () {
+          const project = Option.getOrThrow(yield* (yield* Project.ProjectService).getById(id));
+          return yield* (yield* FileSystem.FileSystem).readDirectory(project.workspaceRoot);
+        }).pipe(Effect.provideContext(built));
+      expect(yield* filesOf(ownProjectId)).toEqual(
+        expect.arrayContaining(["AGENTS.md", "ROLE.md", "TASTE.md", "PLAYBOOK.md", "JOURNAL.md"]),
+      );
+
+      // This project's folder does not exist, so writing the files there would refuse the launch.
       expect(yield* launch({ projectId })).toMatchObject({ projectId });
       expect(yield* launch({ scratch: true })).toMatchObject({ code: "invalid_request" });
 

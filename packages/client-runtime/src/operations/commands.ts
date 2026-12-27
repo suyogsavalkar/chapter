@@ -621,6 +621,10 @@ export interface CreateAssistantInput extends ThreadCommandInput {
   readonly interactionMode: ProviderInteractionMode;
   /** Absent lets the server pick a cover from the title. */
   readonly assistantCover?: AssistantCover;
+  /** These three reach only an assistant that gets a folder of its own, not one in a project. */
+  readonly role?: string;
+  readonly instructions?: string;
+  readonly heartbeatEveryMs?: number | null;
 }
 
 export const createAssistant = Effect.fn("EnvironmentCommands.createAssistant")(function* (

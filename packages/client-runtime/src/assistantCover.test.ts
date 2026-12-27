@@ -20,6 +20,11 @@ describe("assistant covers", () => {
     ["Video editor", "Editor"],
     ["Maya", "General"],
     ["Discovery", "General"],
+    ["Chief of Staff", "Chief of Staff"],
+    ["Operations", "Chief of Staff"],
+    ["Staff Engineer", "Engineer"],
+    ["Product Manager", "Product"],
+    ["Community Manager", "Social"],
   ])("suggests a look for %s", (name, role) => {
     expect(assistantCoverRole(name)).toBe(role);
   });

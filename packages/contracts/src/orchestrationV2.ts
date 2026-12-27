@@ -4743,6 +4743,14 @@ export const OrchestrationV2CreateAssistantInput = Schema.Struct({
   interactionMode: ProviderInteractionMode,
   /** Absent picks a cover from the title. */
   assistantCover: Schema.optional(AssistantCover),
+  /** The job it is hired for. Absent, or a role this server does not know, follows the title. */
+  role: Schema.optional(TrimmedNonEmptyString),
+  /** What the user wants from it, written into its role file. */
+  instructions: Schema.optional(Schema.String),
+  /** How often it wakes up to work on its own. Null or absent leaves it waiting for messages. */
+  heartbeatEveryMs: Schema.optional(
+    Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(60_000))),
+  ),
 });
 export type OrchestrationV2CreateAssistantInput = typeof OrchestrationV2CreateAssistantInput.Type;
 

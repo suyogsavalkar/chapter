@@ -6,6 +6,12 @@ import type {
 import { managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import type { ThreadWorkspaceDestination } from "@t3tools/contracts/rpc";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import {
+  assistantHeartbeatCommandId,
+  assistantHeartbeatTitle,
+  buildAssistantHeartbeatPrompt,
+} from "@t3tools/shared/assistant-brain";
+import { resolveAssistantRole } from "@t3tools/shared/assistantCover";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Context from "effect/Context";
@@ -28,6 +34,7 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { isUnreachableFolder } from "../workspace/WorkspacePaths.ts";
+import { seedAssistantBrain } from "./assistantBrainWorkspace.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -412,6 +419,50 @@ const make = Effect.gen(function* () {
     (effect, input) => moves.withLock(input.threadId, effect),
   );
 
+  /**
+   * Schedules the assistant's own wake-ups. One that exists is left alone, so a retry never undoes
+   * a pause or an edit. The assistant works without it, so a failure is only logged.
+   */
+  const ensureAssistantHeartbeat = Effect.fn("ThreadWorkspaceService.ensureAssistantHeartbeat")(
+    function* (input: OrchestrationV2CreateAssistantInput, projectId: ProjectId) {
+      if (input.heartbeatEveryMs == null) return;
+      const commandId = assistantHeartbeatCommandId(input.threadId);
+      const existing = yield* scheduledTasks.find(
+        ScheduledTaskService.scheduledTaskIdForCommand(commandId),
+      );
+      if (existing !== null) return;
+      yield* scheduledTasks.upsert({
+        commandId,
+        title: assistantHeartbeatTitle(input.title),
+        prompt: buildAssistantHeartbeatPrompt({
+          name: input.title,
+          role: resolveAssistantRole(input.role, input.title),
+        }),
+        enabled: true,
+        schedule: { type: "interval", everyMs: input.heartbeatEveryMs },
+        projectId,
+        threadId: input.threadId,
+        threadMode: "continue",
+        sendMode: "queue",
+        workspaceStrategy: { type: "root" },
+        modelSelection: input.modelSelection,
+        runtimeMode: input.runtimeMode,
+        interactionMode: input.interactionMode,
+        createdBy: "user",
+        creationSource: input.creationSource,
+      });
+    },
+    (effect, input) =>
+      effect.pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not schedule the assistant's heartbeat.", {
+            threadId: input.threadId,
+            cause,
+          }),
+        ),
+      ),
+  );
+
   const createAssistant: ThreadWorkspaceService["Service"]["createAssistant"] = Effect.fn(
     "ThreadWorkspaceService.createAssistant",
   )(
@@ -426,8 +477,11 @@ const make = Effect.gen(function* () {
           existing.deletedAt === null &&
           existing.threadRole === "assistant" &&
           existing.projectId === ownProjectId
-        )
+        ) {
+          // The first attempt can have stopped between the thread and its heartbeat.
+          yield* ensureAssistantHeartbeat(input, ownProjectId);
           return { projectId: ownProjectId };
+        }
         return yield* new ThreadWorkspaceError({
           reason: "This id already belongs to another thread. Create the assistant again.",
         });
@@ -451,6 +505,18 @@ const make = Effect.gen(function* () {
       const { projectId } = yield* managedFolders
         .ensureAssistantProject({ threadId, title: input.title })
         .pipe(Effect.mapError((cause) => fail(cause.message)(cause)));
+      // Before the thread, so an assistant that exists always has its files.
+      yield* seedAssistantBrain({
+        projectId,
+        name: input.title,
+        role: input.role,
+        instructions: input.instructions,
+      }).pipe(
+        Effect.provideService(ProjectService.ProjectService, projects),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+        Effect.mapError((cause) => fail(cause.message)(cause)),
+      );
       yield* threads
         .dispatch({
           type: "thread.create",
@@ -469,6 +535,7 @@ const make = Effect.gen(function* () {
           worktreePath: null,
         })
         .pipe(Effect.mapError(workspaceFailure("Could not create the assistant.")));
+      yield* ensureAssistantHeartbeat(input, projectId);
       return { projectId };
     },
     // A client that disconnects must not leave a project without its assistant.

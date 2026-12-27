@@ -286,6 +286,7 @@ export const make = Effect.gen(function* () {
       assistantThreads: true,
       assistantWorkspaces: true,
       assistantCovers: true,
+      assistantBrain: true,
       threadProjectFromScratch: true,
       threadTitleRegeneration: true,
       commandOutputStreaming: true,

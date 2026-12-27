@@ -13,6 +13,27 @@ export const BEANIE_TONES = {
 } as const;
 
 const ROLE_COVERS = {
+  "Chief of Staff": {
+    gear: "readers",
+    tone: BEANIE_TONES.Ocean,
+    background: "cobalt",
+    style: "poster",
+    hat: true,
+  },
+  Engineer: {
+    gear: "studio",
+    tone: BEANIE_TONES.Pine,
+    background: "spruce",
+    style: "heavy",
+    hat: true,
+  },
+  Product: {
+    gear: "scout",
+    tone: BEANIE_TONES.Iris,
+    background: "plum",
+    style: "poster",
+    hat: true,
+  },
   "VC Scout": {
     gear: "scout",
     tone: BEANIE_TONES.Ember,
@@ -61,11 +82,14 @@ export type AssistantCoverRole = keyof typeof ROLE_COVERS;
 
 /** Every suggested look, in the order pickers list them. */
 export const ASSISTANT_COVER_ROLES = [
-  "VC Scout",
-  "Analyst",
-  "Editor",
+  "Chief of Staff",
+  "Engineer",
+  "Product",
   "Social",
+  "Editor",
   "Research",
+  "Analyst",
+  "VC Scout",
   "General",
 ] as const satisfies ReadonlyArray<AssistantCoverRole>;
 
@@ -73,6 +97,11 @@ export const assistantCoverForRole = (role: AssistantCoverRole): AssistantCover 
   ROLE_COVERS[role];
 
 const ROLE_WORDS: ReadonlyArray<readonly [AssistantCoverRole, RegExp]> = [
+  [
+    "Engineer",
+    /^(engineers?|engineering|dev|devs|devops|developers?|coders?|coding|frontend|backend|fullstack|infra|sre|architects?|software|tech)$/,
+  ],
+  ["Product", /^(products?|pm|roadmaps?|growth|design|designer|ux|strategy)$/],
   ["VC Scout", /^(vcs?|scout|scouting|venture|ventures|investors?|funds?|fundrais\w*)$/],
   [
     "Analyst",
@@ -86,17 +115,28 @@ const ROLE_WORDS: ReadonlyArray<readonly [AssistantCoverRole, RegExp]> = [
   ["Research", /^(research|researcher|researching|papers?|literature|stud(y|ies)|science)$/],
 ];
 
+/** These also describe rank within another job, so they count only when nothing names that job. */
+const CHIEF_OF_STAFF_WORDS =
+  /^(chief|staff|ops|operations|logistics|coordinator|ea|executive|manager|founder|inbox)$/;
+
 /**
  * The role an assistant's name describes. The last word that names one wins, since that is the
- * job: a "Fund Analyst" is an analyst and "Market Research" is research.
+ * job: a "Fund Analyst" is an analyst and "Market Research" is research. A "Product Manager" works
+ * on the product.
  */
 export function assistantCoverRole(name: string): AssistantCoverRole {
   let role: AssistantCoverRole = "General";
   for (const word of name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
-    role = ROLE_WORDS.find(([, pattern]) => pattern.test(word))?.[0] ?? role;
+    role =
+      ROLE_WORDS.find(([, pattern]) => pattern.test(word))?.[0] ??
+      (role === "General" && CHIEF_OF_STAFF_WORDS.test(word) ? "Chief of Staff" : role);
   }
   return role;
 }
+
+/** The role picked for an assistant, or the one its name describes when none known was picked. */
+export const resolveAssistantRole = (role: string | undefined, name: string): AssistantCoverRole =>
+  ASSISTANT_COVER_ROLES.find((known) => known === role) ?? assistantCoverRole(name);
 
 /** The cover an assistant starts with. Its lettering follows the name, so none is stored. */
 export function suggestAssistantCover(name: string): AssistantCover {

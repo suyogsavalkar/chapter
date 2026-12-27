@@ -33,6 +33,7 @@ import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
 import { resolveTarget } from "../../../pullRequest/pullRequestTarget.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
+import { seedAssistantBrain } from "../../../project/assistantBrainWorkspace.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
@@ -756,6 +757,9 @@ const launchesThread = McpToolAccess.startsThreads(
             Effect.flatMap((folders) =>
               folders.ensureAssistantProject({ threadId, title: launchTitle }),
             ),
+            Effect.andThen((created) =>
+              seedAssistantBrain({ projectId: created.projectId, name: launchTitle }),
+            ),
           )
         : Effect.void;
       const launchedFrom = McpInvocationContext.callerThread(scope);
@@ -805,7 +809,11 @@ const launchesThread = McpToolAccess.startsThreads(
         provisionFolder,
       ).pipe(
         Effect.mapError((error) => {
-          if (error._tag === "AttachmentClaimError" || error._tag === "AssistantProjectError") {
+          if (
+            error._tag === "AttachmentClaimError" ||
+            error._tag === "AssistantProjectError" ||
+            error._tag === "AssistantBrainSeedError"
+          ) {
             return new OrchestratorMcpFailure({
               code: "orchestration_error",
               message: error.message,
