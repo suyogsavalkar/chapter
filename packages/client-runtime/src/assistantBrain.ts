@@ -19,10 +19,6 @@ import { msg, type Msg } from "gt-i18n";
 export {
   ASSISTANT_BRAIN_FILES,
   ASSISTANT_HEARTBEAT_OPTIONS,
-  ASSISTANT_ROLE_PROFILES,
-  assistantHeartbeatTitle,
-  buildAssistantHeartbeatPrompt,
-  isAssistantHeartbeatTask,
   parseHeartbeatPreset,
   seedAssistantBrainFiles,
 } from "@t3tools/shared/assistant-brain";
