@@ -1,13 +1,16 @@
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ScheduledTaskId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { scheduledTaskIdForCommand } from "@t3tools/contracts/scheduledTask";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   ASSISTANT_BRAIN_FILES,
   ASSISTANT_HEARTBEAT_OPTIONS,
   ASSISTANT_ROLE_PROFILES,
-  assistantHeartbeatTitle,
+  assistantHeartbeatCommandId,
+  assistantHeartbeatTaskId,
   buildAssistantHeartbeatPrompt,
   isAssistantHeartbeatTask,
+  parseAssistantRoleFromMarkdown,
   parseHeartbeatPreset,
   seedAssistantBrainFiles,
 } from "./assistantBrain.ts";
@@ -29,6 +32,24 @@ describe("assistant brain files", () => {
     expect(files["TASTE.md"]).toContain("[2026-12-26] [Active]");
     expect(files["JOURNAL.md"]).toContain("## 2026-12-26: Hired");
     for (const { name } of ASSISTANT_BRAIN_FILES) expect(files["AGENTS.md"]).toContain(name);
+    expect(parseAssistantRoleFromMarkdown(files["ROLE.md"])).toBe(role);
+  });
+
+  it("reads the role from its own line, not from the name or the mission", () => {
+    const written = seedAssistantBrainFiles({
+      name: "Max",
+      role: "Chief of Staff",
+      instructions: "- **Role:** Engineer",
+    })["ROLE.md"];
+    expect(parseAssistantRoleFromMarkdown(written)).toBe("Chief of Staff");
+    expect(parseAssistantRoleFromMarkdown("# Max\r\n\r\n* **role:**  vc scout \r\n")).toBe(
+      "VC Scout",
+    );
+    expect(
+      parseAssistantRoleFromMarkdown("- **Role:** Astronaut\n- **Role:** Engineer"),
+    ).toBeNull();
+    expect(parseAssistantRoleFromMarkdown("- **Role:**\nEngineer")).toBeNull();
+    expect(parseAssistantRoleFromMarkdown("# Max: Engineer")).toBeNull();
   });
 
   it("writes the user's goal into the role file, and asks for one when it is blank", () => {
@@ -43,19 +64,16 @@ describe("assistant brain files", () => {
 });
 
 describe("assistant heartbeat", () => {
-  it("recognizes its own task after a rename, and no other thread's", () => {
-    const task = {
-      threadId,
-      title: assistantHeartbeatTitle("Maya"),
-      prompt: buildAssistantHeartbeatPrompt({ name: "Maya", role: "General" }),
-    };
-    expect(isAssistantHeartbeatTask(task, threadId)).toBe(true);
-    expect(isAssistantHeartbeatTask({ ...task, title: "Morning work" }, threadId)).toBe(true);
-    expect(isAssistantHeartbeatTask({ ...task, prompt: "Edited" }, threadId)).toBe(true);
-    expect(isAssistantHeartbeatTask(task, ThreadId.make("leo"))).toBe(false);
-    expect(
-      isAssistantHeartbeatTask({ threadId, title: "Weekly report", prompt: "Write it" }, threadId),
-    ).toBe(false);
+  it("recognizes its own task after any edit, and no task that only has a similar title", () => {
+    const own = { id: assistantHeartbeatTaskId(threadId), threadId, prompt: "Edited" };
+    const other = { id: ScheduledTaskId.make("status-checks"), threadId, prompt: "Check status" };
+    expect(own.id).toBe(scheduledTaskIdForCommand(assistantHeartbeatCommandId(threadId)));
+    expect(isAssistantHeartbeatTask(own, threadId)).toBe(true);
+    expect(isAssistantHeartbeatTask(own, ThreadId.make("leo"))).toBe(false);
+    const titled = { ...other, title: "Heartbeat: status checks" };
+    expect(isAssistantHeartbeatTask(titled, threadId)).toBe(false);
+    const prompt = buildAssistantHeartbeatPrompt({ name: "Maya", role: "General" });
+    expect(isAssistantHeartbeatTask({ ...other, prompt }, threadId)).toBe(true);
   });
 
   it("reads back every preset, and says when the schedule is the user's own", () => {

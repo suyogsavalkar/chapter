@@ -43,6 +43,7 @@ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
+import { resolveAssistantRole } from "@t3tools/shared/assistantCover";
 import { firstListedModel, isModelHidden, replaceHiddenModel } from "@t3tools/shared/listedModels";
 import {
   automaticModelProviders,
@@ -757,8 +758,13 @@ const launchesThread = McpToolAccess.startsThreads(
             Effect.flatMap((folders) =>
               folders.ensureAssistantProject({ threadId, title: launchTitle }),
             ),
-            Effect.andThen((created) =>
-              seedAssistantBrain({ projectId: created.projectId, name: launchTitle }),
+            Effect.andThen(
+              seedAssistantBrain({
+                threadId,
+                name: launchTitle,
+                role: resolveAssistantRole(input.assistantRole, launchTitle),
+                instructions: input.message,
+              }),
             ),
           )
         : Effect.void;
@@ -812,7 +818,8 @@ const launchesThread = McpToolAccess.startsThreads(
           if (
             error._tag === "AttachmentClaimError" ||
             error._tag === "AssistantProjectError" ||
-            error._tag === "AssistantBrainSeedError"
+            error._tag === "AssistantBrainSeedError" ||
+            error._tag === "AssistantBrainBlockedError"
           ) {
             return new OrchestratorMcpFailure({
               code: "orchestration_error",

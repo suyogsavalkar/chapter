@@ -8,6 +8,7 @@ import type { ThreadWorkspaceDestination } from "@t3tools/contracts/rpc";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
   assistantHeartbeatCommandId,
+  assistantHeartbeatTaskId,
   assistantHeartbeatTitle,
   buildAssistantHeartbeatPrompt,
 } from "@t3tools/shared/assistant-brain";
@@ -34,7 +35,11 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { isUnreachableFolder } from "../workspace/WorkspacePaths.ts";
-import { seedAssistantBrain } from "./assistantBrainWorkspace.ts";
+import {
+  type AssistantBrainInput,
+  type AssistantBrainSeedResult,
+  seedAssistantBrain,
+} from "./assistantBrainWorkspace.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -84,11 +89,24 @@ export class ThreadWorkspaceService extends Context.Service<
     /**
      * Creates an assistant in a folder of its own, without a project to pick. Repeating a call
      * with the same `threadId` returns the assistant the first one made; an id that belongs to
-     * any other thread is refused.
+     * any other thread is refused. `heartbeatError` is set when it was created without the
+     * heartbeat that was asked for.
      */
     readonly createAssistant: (
       input: OrchestrationV2CreateAssistantInput,
-    ) => Effect.Effect<{ readonly projectId: ProjectId }, ThreadWorkspaceError>;
+    ) => Effect.Effect<
+      { readonly projectId: ProjectId; readonly heartbeatError?: string },
+      ThreadWorkspaceError
+    >;
+    /**
+     * Adds the brain files an assistant is missing. Only for one that works in the folder Chapter
+     * made for it: the files would otherwise land in a repository other threads share.
+     */
+    readonly initializeAssistantBrain: (input: {
+      readonly threadId: ThreadId;
+      readonly role?: string | undefined;
+      readonly instructions?: string | undefined;
+    }) => Effect.Effect<AssistantBrainSeedResult, ThreadWorkspaceError>;
   }
 >()("t3/project/ThreadWorkspaceService") {}
 
@@ -421,18 +439,15 @@ const make = Effect.gen(function* () {
 
   /**
    * Schedules the assistant's own wake-ups. One that exists is left alone, so a retry never undoes
-   * a pause or an edit. The assistant works without it, so a failure is only logged.
+   * a pause or an edit. The assistant works without it, so a failure is returned, not raised.
    */
   const ensureAssistantHeartbeat = Effect.fn("ThreadWorkspaceService.ensureAssistantHeartbeat")(
     function* (input: OrchestrationV2CreateAssistantInput, projectId: ProjectId) {
-      if (input.heartbeatEveryMs == null) return;
-      const commandId = assistantHeartbeatCommandId(input.threadId);
-      const existing = yield* scheduledTasks.find(
-        ScheduledTaskService.scheduledTaskIdForCommand(commandId),
-      );
-      if (existing !== null) return;
+      if (input.heartbeatEveryMs == null) return {};
+      const existing = yield* scheduledTasks.find(assistantHeartbeatTaskId(input.threadId));
+      if (existing !== null) return {};
       yield* scheduledTasks.upsert({
-        commandId,
+        commandId: assistantHeartbeatCommandId(input.threadId),
         title: assistantHeartbeatTitle(input.title),
         prompt: buildAssistantHeartbeatPrompt({
           name: input.title,
@@ -451,6 +466,7 @@ const make = Effect.gen(function* () {
         createdBy: "user",
         creationSource: input.creationSource,
       });
+      return {};
     },
     (effect, input) =>
       effect.pipe(
@@ -458,10 +474,18 @@ const make = Effect.gen(function* () {
           Effect.logWarning("Could not schedule the assistant's heartbeat.", {
             threadId: input.threadId,
             cause,
-          }),
+          }).pipe(Effect.as({ heartbeatError: cause.message })),
         ),
       ),
   );
+
+  const seedBrain = (input: AssistantBrainInput & { readonly threadId: ThreadId }) =>
+    seedAssistantBrain(input).pipe(
+      Effect.provideService(ManagedProjectFolders.ManagedProjectFolders, managedFolders),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.mapError((cause) => fail(cause.message)(cause)),
+    );
 
   const createAssistant: ThreadWorkspaceService["Service"]["createAssistant"] = Effect.fn(
     "ThreadWorkspaceService.createAssistant",
@@ -469,6 +493,12 @@ const make = Effect.gen(function* () {
     function* (input) {
       const { threadId } = input;
       const ownProjectId = ManagedProjectFolders.assistantProjectId(threadId);
+      const brain = {
+        threadId,
+        name: input.title,
+        role: input.role,
+        instructions: input.instructions,
+      };
       const existing = yield* projections
         .findThread(threadId)
         .pipe(Effect.mapError(fail("Could not read the thread.")));
@@ -478,9 +508,12 @@ const make = Effect.gen(function* () {
           existing.threadRole === "assistant" &&
           existing.projectId === ownProjectId
         ) {
-          // The first attempt can have stopped between the thread and its heartbeat.
-          yield* ensureAssistantHeartbeat(input, ownProjectId);
-          return { projectId: ownProjectId };
+          // The first attempt can have stopped before its heartbeat, or a file can be gone since.
+          yield* seedBrain(brain);
+          return {
+            projectId: ownProjectId,
+            ...(yield* ensureAssistantHeartbeat(input, ownProjectId)),
+          };
         }
         return yield* new ThreadWorkspaceError({
           reason: "This id already belongs to another thread. Create the assistant again.",
@@ -506,17 +539,7 @@ const make = Effect.gen(function* () {
         .ensureAssistantProject({ threadId, title: input.title })
         .pipe(Effect.mapError((cause) => fail(cause.message)(cause)));
       // Before the thread, so an assistant that exists always has its files.
-      yield* seedAssistantBrain({
-        projectId,
-        name: input.title,
-        role: input.role,
-        instructions: input.instructions,
-      }).pipe(
-        Effect.provideService(ProjectService.ProjectService, projects),
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-        Effect.mapError((cause) => fail(cause.message)(cause)),
-      );
+      yield* seedBrain(brain);
       yield* threads
         .dispatch({
           type: "thread.create",
@@ -535,14 +558,47 @@ const make = Effect.gen(function* () {
           worktreePath: null,
         })
         .pipe(Effect.mapError(workspaceFailure("Could not create the assistant.")));
-      yield* ensureAssistantHeartbeat(input, projectId);
-      return { projectId };
+      return { projectId, ...(yield* ensureAssistantHeartbeat(input, projectId)) };
     },
     // A client that disconnects must not leave a project without its assistant.
     (effect, input) => moves.withLock(input.threadId, Effect.uninterruptible(effect)),
   );
 
-  return ThreadWorkspaceService.of({ promote, moveWorkspace, createAssistant });
+  const initializeAssistantBrain: ThreadWorkspaceService["Service"]["initializeAssistantBrain"] =
+    Effect.fn("ThreadWorkspaceService.initializeAssistantBrain")(
+      function* (input) {
+        const { threadId, role, instructions } = input;
+        const thread = yield* projections
+          .findThread(threadId)
+          .pipe(Effect.mapError(fail("Could not read the thread.")));
+        if (thread === null || thread.deletedAt !== null) {
+          return yield* new ThreadWorkspaceError({ reason: "Thread not found." });
+        }
+        if (thread.threadRole !== "assistant") {
+          return yield* new ThreadWorkspaceError({
+            reason: "Only an assistant can have brain files.",
+          });
+        }
+        if (
+          thread.projectId !== ManagedProjectFolders.assistantProjectId(threadId) ||
+          thread.worktreePath !== null
+        ) {
+          return yield* new ThreadWorkspaceError({
+            reason:
+              "This assistant works in a shared project, so Chapter does not add brain files there. Create an assistant without a project to give it its own folder.",
+          });
+        }
+        return yield* seedBrain({ threadId, name: thread.title, role, instructions });
+      },
+      (effect, input) => moves.withLock(input.threadId, effect),
+    );
+
+  return ThreadWorkspaceService.of({
+    promote,
+    moveWorkspace,
+    createAssistant,
+    initializeAssistantBrain,
+  });
 });
 
 export const layer = Layer.effect(ThreadWorkspaceService, make);

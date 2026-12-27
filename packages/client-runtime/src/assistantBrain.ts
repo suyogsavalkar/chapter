@@ -1,11 +1,17 @@
 import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProjectWriteFileError, type ProjectWriteFileInput } from "@t3tools/contracts/project";
 import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ScheduledTask, ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
+import {
+  type ScheduledTask,
+  scheduledTaskThreadMode,
+  type ScheduledTaskUpsertInput,
+} from "@t3tools/contracts/scheduledTask";
 import {
   ASSISTANT_ROLE_PROFILES,
   type AssistantBrainFileKey,
+  type AssistantBrainFileName,
   assistantHeartbeatCommandId,
   type AssistantHeartbeatPreset,
   type AssistantHeartbeatSchedule,
@@ -14,11 +20,15 @@ import {
   isAssistantHeartbeatTask,
 } from "@t3tools/shared/assistant-brain";
 import type { AssistantCoverRole } from "@t3tools/shared/assistantCover";
+import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
+import * as Schema from "effect/Schema";
 import { msg, type Msg } from "gt-i18n";
 
 export {
   ASSISTANT_BRAIN_FILES,
   ASSISTANT_HEARTBEAT_OPTIONS,
+  isDedicatedAssistantProject,
+  parseAssistantRoleFromMarkdown,
   parseHeartbeatPreset,
   seedAssistantBrainFiles,
 } from "@t3tools/shared/assistant-brain";
@@ -73,6 +83,37 @@ export const ASSISTANT_HEARTBEAT_LABELS: Record<AssistantHeartbeatPreset, BrainL
   daily: msg("Daily at 9:00 AM"),
 };
 
+/** An edit of a brain file that is not saved yet. */
+export interface AssistantBrainDraft {
+  /** The text on disk that the edit started from. */
+  readonly base: string;
+  readonly text: string;
+  /** Texts of earlier saves that got no answer. One may have arrived, and is not a conflict. */
+  readonly unconfirmed?: ReadonlyArray<string>;
+}
+
+/**
+ * The write that saves a draft. The assistant edits these files too, so unless `overwrite` is set
+ * the save fails with `isAssistantBrainConflict` when the file has a text the user has not seen.
+ */
+export const assistantBrainWriteInput = (
+  file: AssistantBrainFileName,
+  draft: AssistantBrainDraft,
+  overwrite: boolean,
+): Omit<ProjectWriteFileInput, "cwd"> => ({
+  relativePath: file,
+  contents: draft.text,
+  ...(!overwrite && {
+    ifRevisions: [draft.base, ...(draft.unconfirmed ?? [])].map(fileContentRevision),
+  }),
+});
+
+const isProjectWriteFileError = Schema.is(ProjectWriteFileError);
+
+/** Whether a save failed because the file changed since the draft was started. */
+export const isAssistantBrainConflict = (error: unknown): boolean =>
+  isProjectWriteFileError(error) && error.failure === "changed_on_disk";
+
 /** The assistant's heartbeat, a running one first when it somehow has several. */
 export function findAssistantHeartbeatTask(
   tasks: ReadonlyArray<ScheduledTask>,
@@ -83,8 +124,8 @@ export function findAssistantHeartbeatTask(
 }
 
 /**
- * The save that starts, changes or stops an assistant's heartbeat. An existing one keeps the title
- * and prompt the user may have edited. A null `schedule` keeps the stored one, or for a new
+ * The save that starts, changes or stops an assistant's heartbeat. An existing one keeps everything
+ * else as the user may have edited it. A null `schedule` keeps the stored one, or for a new
  * heartbeat uses the role's own pace.
  */
 export function buildAssistantHeartbeatUpsertInput(input: {
@@ -104,37 +145,43 @@ export function buildAssistantHeartbeatUpsertInput(input: {
   readonly creationSource: "web" | "mobile";
 }): ScheduledTaskUpsertInput {
   const { task, thread, role, schedule, enabled } = input;
-  const shared = {
+  if (task) {
+    return {
+      id: task.id,
+      requireExisting: true,
+      title: task.title,
+      prompt: task.prompt,
+      enabled,
+      schedule: schedule ?? task.schedule,
+      projectId: thread.projectId,
+      threadId: thread.id,
+      threadMode: scheduledTaskThreadMode(task),
+      sendMode: task.sendMode,
+      workspaceStrategy: task.workspaceStrategy,
+      modelSelection: task.modelSelection,
+      runtimeMode: task.runtimeMode,
+      interactionMode: task.interactionMode,
+      ...(task.gateScript !== undefined && { gateScript: task.gateScript }),
+      creationSource: task.creationSource,
+    };
+  }
+  return {
+    commandId: assistantHeartbeatCommandId(thread.id),
+    title: assistantHeartbeatTitle(thread.title),
+    prompt: buildAssistantHeartbeatPrompt({ name: thread.title, role }),
     enabled,
+    schedule: schedule ?? {
+      type: "interval",
+      everyMs: ASSISTANT_ROLE_PROFILES[role].defaultHeartbeatEveryMs,
+    },
     projectId: thread.projectId,
     threadId: thread.id,
     threadMode: "continue",
+    sendMode: "queue",
+    workspaceStrategy: { type: "root" },
     modelSelection: thread.modelSelection,
     runtimeMode: thread.runtimeMode,
     interactionMode: thread.interactionMode,
-  } as const;
-  return task
-    ? {
-        ...shared,
-        id: task.id,
-        requireExisting: true,
-        title: task.title,
-        prompt: task.prompt,
-        schedule: schedule ?? task.schedule,
-        workspaceStrategy: task.workspaceStrategy,
-        creationSource: task.creationSource,
-      }
-    : {
-        ...shared,
-        commandId: assistantHeartbeatCommandId(thread.id),
-        title: assistantHeartbeatTitle(thread.title),
-        prompt: buildAssistantHeartbeatPrompt({ name: thread.title, role }),
-        schedule: schedule ?? {
-          type: "interval",
-          everyMs: ASSISTANT_ROLE_PROFILES[role].defaultHeartbeatEveryMs,
-        },
-        sendMode: "queue",
-        workspaceStrategy: { type: "root" },
-        creationSource: input.creationSource,
-      };
+    creationSource: input.creationSource,
+  };
 }

@@ -243,7 +243,10 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     (input) => input.threadId,
   );
-  /** Works in the root of `projectId`; without one, the server gives it a folder of its own. */
+  /**
+   * Works in the root of `projectId`; without one, the server gives it a folder of its own.
+   * `heartbeatError` says why an assistant that was created does not have the heartbeat asked for.
+   */
   const createAssistantCommand = {
     label: createProjectAssistant.label,
     run: Effect.fn("ThreadCommands.createAssistant")(function* (
@@ -254,19 +257,27 @@ export function createThreadEnvironmentAtoms<R, E>(
       }: Target<Omit<CreateAssistantInput, "projectId"> & { readonly projectId?: ProjectId }>,
     ) {
       if (projectId === undefined) {
-        yield* createOwnFolderAssistant.run(registry, { environmentId, input });
-      } else {
-        yield* createProjectAssistant.run(registry, {
-          environmentId,
-          input: { ...input, projectId },
-        });
+        return yield* createOwnFolderAssistant.run(registry, { environmentId, input });
       }
+      yield* createProjectAssistant.run(registry, {
+        environmentId,
+        input: { ...input, projectId },
+      });
+      return { projectId, heartbeatError: undefined };
     }),
   };
   const sent = {
     armTitleRegeneration: threadCommand("regenerate-title", armTitleRegeneration),
 
     createAssistant: createAssistantCommand,
+    /** Adds the brain files missing from the assistant's own folder. Files with text are kept. */
+    initializeAssistantBrain: inThreadOrder(
+      createEnvironmentRpcCommand(runtime, {
+        label: "environment-data:commands:thread:initialize-assistant-brain",
+        tag: WS_METHODS.threadsInitializeAssistantBrain,
+      }),
+      (input) => input.threadId,
+    ),
     delete: threadCommand("delete", deleteThread),
     closeGuestShare: threadCommand("close-guest-share", closeGuestShare),
     resolveGuestMessage: threadCommand("resolve-guest-message", resolveGuestMessage),

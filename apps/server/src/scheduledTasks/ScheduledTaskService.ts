@@ -20,6 +20,7 @@ import {
   ScheduledTaskError,
   ScheduledTaskWebhookDeliveryId,
   scheduledTaskEffectiveSendMode,
+  scheduledTaskIdForCommand,
   scheduledTaskThreadMode,
   type ScheduledTaskDeleteInput,
   type ScheduledTaskDeleteResult,
@@ -119,9 +120,6 @@ import { routineSpan } from "@t3tools/shared/observability";
 
 export const WEBHOOK_ROUTE_PREFIX = "/api/hooks";
 
-/** The task a create carrying this idempotency key writes, and rewrites when the key is replayed. */
-export const scheduledTaskIdForCommand = (commandId: CommandId) =>
-  ScheduledTaskId.make(`scheduled-task:${commandId}`);
 const directRunFireKey = (taskId: ScheduledTaskId, startedAt: DateTime.DateTime, trigger: string) =>
   `${taskId}:${DateTime.toEpochMillis(startedAt)}:${trigger}`;
 const directRunCommandIds = (taskId: ScheduledTaskId, startedAt: DateTime.DateTime) =>

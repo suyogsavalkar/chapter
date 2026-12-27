@@ -36,6 +36,7 @@ import {
   SourceControlCloneRepositoryInput,
   SourceControlCloneRepositoryResult,
 } from "@t3tools/contracts/sourceControl";
+import { ASSISTANT_COVER_ROLES } from "@t3tools/shared/assistantCover";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as DocumentText from "../../../provider/DocumentText.ts";
@@ -198,7 +199,7 @@ const ThreadLaunchWorkspaceStrategy = Schema.Union([
 const ThreadLaunchTool = Tool.make("t3_thread_launch", {
   ...shared,
   description:
-    "Top-level thread. Task in `message`. Inherits project, model, modes (cannot exceed yours). Outside a thread: `projectId` or `scratch`. An assistant without `projectId` gets its own folder. Reuse `clientRequestId` to retry or check via `t3_thread_list`. Follow: `t3_thread_read`/`t3_thread_wait`. Cite `link`.",
+    "Top-level thread. Task in `message`. Inherits project, model, modes (cannot exceed yours). Outside a thread: `projectId` or `scratch`. An assistant without `projectId` gets its own folder, with `message` saved as its mission. Reuse `clientRequestId` to retry or check via `t3_thread_list`. Follow: `t3_thread_read`/`t3_thread_wait`. Cite `link`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     projectId: Schema.optional(ProjectId),
@@ -214,6 +215,11 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     ),
     title: TrimmedNonEmptyString,
     threadRole: Schema.optional(OrchestrationV2ThreadRole),
+    assistantRole: Schema.optional(
+      TrimmedNonEmptyString.annotate({
+        description: `Job of an assistant with its own folder: ${ASSISTANT_COVER_ROLES.join(", ")}. Default: from title.`,
+      }),
+    ),
     generateTitle: Schema.optional(Schema.Boolean),
     modelSelection: Schema.optional(OrchestratorMcpModelSelection),
     runtimeMode: Schema.optional(RuntimeMode),

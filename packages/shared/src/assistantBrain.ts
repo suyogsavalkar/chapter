@@ -1,8 +1,19 @@
 import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScheduledTask, ScheduledTaskUpsertSchedule } from "@t3tools/contracts/scheduledTask";
+import {
+  type ScheduledTask,
+  scheduledTaskIdForCommand,
+  type ScheduledTaskUpsertSchedule,
+} from "@t3tools/contracts/scheduledTask";
 import * as DateTime from "effect/DateTime";
 
-import type { AssistantCoverRole } from "./assistantCover.ts";
+import { type AssistantCoverRole, knownAssistantRole } from "./assistantCover.ts";
+
+/**
+ * Whether the project is the one the server made for this assistant alone. Its folder holds the
+ * brain files; an assistant in any other project shares that folder and has none.
+ */
+export const isDedicatedAssistantProject = (projectId: string, threadId: string): boolean =>
+  projectId === `assistant:${threadId}`;
 
 const ASSISTANT_BRAIN_FILE_NAMES = ["ROLE.md", "TASTE.md", "PLAYBOOK.md", "JOURNAL.md"] as const;
 export type AssistantBrainFileName = (typeof ASSISTANT_BRAIN_FILE_NAMES)[number];
@@ -213,14 +224,28 @@ const CHIEF_OF_STAFF_PROTOCOL = `
 I am the one place where the user's work comes together.
 
 - **Watch.** I check the connected apps, such as Gmail, Linear and Notion, for anything new, blocked or overdue. If an app is not connected or a check fails, I say so. I never report that as "nothing new".
-- **Track.** I use \`t3_thread_list\` to see the active specialist assistants, what each is working on, and who is stuck.
-- **Route.** I send work to the assistant that owns it with \`t3_thread_send\`. When nobody does, I propose a new specialist, and start it with \`t3_thread_launch\` once the user agrees. I give the goal, the context and what done looks like. I check what was already sent, so nothing goes out twice.
+- **Track.** I call \`t3_thread_list\` with \`allProjects: true\` to see the active specialist assistants, what each is working on, and who is stuck. Each one has its own project, so a list of only mine leaves them out.
+- **Route.** I send work to the assistant that owns it with \`t3_thread_send\`. When nobody does, I propose a new specialist, and start it with \`t3_thread_launch\` once the user agrees: \`threadRole: "assistant"\`, its job as \`assistantRole\`, no \`projectId\`, and its mission as \`message\`. I give the goal, the context and what done looks like. I check what was already sent, so nothing goes out twice.
 - **Surface.** I bring the user only the decisions that need them, each with my recommendation. I handle or batch the rest.
 `;
+
+const ROLE_LINE_LABEL = "- **Role:**";
+
+/**
+ * The role `ROLE.md` names, which an assistant called "Max" does not say. Null when the line is
+ * gone or names a role Chapter does not have. Only the first line counts: the mission below it is
+ * free text.
+ */
+export function parseAssistantRoleFromMarkdown(markdown: string): AssistantCoverRole | null {
+  const line = /^[ \t]*[-*][ \t]+\*\*Role:\*\*(.*)$/im.exec(markdown);
+  return line === null ? null : knownAssistantRole(line[1]!);
+}
 
 function roleFile(name: string, role: AssistantCoverRole, instructions: string): string {
   const profile = ASSISTANT_ROLE_PROFILES[role];
   return `# ${name}: ${role}
+
+${ROLE_LINE_LABEL} ${role}
 
 ## Mission
 
@@ -229,7 +254,7 @@ ${profile.summary}
 ${
   instructions === ""
     ? "The user has not set a specific goal yet. I ask what they want to achieve, then write it here."
-    : `What the user asked for:\n\n${instructions}`
+    : `What I was asked to do:\n\n${instructions}`
 }
 
 ## Where I live & explore
@@ -378,23 +403,26 @@ export function parseHeartbeatPreset(
   return option?.preset ?? null;
 }
 
-const HEARTBEAT_TITLE_PREFIX = "Heartbeat:";
-const HEARTBEAT_MARKER = "<!-- chapter:assistant-heartbeat -->";
+const ASSISTANT_HEARTBEAT_MARKER = "<!-- chapter:assistant-heartbeat -->";
 
-export const assistantHeartbeatTitle = (name: string) =>
-  `${HEARTBEAT_TITLE_PREFIX} ${singleLine(name)}`;
+export const assistantHeartbeatTitle = (name: string) => `Heartbeat: ${singleLine(name)}`;
 
 /** The same for the server and every client, so one assistant never gets two heartbeats. */
 export const assistantHeartbeatCommandId = (threadId: ThreadId) =>
   CommandId.make(`assistant-heartbeat:${threadId}`);
 
-/** The marker in the prompt keeps a renamed heartbeat recognizable. */
+/** The task `assistantHeartbeatCommandId` creates. It stays the same through every edit. */
+export const assistantHeartbeatTaskId = (threadId: ThreadId) =>
+  scheduledTaskIdForCommand(assistantHeartbeatCommandId(threadId));
+
+/** Never goes by the title, which a user can give to any task of their own. */
 export const isAssistantHeartbeatTask = (
-  task: Pick<ScheduledTask, "threadId" | "title" | "prompt">,
+  task: Pick<ScheduledTask, "id" | "threadId" | "prompt">,
   threadId: ThreadId,
 ): boolean =>
   task.threadId === threadId &&
-  (task.title.startsWith(HEARTBEAT_TITLE_PREFIX) || task.prompt.includes(HEARTBEAT_MARKER));
+  (task.id === assistantHeartbeatTaskId(threadId) ||
+    task.prompt.includes(ASSISTANT_HEARTBEAT_MARKER));
 
 export function buildAssistantHeartbeatPrompt(input: {
   readonly name: string;
@@ -403,9 +431,9 @@ export function buildAssistantHeartbeatPrompt(input: {
   const coordination =
     input.role === "Chief of Staff"
       ? `
-   As Chief of Staff, also check connected logistics such as Gmail, Linear and Notion, and coordinate across the active specialist threads: \`t3_thread_list\` to see where each stands, \`t3_thread_send\` to route work. Say which checks failed or could not run.`
+   As Chief of Staff, also check connected logistics such as Gmail, Linear and Notion, and coordinate across the active specialist threads: \`t3_thread_list\` with \`allProjects: true\` to see where each stands, since each has its own project, \`t3_thread_send\` to route work. Say which checks failed or could not run.`
       : "";
-  return `${HEARTBEAT_MARKER}
+  return `${ASSISTANT_HEARTBEAT_MARKER}
 This is a scheduled wake-up for ${singleLine(input.name)} (${input.role}). The user did not just write this.
 
 1. Load \`ROLE.md\`, \`TASTE.md\`, \`PLAYBOOK.md\` and the recent entries of \`JOURNAL.md\`. If \`ROLE.md\` is missing, only research and local drafts are allowed without asking.

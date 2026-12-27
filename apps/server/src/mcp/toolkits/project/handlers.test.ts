@@ -870,21 +870,24 @@ it.effect("an assistant hired by another gets its own folder and the files of it
           worktreePath: "/worktrees/chief-of-staff",
         },
       });
-      const hire = (title: string) =>
+      const hire = (title: string, assistantRole?: string) =>
         call("t3_thread_launch", {
           title,
           threadRole: "assistant",
+          ...(assistantRole === undefined ? {} : { assistantRole }),
+          message: `Win back lapsed users as ${title}.`,
           modelSelection,
           clientRequestId: title,
         }).pipe(Effect.map((collected) => collected.at(-1)?.result));
 
-      for (const [title, role] of [
-        ["Growth Engineer", "Engineer"],
-        ["Product Manager", "Product"],
+      for (const [title, role, assistantRole] of [
+        ["Growth Engineer", "Engineer", undefined],
+        // Its name says nothing about its job.
+        ["Max", "Product", "product"],
       ] as const) {
         launched.length = 0;
-        const first = yield* hire(title);
-        expect(yield* hire(title)).toEqual(first);
+        const first = yield* hire(title, assistantRole);
+        expect(yield* hire(title, assistantRole)).toEqual(first);
         expect(launched).toHaveLength(2);
         const projectId = ManagedProjectFolders.assistantProjectId(launched[0]!.threadId!);
         for (const input of launched) {
@@ -912,6 +915,7 @@ it.effect("an assistant hired by another gets its own folder and the files of it
         ]);
         expect(files.claude).toBe("@AGENTS.md\n");
         expect(files.role).toContain(`# ${title}: ${role}`);
+        expect(files.role).toContain(`Win back lapsed users as ${title}.`);
         for (const action of ASSISTANT_ROLE_PROFILES[role].defaultAskFirst) {
           expect(files.role).toContain(action);
         }

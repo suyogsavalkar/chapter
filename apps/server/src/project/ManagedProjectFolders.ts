@@ -119,14 +119,25 @@ export class AssistantProjectError extends Schema.TaggedError<AssistantProjectEr
   "AssistantProjectError",
   {
     projectId: ProjectId,
-    stage: Schema.Literals(["read-project", "project-removed", "create-folder", "create-project"]),
+    stage: Schema.Literals([
+      "read-project",
+      "project-removed",
+      "create-folder",
+      "create-project",
+      "check-folder",
+    ]),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
   override get message(): string {
-    return this.stage === "project-removed"
-      ? "This assistant's project was removed. Create a new assistant."
-      : "Failed to create the assistant's folder.";
+    switch (this.stage) {
+      case "project-removed":
+        return "This assistant's project was removed. Create a new assistant.";
+      case "check-folder":
+        return "This assistant's folder is missing, or is not the one Chapter made for it.";
+      default:
+        return "Failed to create the assistant's folder.";
+    }
   }
 }
 
@@ -165,6 +176,11 @@ export class ManagedProjectFolders extends Context.Service<
       readonly threadId: ThreadId;
       readonly title: string;
     }) => Effect.Effect<{ readonly projectId: ProjectId }, AssistantProjectError>;
+    /**
+     * The folder of the project `ensureAssistantProject` made. Fails when that is no longer a real
+     * folder of its own in Chapter's data folder, such as after a link replaced it.
+     */
+    readonly assistantFolder: (threadId: ThreadId) => Effect.Effect<string, AssistantProjectError>;
     readonly namedProjectsRoot: string;
     /** Removes failed/cancelled creations' folders only while no project owns them. */
     readonly createNamedProject: (input: {
@@ -535,22 +551,35 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const assistantsRoot = path.resolve(config.baseDir, "assistants");
+  /** Whether the folder is a real one directly in `assistantsRoot`, not a link to another place. */
+  const isOwnAssistantFolder = Effect.fn("ManagedProjectFolders.isOwnAssistantFolder")(function* (
+    folder: string,
+  ) {
+    const realRoot = yield* fileSystem.realPath(assistantsRoot);
+    return (
+      (yield* fileSystem.realPath(folder)) === path.join(realRoot, path.basename(folder)) &&
+      (yield* fileSystem.lstat(folder)).type === "Directory"
+    );
+  });
+
   const claimAssistantFolder = Effect.fn("ManagedProjectFolders.claimAssistantFolder")(function* (
     threadId: ThreadId,
     title: string,
   ) {
-    const root = path.resolve(config.baseDir, "assistants");
-    yield* fileSystem.makeDirectory(root, { recursive: true });
+    yield* fileSystem.makeDirectory(assistantsRoot, { recursive: true });
     const suffix = assistantFolderSuffix(threadId);
     // An attempt that stopped before it had a project may have used another title.
-    const earlier = (yield* fileSystem.readDirectory(root)).find((name) => name.endsWith(suffix));
+    const earlier = (yield* fileSystem.readDirectory(assistantsRoot)).find((name) =>
+      name.endsWith(suffix),
+    );
     const name = earlier ?? `${newProjectFolderName(title)}${suffix}`;
-    const folder = path.join(root, name);
+    const folder = path.join(assistantsRoot, name);
     if (earlier === undefined) yield* fileSystem.makeDirectory(folder);
-    const contained =
-      (yield* fileSystem.realPath(folder)) === path.join(yield* fileSystem.realPath(root), name) &&
-      (yield* fileSystem.stat(folder)).type === "Directory";
-    if (!contained || Option.isSome(yield* projects.getByWorkspaceRoot(folder))) {
+    if (
+      !(yield* isOwnAssistantFolder(folder)) ||
+      Option.isSome(yield* projects.getByWorkspaceRoot(folder))
+    ) {
       return yield* Effect.fail(`${folder} is a link, a file, or another project's folder.`);
     }
     return folder;
@@ -598,6 +627,24 @@ const make = Effect.gen(function* () {
       },
       (effect, input) => assistantFolders.withLock(input.threadId, effect),
     );
+
+  const assistantFolder: ManagedProjectFolders["Service"]["assistantFolder"] = Effect.fn(
+    "ManagedProjectFolders.assistantFolder",
+  )(function* (threadId) {
+    const projectId = assistantProjectId(threadId);
+    const fail = (stage: AssistantProjectError["stage"]) => (cause: unknown) =>
+      new AssistantProjectError({ projectId, stage, cause });
+    const project = yield* projects.getById(projectId).pipe(Effect.mapError(fail("read-project")));
+    if (Option.isNone(project)) {
+      return yield* new AssistantProjectError({ projectId, stage: "project-removed" });
+    }
+    const folder = project.value.workspaceRoot;
+    const isOwn =
+      path.basename(folder).endsWith(assistantFolderSuffix(threadId)) &&
+      (yield* isOwnAssistantFolder(folder).pipe(Effect.mapError(fail("check-folder"))));
+    if (!isOwn) return yield* new AssistantProjectError({ projectId, stage: "check-folder" });
+    return folder;
+  });
 
   const namedProjectsRoot = path.resolve(config.baseDir, "projects");
 
@@ -739,6 +786,7 @@ const make = Effect.gen(function* () {
     isScratchProject,
     folderForThread,
     ensureAssistantProject,
+    assistantFolder,
     namedProjectsRoot,
     createNamedProject,
   });

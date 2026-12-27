@@ -1,3 +1,4 @@
+import { isDedicatedAssistantProject } from "@t3tools/shared/assistant-brain";
 import { suggestAssistantCover } from "@t3tools/shared/assistantCover";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
@@ -118,7 +119,6 @@ import { layerNoTaskFolders } from "../../testkit/ProviderTurnStartFixtures.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
-import { seedAssistantBrainWorkspace } from "../project/assistantBrainWorkspace.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -5839,6 +5839,7 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
       const { projectId } = yield* create;
       assert.deepEqual(racers, [{ projectId }, { projectId }, { projectId }]);
 
+      assert.isTrue(isDedicatedAssistantProject(projectId, threadId));
       const project = Option.getOrThrow(yield* projects.getById(projectId));
       assert.equal(project.title, "Maya");
       assert.isTrue(yield* fileSystem.exists(project.workspaceRoot));
@@ -5928,7 +5929,6 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
       yield* fileSystem.writeFileString(tasteFile, "No stock music.\n");
       yield* fileSystem.remove(path.join(workspaceRoot, "PLAYBOOK.md"));
       yield* create(1_800_000);
-      yield* seedAssistantBrainWorkspace({ workspaceRoot, name: "Maya" });
       assert.equal(yield* fileSystem.readFileString(roleFile), "Mine now.");
       assert.equal(yield* fileSystem.readFileString(tasteFile), "No stock music.\n");
       assert.isTrue(yield* fileSystem.exists(path.join(workspaceRoot, "PLAYBOOK.md")));
@@ -5936,6 +5936,99 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
         (yield* heartbeats).map(({ enabled, schedule }) => ({ enabled, schedule })),
         [{ enabled: false, schedule: { type: "interval", everyMs: 2_700_000 } }],
       );
+    }),
+  );
+
+  it.effect("adds only the brain files an assistant is missing", () =>
+    Effect.gen(function* () {
+      const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const projects = yield* ProjectService.ProjectService;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const threadId = ThreadId.make("assistant-missing-files");
+      const { projectId } = yield* workspace.createAssistant({
+        ...assistantInput,
+        threadId,
+        title: "Max",
+        role: "Chief of Staff",
+      });
+      const { workspaceRoot } = Option.getOrThrow(yield* projects.getById(projectId));
+      const file = (name: string) => path.join(workspaceRoot, name);
+      const initialize = workspace.initializeAssistantBrain({ threadId });
+
+      yield* fileSystem.writeFileString(file("TASTE.md"), "Mine.");
+      yield* fileSystem.writeFileString(file("PLAYBOOK.md"), "");
+      yield* fileSystem.remove(file("JOURNAL.md"));
+      const racers = yield* Effect.all([initialize, initialize], { concurrency: "unbounded" });
+      assert.deepEqual(racers.map(({ created }) => created.length).toSorted(), [0, 2]);
+      assert.deepEqual(yield* initialize, {
+        created: [],
+        existing: ["AGENTS.md", "CLAUDE.md", "ROLE.md", "TASTE.md", "PLAYBOOK.md", "JOURNAL.md"],
+      });
+      assert.equal(yield* fileSystem.readFileString(file("TASTE.md")), "Mine.");
+      assert.include(yield* fileSystem.readFileString(file("PLAYBOOK.md")), "# Max's playbook");
+      // The name does not say the role; ROLE.md does.
+      assert.include(yield* fileSystem.readFileString(file("JOURNAL.md")), "Role: Chief of Staff");
+      assert.lengthOf(yield* fileSystem.readDirectory(workspaceRoot), 6);
+
+      // A link or a folder under one of the names stops everything, and nothing is written past it.
+      const elsewhere = yield* fileSystem.makeTempDirectoryScoped();
+      yield* fileSystem.remove(file("AGENTS.md"));
+      yield* fileSystem.remove(file("JOURNAL.md"));
+      yield* fileSystem.symlink(path.join(elsewhere, "notes.md"), file("JOURNAL.md"));
+      assert.match(
+        (yield* Effect.flip(initialize)).message,
+        /^JOURNAL\.md .* is a folder or a link/,
+      );
+      yield* fileSystem.remove(file("JOURNAL.md"));
+      yield* fileSystem.makeDirectory(file("JOURNAL.md"));
+      assert.match(
+        (yield* Effect.flip(initialize)).message,
+        /^JOURNAL\.md .* is a folder or a link/,
+      );
+      assert.isFalse(yield* fileSystem.exists(file("AGENTS.md")));
+
+      yield* fileSystem.remove(workspaceRoot, { recursive: true });
+      yield* fileSystem.symlink(elsewhere, workspaceRoot);
+      assert.match((yield* Effect.flip(initialize)).message, /not the one Chapter made/);
+      assert.deepEqual(yield* fileSystem.readDirectory(elsewhere), []);
+    }),
+  );
+
+  it.effect("puts no brain files in a project an assistant shares", () =>
+    Effect.gen(function* () {
+      const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const projects = yield* ProjectService.ProjectService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const workspaceRoot = yield* fileSystem.makeTempDirectoryScoped();
+      const projectId = ProjectId.make("assistant-shared-repository");
+      yield* projects.create({
+        commandId: CommandId.make("assistant-shared-repository-project"),
+        projectId,
+        title: "Shared repository",
+        workspaceRoot,
+      });
+      for (const [threadRole, refusal] of [
+        ["assistant", /works in a shared project/],
+        ["standard", /Only an assistant/],
+      ] as const) {
+        const threadId = ThreadId.make(`shared-repository-${threadRole}`);
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          commandId: CommandId.make(`${threadId}-create`),
+          threadId,
+          branch: null,
+          worktreePath: null,
+          ...assistantInput,
+          threadRole,
+          projectId,
+        });
+        const refused = yield* workspace.initializeAssistantBrain({ threadId }).pipe(Effect.flip);
+        assert.match(refused.message, refusal);
+      }
+      assert.deepEqual(yield* fileSystem.readDirectory(workspaceRoot), []);
     }),
   );
 
@@ -6010,12 +6103,13 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
       const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const threadId = ThreadId.make("assistant-unschedulable");
-      const { projectId } = yield* workspace.createAssistant({
+      const { projectId, heartbeatError } = yield* workspace.createAssistant({
         ...assistantInput,
         threadId,
         title: UNSCHEDULABLE_ASSISTANT,
         heartbeatEveryMs: 2_700_000,
       });
+      assert.equal(heartbeatError, "Refused by policy.");
       const { threads } = yield* orchestrator.getShellSnapshot({ projectId });
       assert.deepEqual(
         threads.map(({ id }) => id),
@@ -6123,6 +6217,7 @@ const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
       folderForThread: () => Effect.succeedNone,
       ensureAssistantProject: ({ threadId }) =>
         Effect.succeed({ projectId: ManagedProjectFolders.assistantProjectId(threadId) }),
+      assistantFolder: (threadId) => Effect.succeed(`/assistants/${threadId}`),
       namedProjectsRoot: "/projects",
       createNamedProject: () => Effect.die("unused createNamedProject"),
     }),

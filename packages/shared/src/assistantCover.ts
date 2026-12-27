@@ -134,9 +134,15 @@ export function assistantCoverRole(name: string): AssistantCoverRole {
   return role;
 }
 
+/** The role this text names, whatever its case, or null when Chapter has no such role. */
+export function knownAssistantRole(text: string): AssistantCoverRole | null {
+  const wanted = text.trim().toLowerCase();
+  return ASSISTANT_COVER_ROLES.find((role) => role.toLowerCase() === wanted) ?? null;
+}
+
 /** The role picked for an assistant, or the one its name describes when none known was picked. */
 export const resolveAssistantRole = (role: string | undefined, name: string): AssistantCoverRole =>
-  ASSISTANT_COVER_ROLES.find((known) => known === role) ?? assistantCoverRole(name);
+  knownAssistantRole(role ?? "") ?? assistantCoverRole(name);
 
 /** The cover an assistant starts with. Its lettering follows the name, so none is stored. */
 export function suggestAssistantCover(name: string): AssistantCover {

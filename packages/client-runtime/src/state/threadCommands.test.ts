@@ -147,7 +147,7 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
       [WS_METHODS.threadsCreateAssistant]: (input: OrchestrationV2CreateAssistantInput) =>
         Effect.sync(() => {
           assistants.push(input);
-          return { projectId: ProjectId.make("own-folder") };
+          return { projectId: ProjectId.make("own-folder"), heartbeatError: "Refused." };
         }),
     },
   } as unknown as RpcSession);
@@ -314,7 +314,11 @@ describe("creating an assistant", () => {
         instructions: "Keep CI green.",
         heartbeatEveryMs: null,
       };
-      yield* h.commands.createAssistant.run(h.registry, { environmentId: ENVIRONMENT_ID, input });
+      const created = yield* h.commands.createAssistant.run(h.registry, {
+        environmentId: ENVIRONMENT_ID,
+        input,
+      });
+      expect(created).toEqual({ projectId: "own-folder", heartbeatError: "Refused." });
       expect(h.assistants).toEqual([input]);
       expect(yield* Queue.size(h.requests)).toBe(0);
     }),
