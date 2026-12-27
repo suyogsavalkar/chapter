@@ -614,6 +614,23 @@ it.effect("completes sign-in automatically when the browser visits the loopback 
         }),
     });
     const callback = new URL(approve(authorizationUrl));
+    // A page that rebinds its own name to loopback still sends that name as the host.
+    const rebound = yield* Effect.promise(
+      () =>
+        new Promise<number | undefined>((resolve, reject) => {
+          NodeHttp.get(
+            callback,
+            { headers: { host: `attacker.example:${callback.port}` } },
+            (reply) => {
+              reply.resume();
+              resolve(reply.statusCode);
+            },
+          ).on("error", reject);
+        }),
+    );
+    assert.strictEqual(rebound, 400);
+    assert.isFalse(completed);
+    assert.deepStrictEqual(mock.grants, []);
     const http = yield* HttpClient.HttpClient;
     const response = yield* http.get(callback.toString());
     assert.strictEqual(response.status, 200);
@@ -655,6 +672,106 @@ it.effect("only the current attempt can cancel or decline a loopback sign-in", (
     assert.deepStrictEqual(failures, [second.loopbackId, "The sign-in to notion was declined."]);
     assert.isTrue(yield* Effect.isFailure(http.get(denied.toString())));
     assert.strictEqual(yield* oauth.status(server), "signedOut");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("a cancel or a newer sign-in during the save never contradicts its success", () => {
+  const saving = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const layerSlowStore = Layer.effect(
+    ServerSecretStore.ServerSecretStore,
+    Effect.map(ServerSecretStore.ServerSecretStore, (real) =>
+      ServerSecretStore.ServerSecretStore.of({
+        ...real,
+        set: (name, value) =>
+          Effect.sync(saving.resolve).pipe(
+            Effect.andThen(Effect.promise(() => release.promise)),
+            Effect.andThen(real.set(name, value)),
+          ),
+      }),
+    ),
+  ).pipe(Layer.provide(ServerSecretStore.layer));
+  return Effect.gen(function* () {
+    const mock = yield* oauthServer();
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    const server: ResolvedMcpServer = {
+      name: "notion",
+      transport: { type: "http", url: mock.url, headers: [] },
+    };
+    const events: Array<string> = [];
+    const first = yield* oauth.start(server, {
+      onCompleted: () => Effect.sync(() => void events.push("completed")),
+      onFailed: (_id, detail) => Effect.sync(() => void events.push(detail)),
+    });
+    const http = yield* HttpClient.HttpClient;
+    const visit = yield* http
+      .get(approve(first.authorizationUrl).toString())
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Effect.promise(() => saving.promise);
+    const cancelling = yield* oauth
+      .cancel(first.loopbackId!)
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    const second = yield* oauth.start(server);
+    release.resolve();
+    yield* Fiber.join(cancelling);
+    assert.strictEqual((yield* Fiber.join(visit)).status, 200);
+    assert.deepStrictEqual(events, ["completed"]);
+    assert.isTrue(yield* oauth.holdsToken(server));
+    // The newer sign-in is still waiting for its own approval.
+    yield* oauth.complete(server, approve(second.authorizationUrl).toString());
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      McpClientOAuth.layer.pipe(
+        Layer.provideMerge(layerSlowStore),
+        Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-oauth-test-" })),
+        Layer.provideMerge(
+          Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.layer),
+        ),
+      ),
+    ),
+  );
+});
+
+it.effect("a loopback sign-in finishes only for the server as it is configured by then", () =>
+  Effect.gen(function* () {
+    const mock = yield* oauthServer();
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    const http = yield* HttpClient.HttpClient;
+    const server: ResolvedMcpServer = {
+      name: "notion",
+      transport: { type: "http", url: mock.url, headers: [] },
+    };
+    const reconfigured: ResolvedMcpServer = {
+      name: "notion",
+      transport: { type: "http", url: mock.url, headers: [], oauth: { clientId: "mine" } },
+    };
+    const moved: ResolvedMcpServer = {
+      name: "notion",
+      transport: { type: "http", url: `${mock.url}/moved`, headers: [] },
+    };
+    const turnedOff = new McpClientOAuth.McpClientOAuthError({
+      server: "notion",
+      detail: "notion is turned off.",
+    });
+    for (const [resolveServer, expected] of [
+      [Effect.fail(turnedOff), "notion is turned off."],
+      [Effect.succeed(reconfigured), "Start the sign-in to notion again."],
+      [Effect.succeed(moved), "Start the sign-in to notion again."],
+    ] as const) {
+      const events: Array<string> = [];
+      const { authorizationUrl } = yield* oauth.start(server, {
+        resolveServer,
+        onCompleted: () => Effect.sync(() => void events.push("completed")),
+        onFailed: (_id, detail) => Effect.sync(() => void events.push(detail)),
+      });
+      const response = yield* http.get(approve(authorizationUrl).toString());
+      assert.strictEqual(response.status, 400);
+      assert.deepStrictEqual(events, [expected]);
+    }
+    // The code never left for the token endpoint.
+    assert.deepStrictEqual(mock.grants, []);
+    assert.isFalse(yield* oauth.holdsToken(server));
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 

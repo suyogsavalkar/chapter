@@ -1,6 +1,11 @@
 import { RegistryContext, useAtomSubscribe } from "@effect/atom-react";
 import { gatewaySignInConfirmed, matchesMcpSignIn } from "@t3tools/client-runtime/state/server";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  EnvironmentId,
+  ProjectId,
+  ProviderThreadId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import type { ProviderMcpSignInStartResult } from "@t3tools/contracts/provider";
 import { T, useGT } from "gt-react";
 import { CheckIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
@@ -43,6 +48,7 @@ export function useMcpSignInDialog(
   options: {
     readonly server: string;
     readonly threadId?: ThreadId;
+    readonly providerThreadId?: ProviderThreadId;
     readonly projectId?: ProjectId | undefined;
     readonly start: () => Promise<
       McpSignInStep<Pick<ProviderMcpSignInStartResult, "authorizationUrl" | "loopbackId">>
@@ -112,7 +118,7 @@ export function useMcpSignInDialog(
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a reconnect or a different client can confirm the sign-in through the gateway listing
   useEffect(() => {
-    if (!active) return;
+    if (!active || active.threadId !== undefined) return;
     const { projectId } = active;
     return registry.subscribe(
       serverEnvironment.mcpGatewayServers({

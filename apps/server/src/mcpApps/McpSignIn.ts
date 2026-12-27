@@ -189,7 +189,14 @@ const make = Effect.gen(function* () {
       kind: "changed",
       ...(loopbackId === undefined ? {} : { loopbackId }),
       ...("threadId" in target
-        ? { thread: { threadId: target.threadId, server: target.server, signedInAt } }
+        ? {
+            thread: {
+              threadId: target.threadId,
+              providerThreadId: target.providerThreadId,
+              server: target.server,
+              signedInAt,
+            },
+          }
         : {}),
     });
     yield* clearFailures(target.server, target);
@@ -368,6 +375,19 @@ const make = Effect.gen(function* () {
         );
         const started = yield* target.oauth
           .start(target.server, {
+            resolveServer: gatewayTarget(input).pipe(
+              Effect.orElseSucceed(() => undefined),
+              Effect.flatMap((current) =>
+                current === undefined
+                  ? Effect.fail(
+                      new McpClientOAuth.McpClientOAuthError({
+                        server: input.server,
+                        detail: `Start the sign-in to ${input.server} again.`,
+                      }),
+                    )
+                  : Effect.succeed(current.server),
+              ),
+            ),
             onCompleted: afterThreadSignIn,
             onFailed: (id, detail) => {
               if (owners.get(key) === attempt) owners.delete(key);
@@ -715,6 +735,13 @@ const make = Effect.gen(function* () {
     const { server, oauth: client } = yield* gatewayServer(input);
     return yield* client
       .start(server, {
+        resolveServer: gatewayServer(input).pipe(
+          Effect.map((current) => current.server),
+          Effect.mapError(
+            ({ detail }) =>
+              new McpClientOAuth.McpClientOAuthError({ server: input.server, detail }),
+          ),
+        ),
         onCompleted: (loopbackId) =>
           afterGatewaySignIn(input, client, loopbackId).pipe(Effect.ignoreCause),
         onFailed,

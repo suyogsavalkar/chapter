@@ -128,6 +128,7 @@ export function McpSessionSignIn({
       ? {
           server,
           threadId: input.threadId,
+          providerThreadId: input.providerThreadId,
           start: async () => {
             const result = await start({ environmentId, input });
             return result._tag === "Failure"

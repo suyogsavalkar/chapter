@@ -1660,7 +1660,13 @@ export const McpSignInChange = Schema.Union([
     kind: Schema.Literal("changed"),
     loopbackId: Schema.optionalKey(TrimmedNonEmptyString),
     thread: Schema.optionalKey(
-      Schema.Struct({ threadId: ThreadId, server: TrimmedNonEmptyString, signedInAt: IsoDateTime }),
+      Schema.Struct({
+        threadId: ThreadId,
+        /** Two agents in one thread can each hold a server of this name. */
+        providerThreadId: Schema.optionalKey(ProviderThreadId),
+        server: TrimmedNonEmptyString,
+        signedInAt: IsoDateTime,
+      }),
     ),
   }),
   Schema.Struct({

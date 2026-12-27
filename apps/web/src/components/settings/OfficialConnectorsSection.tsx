@@ -75,6 +75,10 @@ export function OfficialConnectorsSection({
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.environment.capabilities.addMcpServerIfAbsent === true,
   );
+  const supportsSetEnabled = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.setMcpServerEnabled === true,
+  );
   const [query, setQuery] = useState("");
   const shown = filterOfficialConnectors(OFFICIAL_CONNECTORS, query, m);
   const disabledReason = canManage
@@ -151,6 +155,7 @@ export function OfficialConnectorsSection({
                 configs={configs}
                 gatewayServers={gatewayServers}
                 supportsAddIfAbsent={supportsAddIfAbsent}
+                supportsSetEnabled={supportsSetEnabled}
                 checking={gateway.isPending}
                 canManage={canManage}
                 canEdit={canEdit}
@@ -179,6 +184,7 @@ function OfficialConnectorCard({
   configs,
   gatewayServers,
   supportsAddIfAbsent,
+  supportsSetEnabled,
   checking,
   canManage,
   canEdit,
@@ -195,6 +201,8 @@ function OfficialConnectorCard({
   readonly gatewayServers: ReadonlyArray<McpGatewayServer>;
   /** Whether the environment can refuse to replace a server another client just added. */
   readonly supportsAddIfAbsent: boolean;
+  /** Whether the environment can switch a server on without a client's copy of its config. */
+  readonly supportsSetEnabled: boolean;
   /** The environment is still looking at its servers. */
   readonly checking: boolean;
   readonly canManage: boolean;
@@ -257,7 +265,7 @@ function OfficialConnectorCard({
     const result = await save({
       environmentId,
       input: {
-        patch: supportsAddIfAbsent
+        patch: supportsSetEnabled
           ? { setMcpServerEnabled: { name, enabled: true } }
           : saveMcpServerPatch(name, { ...liveConfig, enabled: true }, undefined),
       },

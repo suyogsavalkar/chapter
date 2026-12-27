@@ -7,7 +7,12 @@ import {
   withI18nMessage,
 } from "../errors/translatable.ts";
 import type { McpGatewayServers } from "@t3tools/contracts/provider";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  EnvironmentId,
+  ProjectId,
+  ProviderThreadId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
@@ -1057,6 +1062,7 @@ interface McpSignInTarget {
   readonly server: string;
   readonly projectId?: ProjectId | undefined;
   readonly threadId?: ThreadId;
+  readonly providerThreadId?: ProviderThreadId;
 }
 
 export function matchesMcpSignIn(
@@ -1069,19 +1075,26 @@ export function matchesMcpSignIn(
     (change.kind === "changed" &&
       change.thread !== undefined &&
       change.thread.threadId === target.threadId &&
+      // Older servers don't name the agent's own thread.
+      (change.thread.providerThreadId === undefined ||
+        change.thread.providerThreadId === target.providerThreadId) &&
       change.thread.server === target.server)
   );
 }
 
+/**
+ * Whether the listing shows this environment's or project's server signed in. Never for a thread:
+ * its server can be a project's or the agent's own, which only shares the listed one's name.
+ */
 export function gatewaySignInConfirmed(
   result: AsyncResult.AsyncResult<McpGatewayServers, unknown>,
   target: McpSignInTarget,
 ) {
   return (
+    target.threadId === undefined &&
     result._tag === "Success" &&
     !result.waiting &&
     result.value.projectId === target.projectId &&
-    (target.threadId === undefined || result.value.enabled) &&
     result.value.servers.some(
       (entry) => entry.name === target.server && entry.signIn === "signed-in",
     )

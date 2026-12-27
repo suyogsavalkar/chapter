@@ -1,6 +1,16 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderThreadId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerConfig, ServerConfigStreamEvent } from "@t3tools/contracts/server";
+import type { McpGatewayServers } from "@t3tools/contracts/provider";
+import type {
+  McpSignInChange,
+  ServerConfig,
+  ServerConfigStreamEvent,
+} from "@t3tools/contracts/server";
 import { UsageDay, type UsageSummary } from "@t3tools/contracts/usage";
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
@@ -12,14 +22,17 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as Socket from "effect/socket/Socket";
 
 import {
   diagnosticsHistorySinceTimestamp,
+  gatewaySignInConfirmed,
   hydrateUsageSummary,
   isLegacyUpdateHandoffLoss,
+  matchesMcpSignIn,
   matchesServerUpdateReadyEvent,
   mergeIncrementalDiagnosticsBuckets,
   nudgeReconnectDuringUpdateRestart,
@@ -53,6 +66,49 @@ const snapshotEvent = (config: ServerConfig): ServerConfigStreamEvent => ({
 });
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
+
+describe("MCP sign-in confirmation", () => {
+  const thread = {
+    server: "logs",
+    threadId: ThreadId.make("thread-a"),
+    providerThreadId: ProviderThreadId.make("provider-thread-a"),
+  };
+
+  it("confirms a listed server for its own scope, never for a thread's server of that name", () => {
+    const projectId = ProjectId.make("project-a");
+    const listing = (project?: ProjectId) =>
+      AsyncResult.success<McpGatewayServers>({
+        enabled: true,
+        servers: [{ name: "logs", summary: "", signIn: "signed-in" }],
+        ...(project === undefined ? {} : { projectId: project }),
+      });
+    expect(gatewaySignInConfirmed(listing(), { server: "logs" })).toBe(true);
+    expect(gatewaySignInConfirmed(listing(projectId), { server: "logs", projectId })).toBe(true);
+    expect(gatewaySignInConfirmed(listing(), { server: "logs", projectId })).toBe(false);
+    expect(gatewaySignInConfirmed(listing(), thread)).toBe(false);
+  });
+
+  it("matches a thread's sign-in by its attempt, or by its thread, agent and server", () => {
+    const change = (named: Partial<typeof thread>, loopbackId?: string): McpSignInChange => ({
+      kind: "changed",
+      ...(loopbackId === undefined ? {} : { loopbackId }),
+      thread: {
+        threadId: thread.threadId,
+        server: thread.server,
+        ...named,
+        signedInAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    expect(matchesMcpSignIn({ kind: "changed", loopbackId: "mine" }, thread, "mine")).toBe(true);
+    expect(matchesMcpSignIn({ kind: "changed", loopbackId: "other" }, thread, "mine")).toBe(false);
+    expect(matchesMcpSignIn(change(thread), thread, undefined)).toBe(true);
+    // An older server names no agent thread.
+    expect(matchesMcpSignIn(change({}), thread, undefined)).toBe(true);
+    const otherAgent = { providerThreadId: ProviderThreadId.make("provider-thread-b") };
+    expect(matchesMcpSignIn(change(otherAgent, "other"), thread, "mine")).toBe(false);
+    expect(matchesMcpSignIn(change(thread), { server: "logs" }, undefined)).toBe(false);
+  });
+});
 
 describe("update restart reconnect nudges", () => {
   it.effect("retries a desktop commit that was lost before delivery", () =>

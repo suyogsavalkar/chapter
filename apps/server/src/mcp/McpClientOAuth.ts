@@ -85,6 +85,11 @@ interface Discovery {
 }
 
 interface LoopbackCallbacks {
+  /**
+   * The server as it is configured when the browser returns, which can be minutes after the
+   * start; fails once Chapter may no longer sign it in.
+   */
+  readonly resolveServer?: Effect.Effect<ResolvedMcpServer, McpClientOAuthError>;
   readonly onCompleted?: (loopbackId: string) => Effect.Effect<void>;
   readonly onFailed?: (loopbackId: string, detail: string) => Effect.Effect<void>;
 }
@@ -604,6 +609,15 @@ const make = Effect.gen(function* () {
           response.end("Not found.");
           return;
         }
+        // Another host name here is a page that rebound its own name to loopback.
+        if (request.headers.host?.toLowerCase() !== `127.0.0.1:${address.port}`) {
+          response.writeHead(400, {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+          });
+          response.end("Invalid callback host.");
+          return;
+        }
         const fullUrl = `http://127.0.0.1:${address.port}${rawUrl}`;
         let callback: URL;
         try {
@@ -625,8 +639,13 @@ const make = Effect.gen(function* () {
           return;
         }
         const expectedAttempt = pending.get(key);
+        const current =
+          expectedAttempt !== undefined && matchesCallback(expectedAttempt, callback)
+            ? (callbacks.resolveServer ?? Effect.succeed(server))
+            : Effect.succeed(server);
         void runPromise(
-          complete(server, fullUrl).pipe(
+          current.pipe(
+            Effect.flatMap((resolved) => complete(resolved, fullUrl)),
             Effect.andThen(
               () => callbacks.onCompleted?.(loopbackId).pipe(Effect.ignoreCause) ?? Effect.void,
             ),
@@ -702,7 +721,11 @@ const make = Effect.gen(function* () {
   const cancel = Effect.fn("McpClientOAuth.cancel")(function* (loopbackId: string) {
     for (const [key, attempt] of pending) {
       if (attempt.loopbackId !== loopbackId) continue;
-      yield* failAttempt(key, attempt, "Sign-in cancelled.");
+      // The save's own lock: a cancel lands wholly before it, or finds the attempt already claimed.
+      // A client that disconnects while this waits still meant to cancel.
+      yield* refreshLock
+        .withLock(key, failAttempt(key, attempt, "Sign-in cancelled."))
+        .pipe(Effect.uninterruptible);
       return;
     }
   });
@@ -900,22 +923,24 @@ const make = Effect.gen(function* () {
       url: attempt.url,
     };
     // Under the refresh lock: a refresh already running must not overwrite the new grant. The
-    // attempt must still be the current one, or a sign-out or a newer sign-in came meanwhile.
+    // attempt must still be the current one, or a sign-out, a cancel or a newer sign-in came
+    // meanwhile. Claiming it before the save means none of those can fail it once it is saved.
     yield* refreshLock.withLock(
       key,
       Effect.gen(function* () {
         if (pending.get(key) !== attempt) {
           return yield* fail(server, `Start the sign-in to ${server.name} again.`);
         }
+        removeAttempt(key);
+        yield* FiberMap.remove(callbackExpiries, key);
         yield* writeStored(server, grant).pipe(
           Effect.mapError(() => fail(server, `Couldn't save the sign-in to ${server.name}.`)),
+          Effect.tapError(
+            (error) =>
+              attempt.callbacks.onFailed?.(attempt.loopbackId, error.detail) ?? Effect.void,
+          ),
         );
         unsaved.delete(key);
-        // A newer sign-in may have started while this one saved; leave its attempt alone.
-        if (pending.get(key) === attempt) {
-          removeAttempt(key);
-          yield* FiberMap.remove(callbackExpiries, key);
-        }
         yield* keepFresh(key, server, grant);
       }).pipe(Effect.uninterruptible),
     );
