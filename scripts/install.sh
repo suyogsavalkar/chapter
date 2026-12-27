@@ -231,7 +231,7 @@ newer_release() (
 if [ -z "${T3CODE_VERSION:-}${T3CODE_CHANNEL:-}" ] &&
   [ "$(readlink "${bin_dir}/chapter" 2>/dev/null || true)" = "${chapter_home}/bin/chapter" ]; then
   # Under `curl | sh` stdin is this script, so the launcher must not read it.
-  desktop_version="$(NO_COLOR=1 "${bin_dir}/chapter" --version </dev/null 2>/dev/null | sed -n 's/^chapter v\([0-9].*\)$/\1/p')"
+  desktop_version="$(NO_COLOR=1 "${bin_dir}/chapter" --version </dev/null 2>/dev/null | sed -n 's/^t3 v\([0-9].*\)$/\1/p')"
   desktop_release="$(printf '%s\n' "$desktop_version" | sed -n 's/^\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\(-.*\)\{0,1\}$/\1/p')"
   # The default channel only finds plain X.Y.Z, which is newer than its own prereleases.
   if [ -n "$desktop_release" ] && newer_release "$desktop_release" "$version"; then

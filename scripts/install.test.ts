@@ -247,7 +247,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
         const link = NodePath.join(binDir, "chapter");
         // Like the real CLI, FORCE_COLOR styles the version even through a pipe.
         const desktop = `#!/bin/sh
-if [ -n "$FORCE_COLOR" ] && [ -z "$NO_COLOR" ]; then printf '\\033[1mchapter\\033[0m '; else printf 'chapter '; fi
+if [ -n "$FORCE_COLOR" ] && [ -z "$NO_COLOR" ]; then printf '\\033[1mt3\\033[0m '; else printf 't3 '; fi
 echo 'v1.2.4-nightly.20261226.1'
 `;
         for (const dir of [binDir, tools, NodePath.join(home, "bin")]) {
@@ -287,7 +287,7 @@ echo 'v1.2.4-nightly.20261226.1'
         // A stable release is newer than its own nightlies.
         await NodeFSP.writeFile(
           NodePath.join(home, "bin/chapter"),
-          "#!/bin/sh\necho 'chapter v1.2.3-nightly.20261226.1'\n",
+          "#!/bin/sh\necho 't3 v1.2.3-nightly.20261226.1'\n",
         );
         await NodeFSP.rm(link);
         await NodeFSP.symlink(NodePath.join(home, "bin/chapter"), link);
