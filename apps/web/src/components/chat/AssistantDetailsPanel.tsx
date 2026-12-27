@@ -1,4 +1,8 @@
 import {
+  type AssistantBrainFileName,
+  canUseAssistantBrain,
+} from "@t3tools/client-runtime/assistant-brain";
+import {
   canEditAssistantCover,
   resolveAssistantCover,
 } from "@t3tools/client-runtime/assistant-cover";
@@ -15,7 +19,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isAssistantThread } from "@t3tools/contracts/orchestrationV2";
 import { useAtomValue } from "@effect/atom-react";
 import { msg, T, useMessages, Var } from "gt-react";
-import { ArrowLeftIcon, ChevronRightIcon, FolderIcon, PaletteIcon } from "lucide-react";
+import { ChevronRightIcon, FolderIcon, PaletteIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import { setShowCodingTools, useShowCodingTools } from "~/assistantCodingToolsStore";
@@ -34,7 +38,17 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AssistantModelPicker } from "./AssistantModelPicker";
-import { onAssistantDetailsRequested } from "./assistantModelPickerTrigger";
+import { AssistantBrainFileEditor } from "./AssistantBrainFileEditor";
+import { AssistantBrainSection } from "./AssistantBrainSection";
+import {
+  ASSISTANT_CARD_BUTTON_CLASS,
+  ASSISTANT_CARD_CLASS,
+  AssistantDetailsSection,
+  AssistantEditorFrame,
+} from "./assistantDetailsLayout";
+import { AssistantHeartbeatSection } from "./AssistantHeartbeatSection";
+
+type EditorKey = "cover" | AssistantBrainFileName;
 
 export interface AssistantCoverEditorProps {
   readonly threadRef: ScopedThreadRef;
@@ -116,59 +130,78 @@ export function AssistantDetailsPanel(props: AssistantDetailsPanelProps) {
       : undefined);
   const canShowEditor =
     effectiveCoverEditor !== undefined && shell !== null && isAssistantThread(shell);
-  // Set aside, the editor stays mounted behind the details, so opening the model picker from the
-  // composer keeps an unsaved cover for the next "Edit cover".
-  const [editorState, setEditorState] = useState<{
-    readonly view: "closed" | "open" | "setAside";
-    readonly session: number;
-  }>({ view: "closed", session: 0 });
-  if (editorState.view !== "closed" && !canShowEditor) {
-    setEditorState({ view: "closed", session: editorState.session });
+  const canShowBrain =
+    canUseAssistantBrain(capabilities) && shell !== null && isAssistantThread(shell);
+  // Set aside, an editor stays mounted behind the details, so opening the model picker from the
+  // composer keeps unsaved work for the next time that editor is opened.
+  const [editors, setEditors] = useState<{
+    readonly mounted: ReadonlyArray<{ readonly key: EditorKey; readonly session: number }>;
+    readonly active: EditorKey | null;
+    readonly nextSession: number;
+  }>({ mounted: [], active: null, nextSession: 0 });
+  const canShow = (key: EditorKey) => (key === "cover" ? canShowEditor : canShowBrain);
+  if (editors.mounted.some(({ key }) => !canShow(key))) {
+    setEditors({
+      ...editors,
+      mounted: editors.mounted.filter(({ key }) => canShow(key)),
+      active: editors.active !== null && canShow(editors.active) ? editors.active : null,
+    });
   }
-  const activeSession = editorState.session;
-  const openEditor = () =>
-    setEditorState((prev) => ({
-      view: "open",
-      session: prev.view === "setAside" ? prev.session : prev.session + 1,
-    }));
-  const closeEditorForSession = (session: number) =>
-    setEditorState((prev) => (prev.session === session ? { ...prev, view: "closed" } : prev));
-  const closeCurrent = () => closeEditorForSession(activeSession);
-  const editing = editorState.view === "open" && canShowEditor;
+  const openEditor = (key: EditorKey) =>
+    setEditors((prev) =>
+      prev.mounted.some((editor) => editor.key === key)
+        ? { ...prev, active: key }
+        : {
+            mounted: [...prev.mounted, { key, session: prev.nextSession }],
+            active: key,
+            nextSession: prev.nextSession + 1,
+          },
+    );
+  // By session, so a save that answers late cannot close an editor opened since.
+  const closeEditor = (key: EditorKey, session: number) =>
+    setEditors((prev) =>
+      prev.mounted.some((editor) => editor.session === session)
+        ? {
+            ...prev,
+            mounted: prev.mounted.filter((editor) => editor.session !== session),
+            active: prev.active === key ? null : prev.active,
+          }
+        : prev,
+    );
+  const setAside = () => setEditors((prev) => ({ ...prev, active: null }));
+  const isEditing = editors.active !== null && canShow(editors.active);
 
-  const editor =
-    editorState.view !== "closed" && canShowEditor && effectiveCoverEditor ? (
-      <div
-        key={activeSession}
-        ref={
-          editing
-            ? onAssistantDetailsRequested(() =>
-                setEditorState((prev) => ({ ...prev, view: "setAside" })),
-              )
-            : undefined
-        }
-        data-assistant-cover-editor={editing || undefined}
-        className={editing ? "flex min-h-0 flex-1 flex-col" : "hidden"}
-      >
-        <div className="flex shrink-0 items-center p-2">
-          <Button variant="ghost-muted" size="xs" onClick={closeCurrent}>
-            <ArrowLeftIcon />
-            <T>Assistant details</T>
-          </Button>
-        </div>
-        <ScrollArea className="min-h-0 flex-1">
-          {effectiveCoverEditor({ threadRef, onDone: closeCurrent })}
-        </ScrollArea>
-      </div>
-    ) : null;
   return (
     <>
-      {editor}
-      {editing ? null : (
+      {editors.mounted.map(({ key, session }) => {
+        if (!canShow(key)) return null;
+        const close = () => closeEditor(key, session);
+        const frame = { active: editors.active === key, onSetAside: setAside };
+        if (key !== "cover") {
+          return (
+            <AssistantBrainFileEditor
+              key={session}
+              threadRef={threadRef}
+              file={key}
+              onDone={close}
+              {...frame}
+            />
+          );
+        }
+        return (
+          <AssistantEditorFrame key={session} onBack={close} {...frame}>
+            <ScrollArea className="min-h-0 flex-1">
+              {effectiveCoverEditor?.({ threadRef, onDone: close })}
+            </ScrollArea>
+          </AssistantEditorFrame>
+        );
+      })}
+      {isEditing ? null : (
         <AssistantDetails
           threadRef={threadRef}
           renderAvatar={props.renderAvatar}
-          onEditCover={canShowEditor ? openEditor : undefined}
+          onEditCover={canShowEditor ? () => openEditor("cover") : undefined}
+          onOpenBrainFile={canShowBrain ? openEditor : undefined}
         />
       )}
     </>
@@ -179,6 +212,8 @@ function AssistantDetails(props: {
   readonly threadRef: ScopedThreadRef;
   readonly renderAvatar: AssistantDetailsPanelProps["renderAvatar"];
   readonly onEditCover: (() => void) | undefined;
+  /** Left out where the server gives assistants no brain. */
+  readonly onOpenBrainFile: ((file: AssistantBrainFileName) => void) | undefined;
 }) {
   const { threadRef } = props;
   const shell = useQuietThreadShell(threadRef);
@@ -217,14 +252,20 @@ function AssistantDetails(props: {
             <T>Edit cover</T>
           </Button>
         </div>
-        <Section label={<T>Provider and model</T>}>
+        <AssistantDetailsSection label={<T>Provider and model</T>}>
           <AssistantModelPicker
             threadRef={threadRef}
             thread={shell}
             project={project}
             showCodingTools={showCodingTools}
           />
-        </Section>
+        </AssistantDetailsSection>
+        {props.onOpenBrainFile ? (
+          <>
+            <AssistantHeartbeatSection threadRef={threadRef} thread={shell} />
+            <AssistantBrainSection threadRef={threadRef} onOpenFile={props.onOpenBrainFile} />
+          </>
+        ) : null}
         <WorkspaceSection
           threadRef={threadRef}
           project={project}
@@ -236,19 +277,6 @@ function AssistantDetails(props: {
   );
 }
 
-function Section(props: { readonly label: ReactNode; readonly children: ReactNode }) {
-  return (
-    <section className="flex min-w-0 flex-col gap-1.5">
-      <h3 className="text-xs font-medium text-muted-foreground">{props.label}</h3>
-      {props.children}
-    </section>
-  );
-}
-
-const CARD_CLASS =
-  "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg border border-border/60 bg-card px-3 py-2 text-left text-sm text-card-foreground";
-const CARD_BUTTON_CLASS = `${CARD_CLASS} cursor-pointer outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`;
-
 function WorkspaceSection(props: {
   readonly threadRef: ScopedThreadRef;
   readonly project: EnvironmentProject | null;
@@ -259,11 +287,11 @@ function WorkspaceSection(props: {
   const switchId = useId();
   const folder = props.worktreePath ?? project?.workspaceRoot ?? null;
   return (
-    <Section label={<T>Workspace</T>}>
+    <AssistantDetailsSection label={<T>Workspace</T>}>
       {project && folder ? (
         <button
           type="button"
-          className={CARD_BUTTON_CLASS}
+          className={ASSISTANT_CARD_BUTTON_CLASS}
           onClick={() => useRightPanelStore.getState().open(threadRef, "files")}
         >
           <FolderIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
@@ -280,7 +308,7 @@ function WorkspaceSection(props: {
           <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
         </button>
       ) : null}
-      <div className={CARD_CLASS}>
+      <div className={ASSISTANT_CARD_CLASS}>
         <label htmlFor={switchId} className="flex min-w-0 flex-1 cursor-pointer flex-col">
           <span className="truncate">
             <T>Show coding tools</T>
@@ -296,6 +324,6 @@ function WorkspaceSection(props: {
           onCheckedChange={(checked) => setShowCodingTools(threadRef, checked)}
         />
       </div>
-    </Section>
+    </AssistantDetailsSection>
   );
 }

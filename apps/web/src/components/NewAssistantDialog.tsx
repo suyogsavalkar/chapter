@@ -2,13 +2,19 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  ASSISTANT_HEARTBEAT_LABELS,
+  ASSISTANT_ROLE_SUMMARIES,
+} from "@t3tools/client-runtime/assistant-brain";
+import {
   ASSISTANT_COVER_ROLE_LABELS,
   ASSISTANT_COVER_ROLES,
   canEditAssistantCover,
 } from "@t3tools/client-runtime/assistant-cover";
 import {
   EMPTY_NEW_ASSISTANT_FORM,
+  NEW_ASSISTANT_HEARTBEAT_OPTIONS,
   NEW_ASSISTANT_NAME_MAX_LENGTH,
+  newAssistantBrainInput,
   newAssistantCover,
   newAssistantCoverInput,
   type NewAssistantForm,
@@ -108,11 +114,19 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
   const title = form.name.trim();
   const look = newAssistantLook(form);
   const providers = config ? listNewAssistantProviders(request.target, config, clientSettings) : [];
+  const targetDefaults = readNewAssistantDefaults(request.target, config);
   const shown = resolveNewAssistantModel({
     form,
     providers,
-    defaultSelection: readNewAssistantDefaults(request.target, config)?.modelSelection ?? null,
+    defaultSelection: targetDefaults?.modelSelection ?? null,
   });
+  // No project also covers one started from Scratch, which gets a folder of its own too.
+  const hasOwnFolder = targetDefaults !== null && targetDefaults.projectId === undefined;
+  const brain = hasOwnFolder ? newAssistantBrainInput(form, config?.environment.capabilities) : {};
+  const hasBrain = brain.role !== undefined;
+  const heartbeat = NEW_ASSISTANT_HEARTBEAT_OPTIONS.find(
+    (option) => option.heartbeatEveryMs === form.heartbeatEveryMs,
+  );
 
   const submit = async () => {
     if (busy || title.length === 0) return;
@@ -146,6 +160,7 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
           ...defaults,
           modelSelection: selection,
           ...newAssistantCoverInput(form, config?.environment.capabilities),
+          ...brain,
         },
       });
       if (result._tag === "Failure") {
@@ -161,7 +176,8 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
       // The reply arrives before the shell stream, and the route sends an unlisted thread home.
       await waitForThreadShell(threadRef);
     }
-    draftInstructions(threadRef, form.instructions);
+    // Its role file has them already, so a draft would send them a second time.
+    if (!hasBrain) draftInstructions(threadRef, form.instructions);
     close();
     await navigate({
       to: "/$environmentId/$threadId",
@@ -230,6 +246,7 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
                       <T>Suggested look</T>
                     </FieldTitle>
                   }
+                  hint={messages(ASSISTANT_ROLE_SUMMARIES[look])}
                 >
                   <Select
                     value={look}
@@ -271,13 +288,55 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
                   onChange={(provider, model) => update({ provider, model })}
                 />
               </Field>
+              {hasBrain ? (
+                <Field
+                  label={
+                    <FieldTitle>
+                      <T>Active heartbeat</T>
+                    </FieldTitle>
+                  }
+                  hint={<T>How often the assistant wakes up to work toward its goal on its own.</T>}
+                >
+                  <Select
+                    value={heartbeat?.preset ?? null}
+                    items={NEW_ASSISTANT_HEARTBEAT_OPTIONS.map(({ preset }) => ({
+                      value: preset,
+                      label: messages(ASSISTANT_HEARTBEAT_LABELS[preset]),
+                    }))}
+                    disabled={busy}
+                    onValueChange={(next) => {
+                      const option = NEW_ASSISTANT_HEARTBEAT_OPTIONS.find(
+                        ({ preset }) => preset === next,
+                      );
+                      if (option) update({ heartbeatEveryMs: option.heartbeatEveryMs });
+                    }}
+                  >
+                    <SelectTrigger aria-label={gt`Active heartbeat`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {NEW_ASSISTANT_HEARTBEAT_OPTIONS.map(({ preset }) => (
+                        <SelectItem key={preset} value={preset}>
+                          {messages(ASSISTANT_HEARTBEAT_LABELS[preset])}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </Field>
+              ) : null}
               <Field
                 label={
                   <Label htmlFor={instructionsId}>
                     <T>Instructions (optional)</T>
                   </Label>
                 }
-                hint={<T>Waits in the chat as your first message, ready to edit and send.</T>}
+                hint={
+                  hasBrain ? (
+                    <T>Saved as the goal in the assistant's role file. You can edit it later.</T>
+                  ) : (
+                    <T>Waits in the chat as your first message, ready to edit and send.</T>
+                  )
+                }
               >
                 <Textarea
                   id={instructionsId}
