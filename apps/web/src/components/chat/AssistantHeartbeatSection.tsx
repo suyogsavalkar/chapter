@@ -168,13 +168,12 @@ export function AssistantHeartbeatSection(props: {
       <div className="flex min-w-0 items-center gap-2">
         <div className="min-w-0 flex-1">
           <Select
+            // A select whose chosen item leaves the list picks its first value, "Off", by itself.
+            key={preset === null ? "custom" : "preset"}
             value={preset ?? "custom"}
             items={options}
             disabled={disabled}
-            onValueChange={(next, { reason }) => {
-              // When "Custom" leaves the list, the select resets itself to its first value, "Off".
-              if (reason !== "none") void pick(next);
-            }}
+            onValueChange={(next) => void pick(next)}
           >
             <SelectTrigger aria-label={gt`How often it wakes up`}>
               <SelectValue />
