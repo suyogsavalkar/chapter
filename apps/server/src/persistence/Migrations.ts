@@ -546,6 +546,11 @@ const migrationEntries = [
     "WorkflowTriggerSlotCorrection",
     () => import("./Migrations/189_WorkflowTriggerSlotCorrection.ts"),
   ],
+  [
+    190,
+    "RunningNativeSubagentIndex",
+    () => import("./Migrations/190_RunningNativeSubagentIndex.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

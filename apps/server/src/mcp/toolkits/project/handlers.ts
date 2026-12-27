@@ -16,7 +16,6 @@ import { managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { Project as ProjectRecord } from "@t3tools/contracts/project";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import type { ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
 import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
 import type { TaskFolderError } from "@t3tools/contracts/workspaceFolders";
 import type * as Tool from "effect/ai/Tool";
@@ -43,7 +42,9 @@ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
+import { firstListedModel, isModelHidden, replaceHiddenModel } from "@t3tools/shared/listedModels";
 import {
+  automaticModelProviders,
   resolveAutomaticModelSelection,
   resolveNewThreadModelSelection,
 } from "@t3tools/shared/usageLimits";
@@ -665,27 +666,47 @@ const launchesThread = McpToolAccess.startsThreads(
       // project's effective defaults, as the composer does. Its mode stays
       // within the ceiling it was approved with.
       const projectDefaults = caller === undefined ? projectSettings : undefined;
-      const newThreadModel = Effect.fnUntraced(function* (settings: ServerSettingsValue) {
-        const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
-        return resolveNewThreadModelSelection({
-          defaultSelection:
-            settings.defaultModelSelection ??
-            // A name is all an assistant needs; other launches ask for a model.
-            (ownsFolder
-              ? resolveAutomaticModelSelection({ providers, settings, projectId })
-              : null),
-          fallbackSelection: settings.fallbackModelSelection,
-          providers,
-          settings,
-          projectId,
-          now: DateTime.toEpochMillis(yield* DateTime.now),
-        }).selection;
-      });
+      const models = projectDefaults && {
+        settings: projectDefaults,
+        providers: yield* ProviderRegistry.ProviderRegistry.pipe(
+          Effect.flatMap((registry) => registry.getProviders),
+        ),
+      };
+      const savedFallback = models?.settings.fallbackModelSelection ?? null;
+      const fallbackProvider = models?.providers.find(
+        (provider) => provider.instanceId === savedFallback?.instanceId,
+      );
       const modelSelection =
         launchedModel ??
         validatedModelSelection ??
         caller?.modelSelection ??
-        (projectDefaults ? yield* newThreadModel(projectDefaults) : null) ??
+        (models
+          ? resolveNewThreadModelSelection({
+              defaultSelection:
+                models.settings.defaultModelSelection === null && ownsFolder
+                  ? // A name is all an assistant needs; other launches ask for a model.
+                    replaceHiddenModel(
+                      { ...models, providers: automaticModelProviders({ ...models, projectId }) },
+                      projectId,
+                      resolveAutomaticModelSelection({ ...models, projectId }),
+                    )
+                  : replaceHiddenModel(models, projectId, models.settings.defaultModelSelection),
+              // A shown fallback stands as saved; nobody chose what replaces a hidden one.
+              fallbackSelection:
+                savedFallback &&
+                fallbackProvider &&
+                isModelHidden(models.settings, fallbackProvider, savedFallback.model)
+                  ? firstListedModel(
+                      { ...models, providers: automaticModelProviders({ ...models, projectId }) },
+                      projectId,
+                      savedFallback.instanceId,
+                    )
+                  : savedFallback,
+              ...models,
+              projectId,
+              now: DateTime.toEpochMillis(yield* DateTime.now),
+            }).selection
+          : null) ??
         undefined;
       if (modelSelection === undefined)
         return yield* new OrchestratorMcpFailure({

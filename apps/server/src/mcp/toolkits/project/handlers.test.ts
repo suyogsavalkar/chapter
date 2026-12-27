@@ -46,6 +46,10 @@ const clientLaunchHarness = (input: {
   readonly providers?: readonly ServerProvider[];
   /** Where Settings saves a project's model; the legacy project field stays null. */
   readonly overrideModel?: ModelSelection;
+  /** The environment's default model, for a project without its own, turned off in the model list. */
+  readonly hiddenEnvironmentModel?: ModelSelection;
+  /** Models turned off in the model list, by provider. */
+  readonly hiddenModels?: Readonly<Record<string, ReadonlyArray<string>>>;
   readonly defaultAutoPull?: boolean;
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
@@ -65,7 +69,10 @@ const clientLaunchHarness = (input: {
     instanceId: ProviderInstanceId.make("claudeAgent"),
     model: "claude-opus",
   };
-  const projectDefaultModel = input.overrideModel === undefined ? modelSelection : null;
+  const projectDefaultModel =
+    input.overrideModel === undefined && input.hiddenEnvironmentModel === undefined
+      ? modelSelection
+      : null;
   const workspaceRoot = input.workspaceRoot ?? "/projects/client-target";
 
   const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
@@ -80,6 +87,27 @@ const clientLaunchHarness = (input: {
     },
     settings: {
       fallbackModelSelection: input.fallbackModel ?? null,
+      ...(input.hiddenEnvironmentModel === undefined
+        ? {}
+        : {
+            defaultModelSelection: input.hiddenEnvironmentModel,
+            providerModelPreferences: {
+              [input.hiddenEnvironmentModel.instanceId]: {
+                hiddenModels: [input.hiddenEnvironmentModel.model],
+                modelOrder: [],
+              },
+            },
+          }),
+      ...(input.hiddenModels === undefined
+        ? {}
+        : {
+            providerModelPreferences: Object.fromEntries(
+              Object.entries(input.hiddenModels).map(([instanceId, hiddenModels]) => [
+                instanceId,
+                { hiddenModels, modelOrder: [] },
+              ]),
+            ),
+          }),
       ...(input.defaultAutoPull === undefined ? {} : { defaultAutoPull: input.defaultAutoPull }),
       ...(input.defaultRuntimeMode === undefined
         ? {}
@@ -867,11 +895,13 @@ it.effect("an assistant that names no model starts with a provider that is ready
       });
       const launch = Effect.fn("test.launchNameOnly")(function* (
         providers: ReadonlyArray<ServerProvider>,
+        hiddenModels: Readonly<Record<string, ReadonlyArray<string>>> = {},
       ) {
         const { built, call } = yield* clientLaunchHarness({
           runtimeModeCeiling: "full-access",
           launched: [],
           providers,
+          hiddenModels,
         });
         const result = (yield* call("t3_thread_launch", {
           title: "Maya",
@@ -896,6 +926,30 @@ it.effect("an assistant that names no model starts with a provider that is ready
         message: expect.stringContaining("no provider is ready"),
       });
       expect(none.made).toEqual({ folders: [], projects: [] });
+
+      const codex = readyProvider("codex", {
+        models: [model("gpt-main", true), model("gpt-mini", false)],
+      });
+      const claude = readyProvider("claudeAgent", { models: [model("claude-opus", true)] });
+      const claudeError = { ...claude, status: "error" as const };
+
+      const hiddenDefault = yield* launch([codex, claude], { codex: ["gpt-main"] });
+      expect(hiddenDefault.result).toMatchObject({
+        modelSelection: { instanceId: "codex", model: "gpt-mini" },
+      });
+
+      const hiddenProvider = { codex: ["gpt-main", "gpt-mini"] };
+      const readyAlternative = yield* launch([codex, claude], hiddenProvider);
+      expect(readyAlternative.result).toMatchObject({
+        modelSelection: { instanceId: "claudeAgent", model: "claude-opus" },
+      });
+
+      const errorAlternative = yield* launch([codex, claudeError], hiddenProvider);
+      expect(errorAlternative.result).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("no provider is ready"),
+      });
+      expect(errorAlternative.made).toEqual({ folders: [], projects: [] });
     }),
   ),
 );
@@ -1308,6 +1362,90 @@ it.effect("a client launches with the fallback for an exhausted default", () =>
         modelSelection: fallbackModel,
       });
       expect(launched[0]?.modelSelection).toEqual(fallbackModel);
+    }),
+  ),
+);
+
+it.effect("a hidden fallback is replaced only by a provider that is ready", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const models = (...slugs: ReadonlyArray<string>) =>
+        slugs.map((slug) => ({ slug, name: slug, isCustom: false, capabilities: null }));
+      const claude = readyProvider("claudeAgent", {
+        models: models("claude-opus"),
+        usageLimits: {
+          checkedAt: "2026-01-01T00:00:00Z",
+          windows: [{ id: "session", kind: "session", label: "Session", usedPercent: 100 }],
+        },
+      });
+      const codex = readyProvider("codex", { models: models("gpt-main", "gpt-mini") });
+      const codexError = { ...codex, status: "error" as const };
+      const launch = Effect.fn("test.launchHiddenFallback")(function* (
+        fallbackProvider: ServerProvider,
+        hidden: ReadonlyArray<string>,
+        assistant: boolean,
+      ) {
+        const { projectId, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched: [],
+          fallbackModel: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-main" },
+          providers: [claude, fallbackProvider],
+          hiddenModels: { codex: hidden },
+        });
+        return (yield* call(
+          "t3_thread_launch",
+          assistant ? { title: "Maya", threadRole: "assistant" } : { projectId, title: "Fallback" },
+        )).at(-1)?.result;
+      });
+
+      for (const assistant of [false, true]) {
+        expect(yield* launch(codex, ["gpt-main"], assistant)).toMatchObject({
+          modelSelection: { instanceId: "codex", model: "gpt-mini" },
+        });
+        expect(yield* launch(codexError, ["gpt-main"], assistant)).toMatchObject({
+          modelSelection: { instanceId: "claudeAgent" },
+        });
+        // A fallback the user still shows is their choice, whatever its status.
+        expect(yield* launch(codexError, [], assistant)).toMatchObject({
+          modelSelection: { instanceId: "codex", model: "gpt-main" },
+        });
+      }
+    }),
+  ),
+);
+
+it.effect("a client's launch passes over a hidden environment default", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+      const instanceId = ProviderInstanceId.make("claudeAgent");
+      const { projectId, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        hiddenEnvironmentModel: { instanceId, model: "claude-opus" },
+        providers: [
+          {
+            instanceId,
+            driver: ProviderDriverKind.make("claudeAgent"),
+            enabled: true,
+            installed: true,
+            status: "ready",
+            version: null,
+            auth: { status: "authenticated" },
+            checkedAt: "2026-01-01T00:00:00Z",
+            models: ["claude-opus", "claude-sonnet"].map((slug) => ({
+              slug,
+              name: slug,
+              isCustom: false,
+              capabilities: null,
+            })),
+            slashCommands: [],
+            skills: [],
+          },
+        ],
+      });
+      yield* call("t3_thread_launch", { projectId, title: "Hidden default" });
+      expect(launched[0]?.modelSelection).toEqual({ instanceId, model: "claude-sonnet" });
     }),
   ),
 );
