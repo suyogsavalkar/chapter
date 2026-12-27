@@ -6,7 +6,6 @@ import {
   findAssistantHeartbeatTask,
   parseHeartbeatPreset,
 } from "@t3tools/client-runtime/assistant-brain";
-import { assistantCoverRole } from "@t3tools/client-runtime/assistant-cover";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   type AtomCommandResult,
@@ -34,6 +33,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ASSISTANT_CARD_CLASS, AssistantDetailsSection } from "./assistantDetailsLayout";
+import { useAssistantBrainRole } from "./useAssistantBrainFolder";
 
 const QUIET = { reportFailure: false } as const;
 
@@ -55,13 +55,15 @@ export function AssistantHeartbeatSection(props: {
   const upsert = useOrchestrationCommand(serverEnvironment.upsertScheduledTask, QUIET);
   const setEnabled = useOrchestrationCommand(serverEnvironment.setScheduledTaskEnabled, QUIET);
   const runNow = useOrchestrationCommand(serverEnvironment.runScheduledTaskNow, QUIET);
+  const { role, isPending: isRolePending } = useAssistantBrainRole(props.threadRef);
   const [busy, setBusy] = useState(false);
 
   const task = query.data ? findAssistantHeartbeatTask(query.data.tasks, threadId) : null;
   const preset = parseHeartbeatPreset(task);
   const runStatus = task ? reportedScheduledRunStatus(task) : "never";
   // Until the tasks load, a heartbeat that exists would look like none, and a save would replace it.
-  const disabled = !canOperate || busy || query.data === null;
+  // A new one takes its prompt and pace from the role, which can still be loading.
+  const disabled = !canOperate || busy || query.data === null || (task === null && isRolePending);
 
   const showError = (title: string, description: string | null | undefined) =>
     toastManager.add(
@@ -93,7 +95,7 @@ export function AssistantHeartbeatSection(props: {
         input: buildAssistantHeartbeatUpsertInput({
           task,
           thread,
-          role: assistantCoverRole(thread.title),
+          role,
           schedule,
           enabled: true,
           creationSource: "web",

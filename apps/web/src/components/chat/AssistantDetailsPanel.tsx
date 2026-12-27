@@ -47,6 +47,7 @@ import {
   AssistantEditorFrame,
 } from "./assistantDetailsLayout";
 import { AssistantHeartbeatSection } from "./AssistantHeartbeatSection";
+import { hasAssistantBrainFolder } from "./useAssistantBrainFolder";
 
 type EditorKey = "cover" | AssistantBrainFileName;
 
@@ -130,8 +131,12 @@ export function AssistantDetailsPanel(props: AssistantDetailsPanelProps) {
       : undefined);
   const canShowEditor =
     effectiveCoverEditor !== undefined && shell !== null && isAssistantThread(shell);
+  const canShowHeartbeat = canUseAssistantBrain(capabilities);
   const canShowBrain =
-    canUseAssistantBrain(capabilities) && shell !== null && isAssistantThread(shell);
+    canShowHeartbeat &&
+    shell !== null &&
+    isAssistantThread(shell) &&
+    hasAssistantBrainFolder(shell);
   // Set aside, an editor stays mounted behind the details, so opening the model picker from the
   // composer keeps unsaved work for the next time that editor is opened.
   const [editors, setEditors] = useState<{
@@ -201,6 +206,7 @@ export function AssistantDetailsPanel(props: AssistantDetailsPanelProps) {
           threadRef={threadRef}
           renderAvatar={props.renderAvatar}
           onEditCover={canShowEditor ? () => openEditor("cover") : undefined}
+          showHeartbeat={canShowHeartbeat}
           onOpenBrainFile={canShowBrain ? openEditor : undefined}
         />
       )}
@@ -212,7 +218,8 @@ function AssistantDetails(props: {
   readonly threadRef: ScopedThreadRef;
   readonly renderAvatar: AssistantDetailsPanelProps["renderAvatar"];
   readonly onEditCover: (() => void) | undefined;
-  /** Left out where the server gives assistants no brain. */
+  readonly showHeartbeat: boolean;
+  /** Left out for an assistant without a brain, such as one that works in a shared project. */
   readonly onOpenBrainFile: ((file: AssistantBrainFileName) => void) | undefined;
 }) {
   const { threadRef } = props;
@@ -260,11 +267,11 @@ function AssistantDetails(props: {
             showCodingTools={showCodingTools}
           />
         </AssistantDetailsSection>
+        {props.showHeartbeat ? (
+          <AssistantHeartbeatSection threadRef={threadRef} thread={shell} />
+        ) : null}
         {props.onOpenBrainFile ? (
-          <>
-            <AssistantHeartbeatSection threadRef={threadRef} thread={shell} />
-            <AssistantBrainSection threadRef={threadRef} onOpenFile={props.onOpenBrainFile} />
-          </>
+          <AssistantBrainSection threadRef={threadRef} onOpenFile={props.onOpenBrainFile} />
         ) : null}
         <WorkspaceSection
           threadRef={threadRef}

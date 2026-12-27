@@ -62,6 +62,7 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "./ui/select";
 import { Textarea } from "./ui/textarea";
+import { stackedThreadToast, toastManager } from "./ui/toast";
 
 interface Request {
   readonly target: NewAssistantTarget;
@@ -132,23 +133,27 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
     if (busy || title.length === 0) return;
     const { target, threadId } = request;
     const threadRef = scopeThreadRef(target.environmentId, threadId);
+    // Read again, since a provider can run out of usage while the dialog is open.
+    const defaults = readNewAssistantDefaults(target);
+    const { selection } = resolveNewAssistantModel({
+      form,
+      providers,
+      defaultSelection: defaults?.modelSelection ?? null,
+    });
+    const canCreate = defaults !== null && selection !== null;
     // An earlier attempt can have reached the server without its reply reaching this client.
-    if (readThreadShell(threadRef) === null) {
-      // Read again, since a provider can run out of usage while the dialog is open.
-      const defaults = readNewAssistantDefaults(target);
-      const { selection } = resolveNewAssistantModel({
-        form,
-        providers,
-        defaultSelection: defaults?.modelSelection ?? null,
-      });
-      if (defaults === null || selection === null) {
-        setError(
-          target.projectId === undefined
-            ? gt`No provider is ready. Set one up in Settings, then try again.`
-            : gt`No provider is ready for this project. Set one up in Settings, then try again.`,
-        );
-        return;
-      }
+    const isCreated = readThreadShell(threadRef) !== null;
+    if (!canCreate && !isCreated) {
+      setError(
+        target.projectId === undefined
+          ? gt`No provider is ready. Set one up in Settings, then try again.`
+          : gt`No provider is ready for this project. Set one up in Settings, then try again.`,
+      );
+      return;
+    }
+    // With a folder of its own, asking again adds what that attempt left out. In a project there is
+    // nothing to add, and the server refuses an id it knows.
+    if (canCreate && (!isCreated || defaults.projectId === undefined)) {
       setError(null);
       setBusy(true);
       const result = await createAssistant({
@@ -172,6 +177,15 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
           );
         }
         return;
+      }
+      if (result.value.heartbeatError !== undefined) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            title: gt`Could not start active heartbeat`,
+            description: result.value.heartbeatError,
+          }),
+        );
       }
       // The reply arrives before the shell stream, and the route sends an unlisted thread home.
       await waitForThreadShell(threadRef);
@@ -246,7 +260,7 @@ function NewAssistantDialog({ request, close }: { request: Request; close: () =>
                       <T>Suggested look</T>
                     </FieldTitle>
                   }
-                  hint={messages(ASSISTANT_ROLE_SUMMARIES[look])}
+                  hint={hasBrain ? messages(ASSISTANT_ROLE_SUMMARIES[look]) : undefined}
                 >
                   <Select
                     value={look}

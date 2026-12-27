@@ -1,13 +1,24 @@
+import {
+  ASSISTANT_BRAIN_FILES,
+  type AssistantBrainFileName,
+  isDedicatedAssistantProject,
+  parseAssistantRoleFromMarkdown,
+} from "@t3tools/client-runtime/assistant-brain";
+import { assistantCoverRole } from "@t3tools/client-runtime/assistant-cover";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
-  executeAtomQuery,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthFilesystemWriteScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProjectReadFileResult } from "@t3tools/contracts/project";
+import { ASSISTANT_BRAIN_POINTER_FILE } from "@t3tools/shared/assistant-brain";
+import type { AssistantCoverRole } from "@t3tools/shared/assistantCover";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -15,14 +26,25 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useProject, useQuietThreadShell } from "~/state/entities";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { projectEnvironment } from "~/state/projects";
+import { useEnvironmentQuerySelector } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
+import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import {
-  type AssistantBrainWorkspaceFile,
-  createMissingAssistantBrainFiles,
-} from "./assistantBrainFiles";
+
+type AssistantBrainWorkspaceFile =
+  | AssistantBrainFileName
+  | typeof ASSISTANT_BRAIN_POINTER_FILE
+  | "CLAUDE.md";
+
+/** The files the user sees, then the ones that make a provider load them. */
+export const ASSISTANT_BRAIN_WORKSPACE_FILES: ReadonlyArray<AssistantBrainWorkspaceFile> = [
+  ...ASSISTANT_BRAIN_FILES.map(({ name }) => name),
+  ASSISTANT_BRAIN_POINTER_FILE,
+  "CLAUDE.md",
+];
 
 export const assistantBrainFileAtom = (
   environmentId: EnvironmentId,
@@ -34,61 +56,97 @@ export const assistantBrainFileAtom = (
     input: { cwd, relativePath: file, allowMissing: true },
   });
 
-/** The folder an assistant works in, where its brain files are, and what this client may do there. */
-export function useAssistantBrainFolder(threadRef: ScopedThreadRef) {
+/** Whether the assistant works in the folder made for it. A folder it shares gets no brain files. */
+export const hasAssistantBrainFolder = (
+  shell: Pick<EnvironmentThreadShell, "id" | "projectId" | "worktreePath">,
+): boolean => isDedicatedAssistantProject(shell.projectId, shell.id) && shell.worktreePath === null;
+
+function useBrainWorkspace(threadRef: ScopedThreadRef) {
   const { environmentId } = threadRef;
-  const gt = useGT();
-  const m = useMessages();
   const shell = useQuietThreadShell(threadRef);
   const project = useProject(
-    shell === null ? null : scopeProjectRef(environmentId, shell.projectId),
+    shell !== null && hasAssistantBrainFolder(shell)
+      ? scopeProjectRef(environmentId, shell.projectId)
+      : null,
   );
   const readAccess = useFilesystemReadAccess(environmentId);
+  return { name: shell?.title ?? "", project, cwd: project?.workspaceRoot ?? null, readAccess };
+}
+
+/** The folder an assistant's brain files are in, and what this client may do there. */
+export function useAssistantBrainFolder(threadRef: ScopedThreadRef) {
+  const { environmentId, threadId } = threadRef;
+  const gt = useGT();
+  const m = useMessages();
+  const { name, project, cwd, readAccess } = useBrainWorkspace(threadRef);
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canWriteFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
   const writeFile = useAtomCommand(projectEnvironment.writeFile, { reportFailure: false });
+  const initializeBrain = useOrchestrationCommand(threadEnvironment.initializeAssistantBrain, {
+    reportFailure: false,
+  });
   const [initializing, setInitializing] = useState(false);
-  const cwd = shell?.worktreePath ?? project?.workspaceRoot ?? null;
-  const name = shell?.title ?? "";
-  const canEdit = canOperate && canWriteFiles;
 
   /** Creates the files that are missing. True once the folder has them all. */
   const initialize = async (): Promise<boolean> => {
-    if (initializing || !canEdit || cwd === null) return false;
+    if (initializing || !canOperate || cwd === null) return false;
     setInitializing(true);
-    const failure = await createMissingAssistantBrainFiles({
-      name,
-      read: (file) =>
-        executeAtomQuery(appAtomRegistry, assistantBrainFileAtom(environmentId, cwd, file), {
-          reportFailure: false,
-          refresh: true,
-        }),
-      write: async (file, contents) => {
-        const result = await writeFile({
-          environmentId,
-          input: { cwd, relativePath: file, contents },
-        });
-        appAtomRegistry.refresh(assistantBrainFileAtom(environmentId, cwd, file));
-        return result;
-      },
-    });
+    // Without a role, the server keeps the one an existing ROLE.md names.
+    const result = await initializeBrain({ environmentId, input: { threadId } });
     setInitializing(false);
-    if (failure === null) {
+    // Also after a failure, which can come after some of the files were created.
+    for (const file of ASSISTANT_BRAIN_WORKSPACE_FILES) {
+      appAtomRegistry.refresh(assistantBrainFileAtom(environmentId, cwd, file));
+    }
+    if (result._tag === "Success") {
       toastManager.add({ type: "success", title: gt`${{ name }} now has its brain files` });
       return true;
     }
-    if (failure._tag === "Failure" && !isAtomCommandInterrupted(failure)) {
+    if (!isAtomCommandInterrupted(result)) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
           title: gt`Could not create the brain files`,
           description:
-            thrownErrorMessage(squashAtomCommandFailure(failure), m) ?? gt`An error occurred.`,
+            thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
         }),
       );
     }
     return false;
   };
 
-  return { cwd, canEdit, readAccess, writeFile, initializing, initialize };
+  return {
+    cwd,
+    projectId: project?.id ?? null,
+    readAccess,
+    canInitialize: canOperate,
+    canEdit: canOperate && canWriteFiles,
+    writeFile,
+    initializing,
+    initialize,
+  };
+}
+
+/** Undefined until the file is read. Null when it names no role. */
+const selectWrittenRole = (result: AsyncResult.AsyncResult<ProjectReadFileResult, unknown>) =>
+  AsyncResult.isInitial(result)
+    ? undefined
+    : parseAssistantRoleFromMarkdown(AsyncResult.getOrElse(result, () => null)?.contents ?? "");
+
+/** The role ROLE.md names, or else the one the assistant's name suggests. */
+export function useAssistantBrainRole(threadRef: ScopedThreadRef): {
+  readonly role: AssistantCoverRole;
+  /** While its role file is still being read, `role` is a guess. */
+  readonly isPending: boolean;
+} {
+  const { name, cwd, readAccess } = useBrainWorkspace(threadRef);
+  const canRead = cwd !== null && readAccess.canReadFiles;
+  const written = useEnvironmentQuerySelector(
+    canRead ? assistantBrainFileAtom(threadRef.environmentId, cwd, "ROLE.md") : null,
+    selectWrittenRole,
+  );
+  return {
+    role: written ?? assistantCoverRole(name),
+    isPending: cwd !== null && (canRead ? written === undefined : readAccess.isPending),
+  };
 }
