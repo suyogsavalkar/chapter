@@ -229,7 +229,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           });
           const [oldestDeviceSession, newestDeviceSession] = yield* deviceSessions();
           expect(newestDeviceSession).toBeDefined();
-          // Authorized clients lists Chapter Connect sessions under this name.
+          // Clients lists Chapter Connect sessions under this name.
           expect(newestDeviceSession?.client.label).toBe("Chapter Connect");
           // Revoking any one of the device's sessions ends all of them and its trust.
           expect(
@@ -265,6 +265,32 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
             (yield* serverAuth.listPairingLinks()).some((link) => link.connectDeviceRequest),
           ).toBe(false);
         }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
+    it.effect("lists each Chapter Connect client under the name it sent", () =>
+      Effect.gen(function* () {
+        const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const admin = yield* serverAuth.issueSession({ label: "Owner" });
+        const names = ["Chapter Desktop", "Chapter Mobile"];
+        for (const label of names) {
+          const { thumbprint: proofKeyThumbprint } = makeDpopKey();
+          const { credential } = yield* serverAuth.issueConnectCredential({
+            proofKeyThumbprint,
+            requireApproval: false,
+          });
+          yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
+            credential,
+            undefined,
+            { ...requestMetadata, label },
+            { proofKeyThumbprint },
+          );
+        }
+
+        const listed = (yield* serverAuth.listClientSessions(admin.sessionId))
+          .filter((session) => session.subject === EnvironmentAuth.CLOUD_CONNECT_SUBJECT)
+          .map((session) => session.client.label);
+        expect(listed.toSorted()).toEqual(names);
+      }).pipe(Effect.provide(layerEnvironmentAuth())),
     );
 
     it.effect("renews a pairing-link DPoP session in place while its device keeps using it", () =>
