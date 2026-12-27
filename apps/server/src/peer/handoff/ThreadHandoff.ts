@@ -145,6 +145,10 @@ const MAX_SUBAGENTS_CARRIED = 500;
 const MAX_SUBAGENT_REPORT_CHARS = 8_000;
 const MAX_SUBAGENT_REPORTS_CHARS = 150_000;
 const MAX_SUBAGENT_LISTING_CHARS = 190_000;
+const MAX_IMPORT_MESSAGES = 2_000;
+const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
+/** One message can be very long, so a page stays small enough to hold in memory. */
+const CONVERSATION_PAGE_ITEMS = 50;
 
 /** A branch name there for a subagent's work, distinct per move and per subagent checkout. */
 const movedBranch = (handoffId: string, index: number, from: string | null) => {
@@ -529,63 +533,68 @@ const make = Effect.gen(function* () {
     return reportMessages(summary, [...sections, ...missing, ...inventory]);
   };
 
-  const conversation = (threadId: ThreadId, reports: ReadonlyArray<string>) =>
-    threads
-      .getThreadRecords(threadId, ["messages"], {
-        messageRoles: ["user", "assistant"],
-        recentMessageLimit: 2_000,
-      })
-      .pipe(
-        Effect.flatMap((records) =>
-          DateTime.now.pipe(
-            Effect.map((now) => {
-              const chunks: Array<OrchestratorMcpImportedMessage> = reports.map((text) => ({
-                role: "assistant",
-                text,
-                createdAt: DateTime.formatIso(now),
-              }));
-              const messages: Array<OrchestratorMcpImportedMessage> = [];
-              let bytes = chunks.reduce(
-                (sum, message) => sum + Buffer.byteLength(JSON.stringify(message)) + 1,
-                0,
-              );
-              for (const message of records.messages.toReversed()) {
-                if (messages.length + chunks.length === 2_000) break;
-                if (
-                  message.streaming ||
-                  message.notification !== undefined ||
-                  message.delegatedCompletion !== undefined ||
-                  message.text.trim() === ""
-                )
-                  continue;
-                const imported = {
-                  role: message.role === "user" ? ("user" as const) : ("assistant" as const),
-                  text: message.text.slice(0, 200_000),
-                  createdAt: DateTime.formatIso(message.createdAt),
-                };
-                bytes += Buffer.byteLength(JSON.stringify(imported)) + 1;
-                if (bytes > 4 * 1024 * 1024) break;
-                messages.push(imported);
-              }
-              if (chunks.length > 0) {
-                // Both import budgets favor recent messages. Keep the last exchange after the reports.
-                const user = messages.findIndex((message) => message.role === "user");
-                const assistant = messages.findIndex((message) => message.role === "assistant");
-                messages.splice(Math.max(user, assistant) + 1, 0, ...chunks);
-              }
-              return messages.reverse();
-            }),
-          ),
-        ),
-        Effect.mapError(
-          (cause) =>
-            new ThreadHandoffError({
-              reason: "failed",
-              message: "The conversation could not be read.",
-              cause,
-            }),
-        ),
-      );
+  /**
+   * The conversation the thread shows: with what a fork inherits, without what was rewound.
+   * The reports come out of the import's budgets first, then the newest messages that fit.
+   */
+  const conversation = Effect.fn("ThreadHandoff.conversation")(
+    function* (threadId: ThreadId, reports: ReadonlyArray<string>) {
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const chunks = reports.map((text): OrchestratorMcpImportedMessage => ({
+        role: "assistant",
+        text,
+        createdAt: now,
+      }));
+      const messages: Array<OrchestratorMcpImportedMessage> = [];
+      let bytes = 0;
+      const fits = (message: OrchestratorMcpImportedMessage) => {
+        bytes += Buffer.byteLength(JSON.stringify(message)) + 1;
+        return bytes <= MAX_IMPORT_BYTES;
+      };
+      chunks.forEach(fits);
+      let beforePosition = Number.POSITIVE_INFINITY;
+      reading: while (messages.length + chunks.length < MAX_IMPORT_MESSAGES) {
+        const page = yield* threads.getTimelinePage(threadId, {
+          view: "messages",
+          beforePosition,
+          limit: CONVERSATION_PAGE_ITEMS,
+        });
+        for (const { item } of page.items.toReversed()) {
+          if (
+            (item.type !== "user_message" && item.type !== "assistant_message") ||
+            (item.type === "assistant_message" && item.streaming) ||
+            item.text.trim() === ""
+          )
+            continue;
+          const message: OrchestratorMcpImportedMessage = {
+            role: item.type === "user_message" ? "user" : "assistant",
+            text: item.text.slice(0, 200_000),
+            createdAt: DateTime.formatIso(item.startedAt ?? item.updatedAt),
+          };
+          if (messages.length + chunks.length >= MAX_IMPORT_MESSAGES || !fits(message))
+            break reading;
+          messages.push(message);
+        }
+        if (!page.hasEarlier) break;
+        beforePosition = page.items[0]!.position;
+      }
+      if (chunks.length > 0) {
+        // Both import budgets favor recent messages. Keep the last exchange after the reports.
+        const user = messages.findIndex((message) => message.role === "user");
+        const assistant = messages.findIndex((message) => message.role === "assistant");
+        messages.splice(Math.max(user, assistant) + 1, 0, ...chunks);
+      }
+      return messages.reverse();
+    },
+    Effect.mapError(
+      (cause) =>
+        new ThreadHandoffError({
+          reason: "failed",
+          message: "The conversation could not be read.",
+          cause,
+        }),
+    ),
+  );
 
   /** Uploads the bundle there through its signed upload route. */
   const upload = Effect.fn("ThreadHandoff.upload")(function* (
@@ -1263,7 +1272,7 @@ const make = Effect.gen(function* () {
       }
       const threadId = scope.thread.threadId;
       const records = yield* threads
-        .getThreadRecords(threadId, ["runs"], { messageRoles: [] })
+        .getThreadRecords(threadId, ["runs"], { runStatuses: ThreadManagement.ACTIVE_RUN_STATUSES })
         .pipe(Effect.mapError(notFound));
       const thread = records.thread;
       if (thread.archivedAt !== null) {

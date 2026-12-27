@@ -18,7 +18,7 @@ A project or environment filter you saved in an earlier version still applies. T
 
 - **Web and desktop**: Choose **New thread** in the command palette (`Cmd/Ctrl+K`), or press `mod+n` in the desktop app (`mod+shift+o` also works in a browser). The project picker opens when you have multiple open projects. Press `mod+shift+n` to start in the current project. To reuse an existing worktree, choose **New thread in this worktree** from the branch toolbar.
 - **Mobile**: Choose **New thread** above the list, or in the list's options menu on Android and iPad. It uses the current, filtered, or last-opened project. Disable **Settings → General → Use last project** to pick every time.
-- **Defaults**: New threads inherit your last model and mode unless the project sets its own model default.
+- **Defaults**: New threads inherit your last mode. See [how Chapter chooses the model](composer.md#custom-models-and-defaults).
 
 ### Start without a project
 
