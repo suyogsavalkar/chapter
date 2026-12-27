@@ -161,12 +161,18 @@ it.effect("links with a pairing code, and the peer holds its agents to the limit
       const notFound = yield* probe(a, undefined, "refuse").pipe(Effect.flip);
       expect(notFound).toMatchObject({ code: "thread_not_found", message: "No such thread." });
 
-      // Linking again ends the session it replaces on B.
+      // Linking again ends the session it replaces on B, even if the old address is offline.
       const again = yield* b.auth.issuePairingCredential({
         access: "read-only",
         purpose: "peer-link",
       });
-      yield* a.links.link({ url: b.url, pairingCode: again.credential, access: "read-only" });
+      yield* a.sql`UPDATE peer_environment_links SET urls_json = ${JSON.stringify(["http://127.0.0.1:1"])}`;
+      yield* a.links.link({
+        url: b.url,
+        pairingCode: again.credential,
+        access: "read-only",
+        expectedEnvironmentId: box.environmentId,
+      });
       expect(yield* linkedSessions(b)).toHaveLength(1);
 
       // Unlinking ends the session on B too, instead of leaving a live credential behind.

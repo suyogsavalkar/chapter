@@ -1,23 +1,32 @@
 import type { HighlightScheme } from "../../lib/highlights";
 
-function hashReviewDiffKey(diff: string | null | undefined): string {
-  if (!diff) {
-    return "empty";
-  }
+/**
+ * A pull request's diff grows by a page at a time, so each hash carries on from the last one.
+ * The hasher keeps that whole diff, so each mounted review owns its own.
+ */
+export function createReviewDiffHasher() {
+  let last = { diff: "", hash: 5381 };
+  return (diff: string | null | undefined): string => {
+    if (!diff) {
+      return "empty";
+    }
 
-  let hash = 5381;
-  for (let index = 0; index < diff.length; index += 1) {
-    hash = (hash * 33) ^ diff.charCodeAt(index);
-  }
+    const grown = diff.startsWith(last.diff);
+    let hash = grown ? last.hash : 5381;
+    for (let index = grown ? last.diff.length : 0; index < diff.length; index += 1) {
+      hash = (hash * 33) ^ diff.charCodeAt(index);
+    }
+    last = { diff, hash };
 
-  return `${diff.length}:${(hash >>> 0).toString(36)}`;
+    return `${diff.length}:${(hash >>> 0).toString(36)}`;
+  };
 }
 
 export function buildNativeReviewTokensResetKey(input: {
   readonly threadKey: string | null;
   readonly sectionId: string | null;
   readonly scheme: HighlightScheme;
-  readonly diff: string | null | undefined;
+  readonly diffHash: string;
   readonly fileCount: number;
   readonly rowCount: number;
 }): string {
@@ -25,7 +34,7 @@ export function buildNativeReviewTokensResetKey(input: {
     input.threadKey ?? "none",
     input.sectionId ?? "none",
     input.scheme,
-    hashReviewDiffKey(input.diff),
+    input.diffHash,
     input.fileCount,
     input.rowCount,
   ].join(":");
