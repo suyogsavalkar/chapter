@@ -775,135 +775,133 @@ it.effect("thread cleanup notifies subscribers and a finishing run cannot recrea
 );
 
 it.effect.each([
-  { restarted: false, first: "cleanup" },
+  { restarted: false, first: "cleanup", when: "no restart" },
   // The server stops after the deletion, before its queued cleanup and the run's outcome.
-  { restarted: true, first: "cleanup" },
-  { restarted: true, first: "outcome watch" },
-] as const)(
-  "deleting the thread a run opened ends that run and keeps the task (restarted: $restarted, $first first)",
-  (order) =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const projectId = ProjectId.make("project:test");
-      const threadId = ThreadId.make("thread:opened-by-run");
-      const modelSelection = {
-        instanceId: ProviderInstanceId.make("codex"),
-        model: "gpt-5.4",
-      } as const;
-      const watchingRun = yield* Deferred.make<void>();
-      const sendFirstMessage = yield* Ref.make<(messageId: MessageId) => Effect.Effect<void>>(
-        () => Effect.void,
+  { restarted: true, first: "cleanup", when: "restart, cleanup first" },
+  { restarted: true, first: "watch", when: "restart, watch first" },
+] as const)("deleting a run's thread ends that run, not its task: $when", (order) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const projectId = ProjectId.make("project:test");
+    const threadId = ThreadId.make("thread:opened-by-run");
+    const modelSelection = {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-5.4",
+    } as const;
+    const watchingRun = yield* Deferred.make<void>();
+    const sendFirstMessage = yield* Ref.make<(messageId: MessageId) => Effect.Effect<void>>(
+      () => Effect.void,
+    );
+    // The deletion's queued cleanup, which this harness does not wire to the service.
+    const cleanUpAndCheck = Effect.fnUntraced(function* (before: ScheduledTask) {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* service.deleteForThread(threadId);
+      const [kept] = (yield* service.list()).tasks;
+      assert.equal(kept?.id, before.id);
+      assert.equal(kept?.nextRunAt, before.nextRunAt);
+      assert.equal(reportedScheduledRunStatus(kept!), "failed");
+      assert.equal(kept?.lastRunError, "The run was cancelled.");
+    });
+    const layer = makeScheduledTaskServiceLayer({
+      sql,
+      decorateLaunch: (real) => ({
+        ...real,
+        launch: (input) =>
+          Ref.get(sendFirstMessage).pipe(
+            Effect.flatMap((send) => send(input.initialMessage!.messageId!)),
+            Effect.as(makeStubLaunchResult(threadId, input)),
+          ),
+      }),
+      decorateThreadManagement: (real) => ({
+        ...real,
+        waitForThread: (input) =>
+          Deferred.succeed(watchingRun, undefined).pipe(
+            Effect.andThen(order.restarted ? Effect.never : real.waitForThread(input)),
+          ),
+      }),
+    });
+    const deletedTask = yield* Effect.gen(function* () {
+      const threadManagement = yield* ThreadManagementService.ThreadManagementService;
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* seedThread(threadId, projectId);
+      yield* Ref.set(sendFirstMessage, (messageId) =>
+        threadManagement
+          .sendToThread({
+            commandId: CommandId.make("command:opened-by-run:send"),
+            projectId,
+            threadId,
+            messageId,
+            text: "Triage new issues",
+            attachments: [],
+            modelSelection,
+            createdBy: "user",
+            creationSource: "web",
+            mode: "auto",
+          })
+          .pipe(Effect.asVoid, Effect.orDie),
       );
-      // The deletion's queued cleanup, which this harness does not wire to the service.
-      const cleanUpAndCheck = Effect.fnUntraced(function* (before: ScheduledTask) {
-        const service = yield* ScheduledTaskService.ScheduledTaskService;
-        yield* service.deleteForThread(threadId);
-        const [kept] = (yield* service.list()).tasks;
-        assert.equal(kept?.id, before.id);
-        assert.equal(kept?.nextRunAt, before.nextRunAt);
-        assert.equal(reportedScheduledRunStatus(kept!), "failed");
-        assert.equal(kept?.lastRunError, "The run was cancelled.");
+      const { task } = yield* service.upsert({
+        id: ScheduledTaskId.make("task:opens-thread"),
+        title: "Triage",
+        prompt: "Triage new issues",
+        enabled: true,
+        schedule: { type: "interval", everyMs: 60_000 },
+        projectId,
+        threadMode: "new_thread",
+        workspaceStrategy: { type: "root" },
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
       });
-      const layer = makeScheduledTaskServiceLayer({
-        sql,
-        decorateLaunch: (real) => ({
-          ...real,
-          launch: (input) =>
-            Ref.get(sendFirstMessage).pipe(
-              Effect.flatMap((send) => send(input.initialMessage!.messageId!)),
-              Effect.as(makeStubLaunchResult(threadId, input)),
-            ),
-        }),
-        decorateThreadManagement: (real) => ({
-          ...real,
-          waitForThread: (input) =>
-            Deferred.succeed(watchingRun, undefined).pipe(
-              Effect.andThen(order.restarted ? Effect.never : real.waitForThread(input)),
-            ),
-        }),
+      yield* service.runNow({ id: task.id });
+      yield* Deferred.await(watchingRun);
+      assert.equal(reportedScheduledRunStatus((yield* service.list()).tasks[0]!), "running");
+
+      yield* threadManagement.dispatch({
+        type: "thread.delete",
+        commandId: CommandId.make("command:opened-by-run:delete"),
+        threadId,
       });
-      const deletedTask = yield* Effect.gen(function* () {
-        const threadManagement = yield* ThreadManagementService.ThreadManagementService;
-        const service = yield* ScheduledTaskService.ScheduledTaskService;
-        yield* seedThread(threadId, projectId);
-        yield* Ref.set(sendFirstMessage, (messageId) =>
-          threadManagement
-            .sendToThread({
-              commandId: CommandId.make("command:opened-by-run:send"),
-              projectId,
-              threadId,
-              messageId,
-              text: "Triage new issues",
-              attachments: [],
-              modelSelection,
-              createdBy: "user",
-              creationSource: "web",
-              mode: "auto",
-            })
-            .pipe(Effect.asVoid, Effect.orDie),
-        );
-        const { task } = yield* service.upsert({
-          id: ScheduledTaskId.make("task:opens-thread"),
-          title: "Triage",
-          prompt: "Triage new issues",
-          enabled: true,
-          schedule: { type: "interval", everyMs: 60_000 },
-          projectId,
-          threadMode: "new_thread",
-          workspaceStrategy: { type: "root" },
-          modelSelection,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-        });
-        yield* service.runNow({ id: task.id });
-        yield* Deferred.await(watchingRun);
-        assert.equal(reportedScheduledRunStatus((yield* service.list()).tasks[0]!), "running");
+      const [deleted] = (yield* service.list()).tasks;
+      assert.equal(reportedScheduledRunStatus(deleted!), "running");
+      if (!order.restarted) yield* cleanUpAndCheck(deleted!);
+      return deleted!;
+    }).pipe(Effect.provide(layer));
+    if (!order.restarted) return;
 
-        yield* threadManagement.dispatch({
-          type: "thread.delete",
-          commandId: CommandId.make("command:opened-by-run:delete"),
-          threadId,
-        });
-        const [deleted] = (yield* service.list()).tasks;
-        assert.equal(reportedScheduledRunStatus(deleted!), "running");
-        if (!order.restarted) yield* cleanUpAndCheck(deleted!);
-        return deleted!;
-      }).pipe(Effect.provide(layer));
-      if (!order.restarted) return;
-
-      const resumed = yield* Deferred.make<void>();
-      const release = yield* Deferred.make<void>();
-      yield* Effect.gen(function* () {
-        const service = yield* ScheduledTaskService.ScheduledTaskService;
-        yield* Deferred.await(resumed);
-        if (order.first === "outcome watch") {
-          yield* Deferred.succeed(release, undefined);
-          yield* service.subscribeList().pipe(
-            Stream.filter(({ tasks }) => reportedScheduledRunStatus(tasks[0]!) !== "running"),
-            Stream.runHead,
-          );
-          assert.equal((yield* service.list()).tasks[0]?.lastRunError, "The run was cancelled.");
-        }
-        yield* cleanUpAndCheck(deletedTask);
+    const resumed = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* Deferred.await(resumed);
+      if (order.first === "watch") {
         yield* Deferred.succeed(release, undefined);
-        yield* TestClock.adjust("1 second");
-        yield* cleanUpAndCheck(deletedTask);
-      }).pipe(
-        Effect.provide(
-          makeScheduledTaskServiceLayer({
-            sql,
-            decorateThreadManagement: (real) => ({
-              ...real,
-              getThreadShell: (id) =>
-                Deferred.succeed(resumed, undefined).pipe(
-                  Effect.andThen(Deferred.await(release)),
-                  Effect.andThen(real.getThreadShell(id)),
-                ),
-            }),
+        yield* service.subscribeList().pipe(
+          Stream.filter(({ tasks }) => reportedScheduledRunStatus(tasks[0]!) !== "running"),
+          Stream.runHead,
+        );
+        assert.equal((yield* service.list()).tasks[0]?.lastRunError, "The run was cancelled.");
+      }
+      yield* cleanUpAndCheck(deletedTask);
+      yield* Deferred.succeed(release, undefined);
+      yield* TestClock.adjust("1 second");
+      yield* cleanUpAndCheck(deletedTask);
+    }).pipe(
+      Effect.provide(
+        makeScheduledTaskServiceLayer({
+          sql,
+          decorateThreadManagement: (real) => ({
+            ...real,
+            getThreadShell: (id) =>
+              Deferred.succeed(resumed, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.andThen(real.getThreadShell(id)),
+              ),
           }),
-        ),
-      );
-    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+        }),
+      ),
+    );
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
 it.effect.each([
