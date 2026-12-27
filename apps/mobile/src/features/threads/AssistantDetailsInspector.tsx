@@ -1,4 +1,9 @@
 import {
+  ASSISTANT_BRAIN_FILE_LABELS,
+  ASSISTANT_BRAIN_FILES,
+  canUseAssistantBrain,
+} from "@t3tools/client-runtime/assistant-brain";
+import {
   canEditAssistantCover,
   resolveAssistantCover,
 } from "@t3tools/client-runtime/assistant-cover";
@@ -9,7 +14,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { AuthFilesystemReadScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { AssistantCover } from "@t3tools/contracts/assistantCover";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -49,6 +54,13 @@ import { useComposerDraftSettings } from "../../state/use-composer-drafts";
 import { AssistantCoverEditor } from "../assistants/AssistantCoverEditor";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import {
+  AssistantBrainFileEditor,
+  AssistantBrainSection,
+  useLeaveAssistantBrainFile,
+} from "./AssistantBrainSection";
+import type { AssistantBrainFileTarget } from "./assistantBrainFiles";
+import { AssistantHeartbeatCadence, AssistantHeartbeatSection } from "./AssistantHeartbeatSection";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 
 export interface AssistantCoverEditorProps {
@@ -112,10 +124,17 @@ function DefaultAssistantCoverEditor(props: AssistantCoverEditorProps) {
   );
 }
 
-/** The inspector's Assistant pane. Callers key it by thread, which resets the open editor. */
+/** What the pane shows in place of the details. */
+type InspectorPage =
+  | { readonly kind: "cover" }
+  | { readonly kind: "cadence" }
+  | { readonly kind: "file"; readonly target: AssistantBrainFileTarget };
+
+/** The inspector's Assistant pane. Callers key it by thread, which resets the open page. */
 export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps) {
   const { environmentId, threadId, renderCoverEditor } = props;
   const gt = useGT();
+  const m = useMessages();
   const insets = useSafeAreaInsets();
   const threadRef = { environmentId, threadId };
   const thread = useQuietThreadShell(threadRef);
@@ -126,32 +145,77 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
     (canOperate && canEditAssistantCover(capabilities)
       ? (editorProps: AssistantCoverEditorProps) => <DefaultAssistantCoverEditor {...editorProps} />
       : undefined);
-  const canShowEditor =
-    effectiveCoverEditor !== undefined && thread !== null && isAssistantThread(thread);
-  const [editorState, setEditorState] = useState({ open: false, session: 0 });
-  if (editorState.open && !canShowEditor) {
-    setEditorState({ open: false, session: editorState.session });
+  const isAssistant = thread !== null && isAssistantThread(thread);
+  const canShowEditor = effectiveCoverEditor !== undefined && isAssistant;
+  const hasBrain = isAssistant && canUseAssistantBrain(capabilities);
+  const [pageState, setPageState] = useState<{
+    readonly page: InspectorPage | null;
+    readonly session: number;
+  }>({ page: null, session: 0 });
+  const { page, session } = pageState;
+  if (page !== null && !(page.kind === "cover" ? canShowEditor : hasBrain)) {
+    setPageState({ page: null, session });
   }
-  const activeSession = editorState.session;
-  const openEditor = () => setEditorState((prev) => ({ open: true, session: prev.session + 1 }));
-  const closeEditorForSession = (session: number) =>
-    setEditorState((prev) => (prev.session === session ? { ...prev, open: false } : prev));
-  const editor = editorState.open && canShowEditor ? effectiveCoverEditor : undefined;
-  const closeCurrent = () => closeEditorForSession(activeSession);
+  const openPage = (next: InspectorPage) =>
+    setPageState((prev) => ({ page: next, session: prev.session + 1 }));
+  // A save that ends after its page was left must not close the page that is open by then.
+  const closeCurrent = () =>
+    setPageState((prev) => (prev.session === session ? { ...prev, page: null } : prev));
+  const leaveBrainFile = useLeaveAssistantBrainFile();
+  const goBack = () =>
+    page?.kind === "file" ? leaveBrainFile(page.target, closeCurrent) : closeCurrent();
+
+  const pageTitle = () => {
+    if (page === null) return gt({ context: "badge, a persistent assistant" })`Assistant`;
+    if (page.kind === "cover") return gt`Edit cover`;
+    if (page.kind === "cadence") {
+      return gt({ context: "how often the assistant wakes up" })`Cadence`;
+    }
+    const file = ASSISTANT_BRAIN_FILES.find(({ name }) => name === page.target.name);
+    return file ? m(ASSISTANT_BRAIN_FILE_LABELS[file.key]) : page.target.name;
+  };
+  const renderPage = () => {
+    if (thread === null) return null;
+    if (page === null) {
+      return (
+        <AssistantDetails
+          {...props}
+          thread={thread}
+          hasBrain={hasBrain}
+          onEditCover={canShowEditor ? () => openPage({ kind: "cover" }) : undefined}
+          onOpenCadence={() => openPage({ kind: "cadence" })}
+          onOpenBrainFile={(target) => openPage({ kind: "file", target })}
+        />
+      );
+    }
+    if (page.kind === "cover") {
+      return effectiveCoverEditor?.({ threadRef, onDone: closeCurrent });
+    }
+    if (page.kind === "cadence") {
+      return <AssistantHeartbeatCadence thread={thread} onDone={closeCurrent} />;
+    }
+    return (
+      <AssistantBrainFileEditor
+        target={page.target}
+        assistantName={thread.title}
+        canOperate={canOperate}
+        onSaved={closeCurrent}
+      />
+    );
+  };
 
   return (
     <SheetPane surface="screen">
-      <AppBar
-        title={
-          editor ? gt`Edit cover` : gt({ context: "badge, a persistent assistant" })`Assistant`
-        }
-        onBack={editor ? closeCurrent : undefined}
-      />
-      <ScreenContent insetHorizontal>
+      <AppBar title={pageTitle()} onBack={page === null ? undefined : goBack} />
+      <ScreenContent insetHorizontal avoidsKeyboard>
         <NativeScrollView
+          // Each page starts at its top, however far down the details its row was.
+          key={page === null ? "details" : session}
           nestedScrollEnabled
           className="flex-1 bg-screen"
           contentInsetAdjustmentBehavior="automatic"
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             ...groupedListInsets(true),
             gap: 24,
@@ -159,15 +223,7 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
             paddingBottom: Math.max(insets.bottom, 18) + 18,
           }}
         >
-          {editor ? (
-            <View key={activeSession}>{editor({ threadRef, onDone: closeCurrent })}</View>
-          ) : thread ? (
-            <AssistantDetails
-              {...props}
-              thread={thread}
-              onEditCover={canShowEditor ? openEditor : undefined}
-            />
-          ) : null}
+          {renderPage()}
         </NativeScrollView>
       </ScreenContent>
     </SheetPane>
@@ -177,7 +233,11 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
 function AssistantDetails(
   props: AssistantDetailsInspectorProps & {
     readonly thread: EnvironmentThreadShell;
+    /** Whether its server gives assistants a heartbeat and files of their own. */
+    readonly hasBrain: boolean;
     readonly onEditCover: (() => void) | undefined;
+    readonly onOpenCadence: () => void;
+    readonly onOpenBrainFile: (target: AssistantBrainFileTarget) => void;
   },
 ) {
   const { environmentId, threadId, thread } = props;
@@ -188,6 +248,7 @@ function AssistantDetails(
   const project = useProject(scopeProjectRef(environmentId, thread.projectId));
   const avatar: AssistantAvatarProps = { threadRef, size: "panel" };
   const folder = thread.worktreePath ?? project?.workspaceRoot ?? null;
+  const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
 
   return (
     <>
@@ -211,6 +272,14 @@ function AssistantDetails(
       <ListSection title={gt`Provider and model`}>
         <AssistantModelRow thread={thread} cwd={folder} showCodingTools={showCodingTools} />
       </ListSection>
+      {props.hasBrain ? (
+        <AssistantHeartbeatSection thread={thread} onOpenCadence={props.onOpenCadence} />
+      ) : null}
+      {props.hasBrain && canReadFiles && folder ? (
+        <AssistantBrainSection
+          onOpenFile={(name) => props.onOpenBrainFile({ environmentId, cwd: folder, name })}
+        />
+      ) : null}
       <ListSection title={gt`Workspace`} separated>
         {project && folder && props.onOpenFiles ? (
           <ListRow

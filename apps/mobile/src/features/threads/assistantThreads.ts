@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { canUseAssistantBrain } from "@t3tools/client-runtime/assistant-brain";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -9,6 +10,7 @@ import {
 import { listAssistantEnvironments } from "@t3tools/client-runtime/state/assistant-environments";
 import {
   type NewAssistantForm,
+  newAssistantBrainInput,
   newAssistantCoverInput,
   resolveNewAssistantModel,
 } from "@t3tools/client-runtime/state/new-assistant-form";
@@ -201,6 +203,15 @@ export function listNewAssistantProviders(
   );
 }
 
+/**
+ * Whether the assistant starts with files of its own and a heartbeat. One in a project shares that
+ * project's folder, so it gets neither.
+ */
+export const newAssistantHasBrain = (
+  { project }: NewAssistantTarget,
+  config: ServerConfig | null | undefined,
+): boolean => project === null && canUseAssistantBrain(config?.environment.capabilities);
+
 /** Leaves the instructions unsent in the assistant's composer, unless something is there already. */
 async function draftInstructions(threadKey: string, instructions: string): Promise<void> {
   const text = instructions.trim();
@@ -227,12 +238,13 @@ export async function createAssistant(
   }
   const threadRef = scopeThreadRef(environmentId, threadId);
   const threadKey = scopedThreadKey(environmentId, threadId);
+  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
+  const hasBrain = newAssistantHasBrain(request, config);
   // An earlier attempt can have reached the server without its reply reaching this client.
   if (appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef)) !== null) {
-    await draftInstructions(threadKey, form.instructions);
+    if (!hasBrain) await draftInstructions(threadKey, form.instructions);
     return { kind: "created", listed: true };
   }
-  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
   // Read again, since a provider can run out of usage while the sheet is open.
   const defaults = readAssistantDefaults(request, config);
   const { selection } = resolveNewAssistantModel({
@@ -263,6 +275,7 @@ export async function createAssistant(
         modelSelection: selection,
         interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
         ...newAssistantCoverInput(form, config?.environment.capabilities),
+        ...(hasBrain && newAssistantBrainInput(form, config?.environment.capabilities)),
       },
     },
     { reportFailure: false },
@@ -276,7 +289,8 @@ export async function createAssistant(
           m(msg("Reconnect and check the thread list before trying again."))),
     };
   }
-  await draftInstructions(threadKey, form.instructions);
+  // The server wrote them into the assistant's role file, so a draft would say them twice.
+  if (!hasBrain) await draftInstructions(threadKey, form.instructions);
   return { kind: "created", listed: await waitForThreadShell(threadRef) };
 }
 

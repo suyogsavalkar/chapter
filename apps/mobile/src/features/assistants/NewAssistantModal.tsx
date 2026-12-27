@@ -1,11 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  ASSISTANT_HEARTBEAT_LABELS,
+  ASSISTANT_ROLE_SUMMARIES,
+} from "@t3tools/client-runtime/assistant-brain";
+import {
   ASSISTANT_COVER_ROLE_LABELS,
   ASSISTANT_COVER_ROLES,
   canEditAssistantCover,
 } from "@t3tools/client-runtime/assistant-cover";
 import {
   EMPTY_NEW_ASSISTANT_FORM,
+  NEW_ASSISTANT_HEARTBEAT_OPTIONS,
   NEW_ASSISTANT_NAME_MAX_LENGTH,
   newAssistantCover,
   type NewAssistantForm,
@@ -31,6 +36,7 @@ import { CatalogPicker } from "../settings/CatalogPicker";
 import {
   createAssistant,
   listNewAssistantProviders,
+  newAssistantHasBrain,
   type NewAssistantRequest,
   newAssistantRequestAtom,
   readAssistantDefaults,
@@ -41,7 +47,7 @@ import { AssistantCoverAvatar } from "./AssistantCoverAvatar";
 /** The row that leaves the model to Chapter. No model has an empty slug. */
 const DEFAULT_MODEL_ID = "";
 
-type Page = "look" | "provider" | "model";
+type Page = "look" | "heartbeat" | "provider" | "model";
 
 /** Mounted by `RootSheets`. */
 export function NewAssistantSheetHost() {
@@ -88,6 +94,10 @@ function NewAssistantModal({ request }: { readonly request: NewAssistantRequest 
   };
   const title = form.name.trim();
   const look = newAssistantLook(form);
+  const hasBrain = newAssistantHasBrain(request, config);
+  const heartbeat = NEW_ASSISTANT_HEARTBEAT_OPTIONS.find(
+    ({ heartbeatEveryMs }) => heartbeatEveryMs === form.heartbeatEveryMs,
+  );
   const providers = listNewAssistantProviders(request, config);
   const { provider, model, defaultModel } = resolveNewAssistantModel({
     form,
@@ -133,8 +143,27 @@ function NewAssistantModal({ request }: { readonly request: NewAssistantRequest 
             <ListChoiceRow
               key={role}
               label={m(ASSISTANT_COVER_ROLE_LABELS[role])}
+              {...(hasBrain && { description: m(ASSISTANT_ROLE_SUMMARIES[role]) })}
               selected={role === look}
               onPress={() => pick({ look: role })}
+            />
+          ))}
+        </ListSection>
+      ),
+    },
+    heartbeat: {
+      title: gt`Active heartbeat`,
+      children: (
+        <ListSection
+          separated
+          footer={gt`Each time it wakes up, the assistant does one piece of work toward its goal. This uses your provider's usage.`}
+        >
+          {NEW_ASSISTANT_HEARTBEAT_OPTIONS.map(({ preset, heartbeatEveryMs }) => (
+            <ListChoiceRow
+              key={preset}
+              label={m(ASSISTANT_HEARTBEAT_LABELS[preset])}
+              selected={preset === heartbeat?.preset}
+              onPress={() => pick({ heartbeatEveryMs })}
             />
           ))}
         </ListSection>
@@ -250,8 +279,18 @@ function NewAssistantModal({ request }: { readonly request: NewAssistantRequest 
             <ListRow
               label={gt`Suggested look`}
               detail={m(ASSISTANT_COVER_ROLE_LABELS[look])}
+              {...(hasBrain && { description: m(ASSISTANT_ROLE_SUMMARIES[look]) })}
               disabled={busy}
               onPress={() => setPage("look")}
+            />
+          ) : null}
+          {hasBrain ? (
+            <ListRow
+              label={gt`Active heartbeat`}
+              description={gt`Wakes up on its own to work toward its goal.`}
+              {...(heartbeat && { detail: m(ASSISTANT_HEARTBEAT_LABELS[heartbeat.preset]) })}
+              disabled={busy}
+              onPress={() => setPage("heartbeat")}
             />
           ) : null}
         </ListSection>
@@ -273,7 +312,11 @@ function NewAssistantModal({ request }: { readonly request: NewAssistantRequest 
         </ListSection>
         <ListSection
           title={gt`Instructions (optional)`}
-          footer={gt`Waits in the chat as your first message, ready to edit and send.`}
+          footer={
+            hasBrain
+              ? gt`Saved as the goal in the assistant's ROLE.md file, which you can edit later.`
+              : gt`Waits in the chat as your first message, ready to edit and send.`
+          }
         >
           <ListInputRow
             accessibilityLabel={gt`Instructions (optional)`}
