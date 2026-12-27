@@ -1,18 +1,24 @@
 import {
+  type AssistantBrainDraft,
   type AssistantBrainFileName,
-  seedAssistantBrainFiles,
+  assistantBrainWriteInput,
+  parseAssistantRoleFromMarkdown,
 } from "@t3tools/client-runtime/assistant-brain";
-import { assistantCoverRole } from "@t3tools/client-runtime/assistant-cover";
-import { executeAtomQuery, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  executeAtomQuery,
+  isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
+  mapAtomCommandResult,
+  runAtomCommand,
+} from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ASSISTANT_BRAIN_POINTER_FILE } from "@t3tools/shared/assistant-brain";
-import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "../../state/atom-registry";
 import { projectEnvironment } from "../../state/projects";
 
-/** The folder an assistant works in, which holds its files. */
+/** The folder that belongs to one assistant alone, which holds its files. */
 export interface AssistantFolder {
   readonly environmentId: EnvironmentId;
   readonly cwd: string;
@@ -20,12 +26,6 @@ export interface AssistantFolder {
 
 export interface AssistantBrainFileTarget extends AssistantFolder {
   readonly name: AssistantBrainFileName;
-}
-
-interface AssistantBrainDraft {
-  /** The text on disk that the edit started from. */
-  readonly base: string;
-  readonly text: string;
 }
 
 const drafts = Atom.family((_key: string) =>
@@ -36,72 +36,50 @@ const drafts = Atom.family((_key: string) =>
 export const assistantBrainDraftAtom = ({ environmentId, cwd, name }: AssistantBrainFileTarget) =>
   drafts(JSON.stringify([environmentId, cwd, name]));
 
-export const assistantBrainFileAtom = ({ environmentId, cwd, name }: AssistantBrainFileTarget) =>
-  readFileAtom({ environmentId, cwd }, name);
+/** `AGENTS.md` and `CLAUDE.md` are what makes a provider load the other files. */
+export const assistantBrainFileAtom = ({
+  environmentId,
+  cwd,
+  name,
+}: AssistantFolder & {
+  readonly name: AssistantBrainFileName | typeof ASSISTANT_BRAIN_POINTER_FILE | "CLAUDE.md";
+}) =>
+  projectEnvironment.readFile({
+    environmentId,
+    input: { cwd, relativePath: name, allowMissing: true },
+  });
 
-const readFileAtom = ({ environmentId, cwd }: AssistantFolder, relativePath: string) =>
-  projectEnvironment.readFile({ environmentId, input: { cwd, relativePath, allowMissing: true } });
-
-const writeFile = (
-  { environmentId, cwd }: AssistantFolder,
-  file: {
-    readonly relativePath: string;
-    readonly contents: string;
-    readonly ifRevisions?: ReadonlyArray<string>;
-  },
-) =>
-  runAtomCommand(
+/** The role `ROLE.md` names now, or null when the file is missing or names none. */
+export async function readAssistantRole(folder: AssistantFolder) {
+  const file = await executeAtomQuery(
     appAtomRegistry,
-    projectEnvironment.writeFile,
-    { environmentId, input: { cwd, ...file } },
-    { reportFailure: false },
+    assistantBrainFileAtom({ ...folder, name: "ROLE.md" }),
+    { refresh: true, reportFailure: false },
   );
+  return mapAtomCommandResult(file, ({ contents }) => parseAssistantRoleFromMarkdown(contents));
+}
 
-/**
- * Saves an edit. The assistant writes to these files too, so unless `overwrite` is set the save
- * fails with `changed_on_disk` when the file is no longer what the edit started from.
- */
+/** Saves an edit, and drops its draft unless the save failed or the user has typed since. */
 export async function saveAssistantBrainFile(
   target: AssistantBrainFileTarget,
   draft: AssistantBrainDraft,
   overwrite: boolean,
 ) {
-  const result = await writeFile(target, {
-    relativePath: target.name,
-    contents: draft.text,
-    ...(!overwrite && { ifRevisions: [fileContentRevision(draft.base)] }),
-  });
+  const { environmentId, cwd, name } = target;
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    projectEnvironment.writeFile,
+    { environmentId, input: { cwd, ...assistantBrainWriteInput(name, draft, overwrite) } },
+    { reportFailure: false },
+  );
   const draftAtom = assistantBrainDraftAtom(target);
-  if (result._tag === "Success" && appAtomRegistry.get(draftAtom) === draft) {
+  if (appAtomRegistry.get(draftAtom) !== draft) return result;
+  if (result._tag === "Success") {
     appAtomRegistry.set(draftAtom, null);
+  } else if (isAtomCommandInterrupted(result) || isAtomCommandOutcomeUnknown(result)) {
+    // It may have arrived, and must not look like somebody else's change on the next try.
+    const unconfirmed = new Set(draft.unconfirmed).add(draft.text);
+    appAtomRegistry.set(draftAtom, { ...draft, unconfirmed: [...unconfirmed] });
   }
   return result;
-}
-
-/**
- * Gives an assistant from before these files the ones it is missing. Files that exist are kept.
- * Returns the first failure, or null once every file is there.
- */
-export async function initializeAssistantBrain(folder: AssistantFolder, name: string) {
-  const { [ASSISTANT_BRAIN_POINTER_FILE]: pointer, ...brain } = seedAssistantBrainFiles({
-    name,
-    role: assistantCoverRole(name),
-  });
-  // The pointers go first: a brain file that is still missing offers this again, they do not.
-  const files = {
-    [ASSISTANT_BRAIN_POINTER_FILE]: pointer,
-    "CLAUDE.md": `@${ASSISTANT_BRAIN_POINTER_FILE}\n`,
-    ...brain,
-  };
-  for (const [relativePath, contents] of Object.entries(files)) {
-    const current = await executeAtomQuery(appAtomRegistry, readFileAtom(folder, relativePath), {
-      refresh: true,
-      reportFailure: false,
-    });
-    if (current._tag === "Failure") return current;
-    if (current.value.exists !== false) continue;
-    const written = await writeFile(folder, { relativePath, contents });
-    if (written._tag === "Failure") return written;
-  }
-  return null;
 }

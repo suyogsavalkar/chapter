@@ -222,8 +222,13 @@ async function draftInstructions(threadKey: string, instructions: string): Promi
 }
 
 type CreateAssistantResult =
-  /** `listed` is false while the thread has not reached this client, which cannot open it yet. */
-  | { readonly kind: "created"; readonly listed: boolean }
+  | {
+      readonly kind: "created";
+      /** False while the thread has not reached this client, which cannot open it yet. */
+      readonly listed: boolean;
+      /** Why the heartbeat asked for is not running. The assistant works without it. */
+      readonly heartbeatError?: string | undefined;
+    }
   /** `problem` is null when nothing went wrong but the request was given up. */
   | { readonly kind: "failed"; readonly problem: string | null };
 
@@ -240,9 +245,14 @@ export async function createAssistant(
   const threadKey = scopedThreadKey(environmentId, threadId);
   const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
   const hasBrain = newAssistantHasBrain(request, config);
-  // An earlier attempt can have reached the server without its reply reaching this client.
-  if (appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef)) !== null) {
-    if (!hasBrain) await draftInstructions(threadKey, form.instructions);
+  // An earlier attempt can have reached the server without its reply reaching this client. Where
+  // the server also sets up files and a heartbeat, asking again finishes what that one left out.
+  const mayNeedSetup = hasBrain || (project === null && config === undefined);
+  if (
+    !mayNeedSetup &&
+    appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef)) !== null
+  ) {
+    await draftInstructions(threadKey, form.instructions);
     return { kind: "created", listed: true };
   }
   // Read again, since a provider can run out of usage while the sheet is open.
@@ -291,7 +301,11 @@ export async function createAssistant(
   }
   // The server wrote them into the assistant's role file, so a draft would say them twice.
   if (!hasBrain) await draftInstructions(threadKey, form.instructions);
-  return { kind: "created", listed: await waitForThreadShell(threadRef) };
+  return {
+    kind: "created",
+    listed: await waitForThreadShell(threadRef),
+    heartbeatError: result.value.heartbeatError,
+  };
 }
 
 /**

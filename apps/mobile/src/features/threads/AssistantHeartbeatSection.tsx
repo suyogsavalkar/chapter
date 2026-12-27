@@ -30,6 +30,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatNextScheduledTaskRun } from "../settings/scheduledTaskPresentation";
+import { type AssistantFolder, readAssistantRole } from "./assistantBrainFiles";
 
 /** Reports a failure to the user. Returns whether the command succeeded. */
 async function settled(
@@ -45,7 +46,10 @@ async function settled(
   return false;
 }
 
-function useAssistantHeartbeat(thread: EnvironmentThreadShell) {
+function useAssistantHeartbeat(
+  thread: EnvironmentThreadShell,
+  brainFolder: AssistantFolder | null,
+) {
   const { environmentId } = thread;
   const live = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
@@ -71,20 +75,26 @@ function useAssistantHeartbeat(thread: EnvironmentThreadShell) {
     if (!enabled && !task?.enabled) return true;
     void Haptics.selectionAsync();
     setChangingTo(enabled);
-    const result =
-      task !== null && schedule === null
-        ? await setEnabled({ environmentId, input: { id: task.id, enabled } })
-        : await upsert({
-            environmentId,
-            input: buildAssistantHeartbeatUpsertInput({
-              task,
-              thread,
-              role: assistantCoverRole(thread.title),
-              schedule,
-              enabled,
-              creationSource: "mobile",
-            }),
-          });
+    const save = async () => {
+      if (task !== null && schedule === null) {
+        return setEnabled({ environmentId, input: { id: task.id, enabled } });
+      }
+      // Only a new heartbeat takes its prompt and pace from the role, which the name may not say.
+      const role = task === null && brainFolder !== null && (await readAssistantRole(brainFolder));
+      if (role && role._tag === "Failure") return role;
+      return upsert({
+        environmentId,
+        input: buildAssistantHeartbeatUpsertInput({
+          task,
+          thread,
+          role: (role && role.value) || assistantCoverRole(thread.title),
+          schedule,
+          enabled,
+          creationSource: "mobile",
+        }),
+      });
+    };
+    const result = await save();
     setChangingTo(null);
     return settled(result, msg("Could not change heartbeat"));
   };
@@ -102,12 +112,17 @@ function useAssistantHeartbeat(thread: EnvironmentThreadShell) {
 /** Turns the assistant's own wake-ups on and off, and shows how the last one went. */
 export function AssistantHeartbeatSection(props: {
   readonly thread: EnvironmentThreadShell;
+  /** Where its `ROLE.md` is. Null for an assistant without a readable folder of its own. */
+  readonly brainFolder: AssistantFolder | null;
   readonly onOpenCadence: () => void;
 }) {
   const { thread } = props;
   const gt = useGT();
   const m = useMessages();
-  const { task, enabled, canOperate, canChange, problem, change } = useAssistantHeartbeat(thread);
+  const { task, enabled, canOperate, canChange, problem, change } = useAssistantHeartbeat(
+    thread,
+    props.brainFolder,
+  );
   // A paused heartbeat keeps its pace, which the switch above already shows as off.
   const preset = task && parseHeartbeatPreset({ enabled: true, schedule: task.schedule });
   const cadence =
@@ -133,7 +148,9 @@ export function AssistantHeartbeatSection(props: {
         disabled={!canChange}
         onPress={props.onOpenCadence}
       />
-      {task === null ? null : <WakeNowRow thread={thread} task={task} canOperate={canOperate} />}
+      {task === null || task.schedule.type === "webhook" ? null : (
+        <WakeNowRow thread={thread} task={task} canOperate={canOperate} />
+      )}
     </ListSection>
   );
 }
@@ -154,16 +171,27 @@ function WakeNowRow(props: {
   const inFlight = useRef(false);
   const status = reportedScheduledRunStatus(task);
   const running = waking || status === "running";
+  const pending = running || task.lastRunQueued === true || task.lastRunInProgress === true;
 
   const wake = async () => {
-    if (inFlight.current) return;
+    if (inFlight.current || pending) return;
     inFlight.current = true;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setWaking(true);
     const result = await runNow({ environmentId, input: { id: task.id } });
     inFlight.current = false;
     setWaking(false);
-    await settled(result, msg("Could not wake the assistant"));
+    const title = msg("Could not wake the assistant");
+    if (result._tag === "Failure") {
+      await settled(result, title);
+      return;
+    }
+    // The server answers with the task even when it could not start the run.
+    const { lastRunStatus, lastRunError } = result.value.task;
+    if (lastRunStatus === "failed") {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Dialog.alert(m(title), lastRunError ?? m(msg("An error occurred.")));
+    }
   };
 
   const description = running
@@ -187,7 +215,7 @@ function WakeNowRow(props: {
       {...(description !== undefined && { description })}
       problem={problem}
       loading={waking}
-      disabled={running || !props.canOperate}
+      disabled={pending || !props.canOperate}
       onPress={() => void wake()}
     />
   );
@@ -196,11 +224,15 @@ function WakeNowRow(props: {
 /** Picks how often the assistant wakes up. */
 export function AssistantHeartbeatCadence(props: {
   readonly thread: EnvironmentThreadShell;
+  readonly brainFolder: AssistantFolder | null;
   readonly onDone: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { task, canChange, problem, change } = useAssistantHeartbeat(props.thread);
+  const { task, canChange, problem, change } = useAssistantHeartbeat(
+    props.thread,
+    props.brainFolder,
+  );
   const selected = parseHeartbeatPreset(task);
   return (
     <ListSection

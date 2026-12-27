@@ -2,6 +2,7 @@ import {
   ASSISTANT_BRAIN_FILE_LABELS,
   ASSISTANT_BRAIN_FILES,
   canUseAssistantBrain,
+  isDedicatedAssistantProject,
 } from "@t3tools/client-runtime/assistant-brain";
 import {
   canEditAssistantCover,
@@ -59,7 +60,7 @@ import {
   AssistantBrainSection,
   useLeaveAssistantBrainFile,
 } from "./AssistantBrainSection";
-import type { AssistantBrainFileTarget } from "./assistantBrainFiles";
+import type { AssistantBrainFileTarget, AssistantFolder } from "./assistantBrainFiles";
 import { AssistantHeartbeatCadence, AssistantHeartbeatSection } from "./AssistantHeartbeatSection";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 
@@ -147,13 +148,23 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
       : undefined);
   const isAssistant = thread !== null && isAssistantThread(thread);
   const canShowEditor = effectiveCoverEditor !== undefined && isAssistant;
-  const hasBrain = isAssistant && canUseAssistantBrain(capabilities);
+  const hasHeartbeat = isAssistant && canUseAssistantBrain(capabilities);
+  // Any other project's folder is shared, and must not get an assistant's files.
+  const ownsFolder =
+    hasHeartbeat &&
+    isDedicatedAssistantProject(thread.projectId, thread.id) &&
+    thread.worktreePath === null;
+  const project = useProject(ownsFolder ? scopeProjectRef(environmentId, thread.projectId) : null);
+  const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
+  const brainFolder: AssistantFolder | null =
+    project !== null && canReadFiles ? { environmentId, cwd: project.workspaceRoot } : null;
   const [pageState, setPageState] = useState<{
     readonly page: InspectorPage | null;
     readonly session: number;
   }>({ page: null, session: 0 });
   const { page, session } = pageState;
-  if (page !== null && !(page.kind === "cover" ? canShowEditor : hasBrain)) {
+  const canShowPage = { cover: canShowEditor, cadence: hasHeartbeat, file: ownsFolder };
+  if (page !== null && !canShowPage[page.kind]) {
     setPageState({ page: null, session });
   }
   const openPage = (next: InspectorPage) =>
@@ -181,7 +192,9 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
         <AssistantDetails
           {...props}
           thread={thread}
-          hasBrain={hasBrain}
+          hasHeartbeat={hasHeartbeat}
+          brainFolder={brainFolder}
+          canOperate={canOperate}
           onEditCover={canShowEditor ? () => openPage({ kind: "cover" }) : undefined}
           onOpenCadence={() => openPage({ kind: "cadence" })}
           onOpenBrainFile={(target) => openPage({ kind: "file", target })}
@@ -192,12 +205,18 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
       return effectiveCoverEditor?.({ threadRef, onDone: closeCurrent });
     }
     if (page.kind === "cadence") {
-      return <AssistantHeartbeatCadence thread={thread} onDone={closeCurrent} />;
+      return (
+        <AssistantHeartbeatCadence
+          thread={thread}
+          brainFolder={brainFolder}
+          onDone={closeCurrent}
+        />
+      );
     }
     return (
       <AssistantBrainFileEditor
         target={page.target}
-        assistantName={thread.title}
+        threadId={threadId}
         canOperate={canOperate}
         onSaved={closeCurrent}
       />
@@ -233,14 +252,16 @@ export function AssistantDetailsInspector(props: AssistantDetailsInspectorProps)
 function AssistantDetails(
   props: AssistantDetailsInspectorProps & {
     readonly thread: EnvironmentThreadShell;
-    /** Whether its server gives assistants a heartbeat and files of their own. */
-    readonly hasBrain: boolean;
+    readonly hasHeartbeat: boolean;
+    /** Null unless the assistant has a folder of its own that this client can read. */
+    readonly brainFolder: AssistantFolder | null;
+    readonly canOperate: boolean;
     readonly onEditCover: (() => void) | undefined;
     readonly onOpenCadence: () => void;
     readonly onOpenBrainFile: (target: AssistantBrainFileTarget) => void;
   },
 ) {
-  const { environmentId, threadId, thread } = props;
+  const { environmentId, threadId, thread, brainFolder } = props;
   const gt = useGT();
   const threadRef = { environmentId, threadId };
   const showCodingTools = useShowCodingTools(thread);
@@ -248,7 +269,6 @@ function AssistantDetails(
   const project = useProject(scopeProjectRef(environmentId, thread.projectId));
   const avatar: AssistantAvatarProps = { threadRef, size: "panel" };
   const folder = thread.worktreePath ?? project?.workspaceRoot ?? null;
-  const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
 
   return (
     <>
@@ -272,12 +292,19 @@ function AssistantDetails(
       <ListSection title={gt`Provider and model`}>
         <AssistantModelRow thread={thread} cwd={folder} showCodingTools={showCodingTools} />
       </ListSection>
-      {props.hasBrain ? (
-        <AssistantHeartbeatSection thread={thread} onOpenCadence={props.onOpenCadence} />
+      {props.hasHeartbeat ? (
+        <AssistantHeartbeatSection
+          thread={thread}
+          brainFolder={brainFolder}
+          onOpenCadence={props.onOpenCadence}
+        />
       ) : null}
-      {props.hasBrain && canReadFiles && folder ? (
+      {brainFolder ? (
         <AssistantBrainSection
-          onOpenFile={(name) => props.onOpenBrainFile({ environmentId, cwd: folder, name })}
+          folder={brainFolder}
+          threadId={threadId}
+          canOperate={props.canOperate}
+          onOpenFile={(name) => props.onOpenBrainFile({ ...brainFolder, name })}
         />
       ) : null}
       <ListSection title={gt`Workspace`} separated>

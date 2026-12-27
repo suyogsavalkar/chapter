@@ -121,14 +121,23 @@ function NewAssistantModal({ request }: { readonly request: NewAssistantRequest 
     const { environmentId, threadId, openThread } = request;
     setCreated({
       afterClose: () => {
-        if (!result.listed) {
-          Dialog.alert(
-            gt`Assistant created`,
-            gt`Its thread data did not reach this client. Reconnect and try opening it from the thread list.`,
-          );
-        } else if (stillOnSourcePage()) {
+        if (result.listed && stillOnSourcePage()) {
           openThread({ name: "Thread", params: { environmentId, threadId } });
         }
+        // One alert for both, since on Android a second one replaces the first.
+        const notices: string[] = [];
+        if (!result.listed) {
+          notices.push(
+            gt`Its thread data did not reach this client. Reconnect and try opening it from the thread list.`,
+          );
+        }
+        if (result.heartbeatError !== undefined) {
+          notices.push(
+            gt`Its heartbeat could not be started. You can turn it on in the assistant's details.`,
+            result.heartbeatError,
+          );
+        }
+        if (notices.length > 0) Dialog.alert(gt`Assistant created`, notices.join("\n\n"));
       },
     });
   };
