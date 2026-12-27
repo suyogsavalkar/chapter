@@ -59,6 +59,7 @@ describe("assistant heartbeat", () => {
       role: "Editor",
       schedule: null,
       enabled: true,
+      creationSource: "mobile",
     });
     expect(isUpsertInput(input)).toBe(true);
     expect(input).toMatchObject({
@@ -67,6 +68,7 @@ describe("assistant heartbeat", () => {
       schedule: { type: "interval", everyMs: 3_600_000 },
       threadId: thread.id,
       threadMode: "continue",
+      creationSource: "mobile",
     });
   });
 
@@ -74,7 +76,15 @@ describe("assistant heartbeat", () => {
     const change = (
       schedule: Parameters<typeof buildAssistantHeartbeatUpsertInput>[0]["schedule"],
       enabled: boolean,
-    ) => buildAssistantHeartbeatUpsertInput({ task, thread, role: "General", schedule, enabled });
+    ) =>
+      buildAssistantHeartbeatUpsertInput({
+        task,
+        thread,
+        role: "General",
+        schedule,
+        enabled,
+        creationSource: "web",
+      });
     const daily = { type: "fixed_time", timeOfDay: "09:00" } as const;
     expect(isUpsertInput(change(daily, true))).toBe(true);
     expect(change(daily, true)).toMatchObject({

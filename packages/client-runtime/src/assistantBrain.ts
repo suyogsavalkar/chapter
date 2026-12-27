@@ -104,6 +104,8 @@ export function buildAssistantHeartbeatUpsertInput(input: {
   readonly role: AssistantCoverRole;
   readonly schedule: AssistantHeartbeatSchedule | null;
   readonly enabled: boolean;
+  /** The client that starts a new heartbeat. An existing one keeps its own. */
+  readonly creationSource: "web" | "mobile";
 }): ScheduledTaskUpsertInput {
   const { task, thread, role, schedule, enabled } = input;
   const shared = {
@@ -137,5 +139,6 @@ export function buildAssistantHeartbeatUpsertInput(input: {
         },
         sendMode: "queue",
         workspaceStrategy: { type: "root" },
+        creationSource: input.creationSource,
       };
 }

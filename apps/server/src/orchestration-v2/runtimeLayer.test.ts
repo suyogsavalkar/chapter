@@ -5832,6 +5832,7 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
         ...assistantInput,
         threadId,
         assistantCover: chosenCover,
+        heartbeatEveryMs: 2_700_000,
       });
       const racers = yield* Effect.all([create, create, create], { concurrency: "unbounded" });
       // The client that lost its reply asks again.
@@ -5861,6 +5862,13 @@ it.layer(layerAssistantCreationTest)("creating an assistant without a project", 
             creationSource: "mobile",
           },
         ],
+      );
+      const { tasks } = yield* (yield* ScheduledTaskService.ScheduledTaskService).list();
+      assert.deepEqual(
+        tasks
+          .filter((task) => task.threadId === threadId)
+          .map(({ title, enabled }) => ({ title, enabled })),
+        [{ title: "Heartbeat: Maya", enabled: true }],
       );
     }),
   );
