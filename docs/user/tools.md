@@ -1,7 +1,7 @@
 # MCP servers and skills
 
 Chapter can add MCP servers to the agent sessions on an environment and hide skills from its
-agents. Add, edit and remove servers in **Settings → Tools**, or ask an agent to add one: it asks you
+agents. Add, edit and remove connectors and servers in **Settings → Connectors**, or ask an agent to add one: it asks you
 for any key in a private card. Either way, a value marked **Secret** goes to Chapter's secret store,
 never into settings.json. You can also edit the environment's `<chapter-home>/userdata/settings.json`
 (`~/.chapter/userdata/settings.json` by default) yourself. Chapter reads the file as soon as it's saved.
@@ -52,7 +52,7 @@ and the next settings save moves them to the secret store.
 
 Most servers that sign in with OAuth need nothing more: the first agent session that uses one shows
 a notice with a **Sign in** button. Some, such as Google's, only accept a client you registered with
-them yourself. In Settings → Tools, edit the server and fill in **OAuth client**, or give that
+them yourself. In **Settings → Connectors**, select the connector or edit the server and fill in **OAuth client**, or give that
 client's ID and secret under `oauth` in the file, the secret as a `${NAME}` variable or saved by an
 agent like any other key:
 
@@ -63,12 +63,22 @@ agent like any other key:
       "url": "https://gmailmcp.googleapis.com/mcp/v1",
       "oauth": {
         "clientId": "1234-abc.apps.googleusercontent.com",
-        "clientSecret": "${GMAIL_CLIENT_SECRET}"
+        "clientSecret": "${GMAIL_CLIENT_SECRET}",
+        "issuer": "https://accounts.google.com",
+        "tokenEndpoint": "https://oauth2.googleapis.com/token"
       }
     }
   }
 }
 ```
+
+For a Google server, first enable its API and its Workspace MCP service in your Google Cloud project;
+Gmail's are `gmail.googleapis.com` and `gmailmcp.googleapis.com`. Then create a **Desktop app** OAuth
+client with **Use this client for an AI-powered agent** selected, and use its ID and secret.
+
+Chapter only sends a client's secret to the server's own address unless `issuer` and `tokenEndpoint`
+name where it signs in. The Google and GitHub connectors in **Settings → Connectors** fill both in for
+you.
 
 Chapter signs in to such servers itself through its MCP gateway, and every agent that gets your
 servers reaches them through Chapter, which keeps the sign-in out of the agent's config. If an agent
@@ -99,7 +109,7 @@ start it on demand. Claude also handles startup for Chapter's servers if an admi
 your settings allow or deny specific servers, your project sets `env` in Claude settings, or launch
 flags change which servers or settings Claude loads.
 
-If a server must start right away, such as to watch files or open a port, edit it in Settings → Tools
+If a server must start right away, such as to watch files or open a port, edit it in **Settings → Connectors**
 and turn on **Start with every session**. A server only one project uses has its
 own choice; select the project first.
 
@@ -122,7 +132,7 @@ can still use it.
 ## Per project
 
 Ask an agent to add a server for one project only, or to switch one off there. Select the project
-in **Settings → Tools** to see the servers it adds, edit or remove one, or sign in to or out of it. In the
+in **Settings → Connectors** to see the servers it adds, edit or remove one, or sign in to or out of it. In the
 file, `projectSettingsOverrides`, keyed by project id, changes these for one project:
 
 ```json

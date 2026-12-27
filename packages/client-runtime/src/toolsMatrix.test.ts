@@ -42,6 +42,7 @@ const environment = (
   policy: undefined,
   agentMcpServerUpdates: true,
   projectMcpServerEdits: true,
+  addMcpServerIfAbsent: true,
   canManage: true,
   canWriteSettings: true,
   gateway: read({ enabled: true, servers: [] }),
@@ -267,6 +268,28 @@ describe("tools matrix", () => {
     const different = environment("a", { mcpServers: { docs: http("https://other.example") } });
     expect(targets(different).complete).toBe(false);
     expect(targets(back, { ...draft, url: "https://new.example" }).complete).toBe(false);
+
+    // An explicit server rejection (such as a secret conflict) must never look like a landed write.
+    const rejected = settleFormSave<ToolsEnvironment, typeof draft>(
+      environmentFormChoice([id]),
+      draft,
+      new Set(),
+      {
+        saved: [],
+        failed: [
+          {
+            environment: back,
+            error: { _tag: "ServerSettingsError", operation: "add-mcp-server" },
+            reason: () => "conflict",
+          },
+        ],
+      },
+      sameServerDraft,
+    );
+    expect(toolFormTargets({ kind: "add" }, [back], [id], draft, rejected)).toMatchObject({
+      complete: false,
+      landed: false,
+    });
   });
 
   it("turns off every spelling of a name on a server that takes the whole list", async () => {

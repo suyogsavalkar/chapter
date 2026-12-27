@@ -72,6 +72,7 @@ import {
 } from "./sourceControl/sourceControlHostSecrets.ts";
 import {
   forgetMissingMcpServerSecrets,
+  isSameMcpServer,
   materializeMcpServerSecrets,
   mcpServerSecretNames,
   planMcpServerSecrets,
@@ -381,6 +382,45 @@ function ensureProviderInstanceMutationAllowed(
   return Effect.void;
 }
 
+/** `settings` hold their real secrets, so sending the saved server again isn't a conflict. */
+function conflictingMcpServerAdd(
+  settings: ServerSettings,
+  { addMcpServer }: ServerSettingsPatch,
+  settingsPath: string,
+): ServerSettingsError | undefined {
+  if (addMcpServer === undefined || !Object.hasOwn(settings.mcpServers, addMcpServer.name)) {
+    return undefined;
+  }
+  return isSameMcpServer(settings.mcpServers[addMcpServer.name]!, addMcpServer.server)
+    ? undefined
+    : new ServerSettingsError({
+        settingsPath,
+        operation: "add-mcp-server",
+        mcpServerName: addMcpServer.name,
+      });
+}
+
+/** The patch as a managed policy vets it: server mutations target their `mcpServers` entry. */
+const withAddedMcpServer = (
+  current: ServerSettings,
+  { addMcpServer, setMcpServerEnabled, ...patch }: ServerSettingsPatch,
+): ServerSettingsPatch => {
+  const mcpServers = {
+    ...patch.mcpServers,
+    ...(addMcpServer === undefined ? {} : { [addMcpServer.name]: addMcpServer.server }),
+    ...(setMcpServerEnabled !== undefined &&
+    Object.hasOwn(current.mcpServers, setMcpServerEnabled.name)
+      ? {
+          [setMcpServerEnabled.name]: {
+            ...current.mcpServers[setMcpServerEnabled.name]!,
+            enabled: setMcpServerEnabled.enabled,
+          },
+        }
+      : {}),
+  };
+  return Object.keys(mcpServers).length === 0 ? patch : { ...patch, mcpServers };
+};
+
 /** Applies an updater to one project's overrides without replacing concurrent changes. */
 function applyProjectSettingsOverridesUpdate(
   settings: ServerSettings,
@@ -470,6 +510,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
   const getSettings = Ref.get(currentSettingsRef).pipe(Effect.map(resolveTextGenerationProvider));
 
   const updateTestSettings = (
+    patch: ServerSettingsPatch,
     update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
     guard?: (current: ServerSettings) => boolean,
   ): Effect.Effect<ServerSettings, ServerSettingsError> =>
@@ -477,6 +518,8 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
       Effect.gen(function* () {
         const current = yield* Ref.get(currentSettingsRef);
         if (guard && !guard(current)) return resolveTextGenerationProvider(current);
+        const conflict = conflictingMcpServerAdd(current, patch, "test settings");
+        if (conflict !== undefined) return yield* conflict;
         return yield* update(current).pipe(
           Effect.flatMap(normalizeServerSettings),
           Effect.tap((nextSettings) => Ref.set(currentSettingsRef, nextSettings)),
@@ -493,11 +536,12 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
     getSettings,
     updateSettings: (patch, guard) =>
       updateTestSettings(
+        patch,
         (currentSettings) => Effect.succeed(applyServerSettingsPatch(currentSettings, patch)),
         guard,
       ),
     updateProviderInstance: (mutation, patch = {}) =>
-      updateTestSettings((currentSettings) =>
+      updateTestSettings(patch, (currentSettings) =>
         Effect.gen(function* () {
           yield* ensureProviderInstanceMutationAllowed(currentSettings, mutation, "test settings");
           const patched = applyServerSettingsPatch(currentSettings, patch);
@@ -505,11 +549,11 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
         }),
       ),
     updateProjectMcpServer: (projectId, name, server) =>
-      updateTestSettings((currentSettings) =>
+      updateTestSettings({}, (currentSettings) =>
         Effect.succeed(setProjectMcpServer(currentSettings, projectId, name, server)),
       ),
     updateProjectSettingsOverrides: (projectId, update) =>
-      updateTestSettings((currentSettings) =>
+      updateTestSettings({}, (currentSettings) =>
         Effect.succeed(applyProjectSettingsOverridesUpdate(currentSettings, projectId, update)),
       ),
     withSettingsSnapshot: (use) =>
@@ -1762,6 +1806,14 @@ const make = Effect.gen(function* () {
     );
   };
 
+  const managedSettingError = (path: string) =>
+    new ServerSettingsError({
+      settingsPath,
+      operation: "write-managed-setting",
+      managedSetting: path,
+      managedBy: managedPolicy?.organization,
+    });
+
   const updateAndPersistSettings = (
     patch: ServerSettingsPatch,
     update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
@@ -1782,6 +1834,19 @@ const make = Effect.gen(function* () {
           const snapshot = yield* getMaterializedSettings;
           if (!guard(snapshot)) return snapshot;
         }
+        const vettedPatch = withAddedMcpServer(current, patch);
+        if (patch.addMcpServer !== undefined) {
+          const conflict = conflictingMcpServerAdd(
+            yield* getMaterializedSettings,
+            patch,
+            settingsPath,
+          );
+          if (conflict !== undefined) {
+            // A server the policy holds in place is refused as managed, not as a name conflict.
+            const locked = managed.vetWrite(current, current, vettedPatch);
+            return yield* locked._tag === "Locked" ? managedSettingError(locked.path) : conflict;
+          }
+        }
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.
         const updated = withoutRedirectedSecrets(
@@ -1792,23 +1857,15 @@ const make = Effect.gen(function* () {
           ),
         );
         // Vet before secrets: a variable the policy hides from clients is not one they removed.
-        const vetted = managed.vetWrite(current, yield* normalizeServerSettings(updated), patch);
-        if (vetted._tag === "Locked") {
-          return yield* new ServerSettingsError({
-            settingsPath,
-            operation: "write-managed-setting",
-            managedSetting: vetted.path,
-            managedBy: managedPolicy?.organization,
-          });
-        }
+        const vetted = managed.vetWrite(
+          current,
+          yield* normalizeServerSettings(updated),
+          vettedPatch,
+        );
+        if (vetted._tag === "Locked") return yield* managedSettingError(vetted.path);
         const vettedProviders = managedProviders.vetWrite(current, vetted.settings);
         if (vettedProviders._tag === "Locked") {
-          return yield* new ServerSettingsError({
-            settingsPath,
-            operation: "write-managed-setting",
-            managedSetting: vettedProviders.path,
-            managedBy: managedPolicy?.organization,
-          });
+          return yield* managedSettingError(vettedProviders.path);
         }
         if (vettedProviders._tag === "Disallowed") {
           return yield* new ServerSettingsError({

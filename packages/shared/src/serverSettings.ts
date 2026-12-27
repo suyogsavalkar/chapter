@@ -454,6 +454,8 @@ export function applyServerSettingsPatch(
     usagePriceOverrides: usagePriceOverridesPatch,
     usageModelAliases: usageModelAliasesPatch,
     mcpServers: mcpServersPatch,
+    addMcpServer,
+    setMcpServerEnabled,
     removeProjectMcpServer,
     setProjectMcpServer: projectMcpServer,
     rememberCodexMcpToolApproval,
@@ -739,6 +741,33 @@ export function applyServerSettingsPatch(
     // transport, or keep a variable the client removed.
     ...(mcpServersPatch !== undefined
       ? { mcpServers: mergeSettingsEntries(current.mcpServers, mcpServersPatch) }
+      : {}),
+    // A taken name keeps its server; the settings service refuses a different one.
+    ...(addMcpServer !== undefined && !Object.hasOwn(current.mcpServers, addMcpServer.name)
+      ? {
+          mcpServers: mergeSettingsEntries(current.mcpServers, {
+            ...mcpServersPatch,
+            [addMcpServer.name]: addMcpServer.server,
+          }),
+        }
+      : {}),
+    // Flip only `enabled` on the server as it stands now, keeping concurrent edits intact.
+    ...(setMcpServerEnabled !== undefined &&
+    Object.hasOwn(current.mcpServers, setMcpServerEnabled.name)
+      ? {
+          mcpServers: {
+            ...(mcpServersPatch !== undefined
+              ? mergeSettingsEntries(current.mcpServers, mcpServersPatch)
+              : current.mcpServers),
+            ...(addMcpServer !== undefined && !Object.hasOwn(current.mcpServers, addMcpServer.name)
+              ? { [addMcpServer.name]: addMcpServer.server }
+              : {}),
+            [setMcpServerEnabled.name]: {
+              ...current.mcpServers[setMcpServerEnabled.name]!,
+              enabled: setMcpServerEnabled.enabled,
+            },
+          },
+        }
       : {}),
     ...(patch.disabledSkills !== undefined ? { disabledSkills: patch.disabledSkills } : {}),
     ...(patch.sourceControlWriterModelSelection !== undefined

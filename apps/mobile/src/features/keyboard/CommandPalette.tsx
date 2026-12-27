@@ -65,6 +65,7 @@ import {
   useAssistantEnvironments,
   useCanCreateAssistant,
 } from "../threads/assistantThreads";
+import { OFFICIAL_CONNECTORS } from "@t3tools/client-runtime/official-connectors";
 import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { useCanMoveThreads } from "../../state/threadHandoff";
@@ -431,8 +432,15 @@ export function CommandPalette(props: {
       {
         key: "tools",
         kind: "action",
-        title: gt`MCP servers`,
-        searchTerms: ["tools", "mcp", "sign in", "oauth"],
+        title: gt`Connectors`,
+        searchTerms: [
+          "tools",
+          "mcp",
+          "servers",
+          "sign in",
+          "oauth",
+          ...OFFICIAL_CONNECTORS.map((connector) => connector.name),
+        ],
         run: () => openSettings(navigation, "SettingsTools"),
       },
       {

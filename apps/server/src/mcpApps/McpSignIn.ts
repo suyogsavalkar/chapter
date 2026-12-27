@@ -22,6 +22,7 @@ import {
   type ProviderMcpSignInStartResult,
   ProviderMcpSignInError,
 } from "@t3tools/contracts/provider";
+import type { McpSignInChange } from "@t3tools/contracts/server";
 import type {
   ServerSettings as ServerSettingsValue,
   ServerSettingsError,
@@ -35,7 +36,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 
 import * as McpClientOAuth from "../mcp/McpClientOAuth.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
@@ -63,6 +67,8 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 export class McpSignIn extends Context.Service<
   McpSignIn,
   {
+    readonly cancel: (loopbackId: string) => Effect.Effect<void>;
+    readonly subscribeChanges: Effect.Effect<Stream.Stream<McpSignInChange>, never, Scope.Scope>;
     readonly start: (
       input: ProviderMcpSignInStartInput,
     ) => Effect.Effect<ProviderMcpSignInStartResult, ProviderMcpSignInError>;
@@ -149,7 +155,10 @@ const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const notices = yield* McpSignInNotices.McpSignInNotices;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
-  const signedIn = Effect.fn("McpSignIn.signedIn")(
+  const changes = yield* PubSub.unbounded<McpSignInChange>();
+  const onFailed = (loopbackId: string, detail: string) =>
+    PubSub.publish(changes, { kind: "failed", loopbackId, detail }).pipe(Effect.asVoid);
+  const clearFailures = Effect.fn("McpSignIn.clearFailures")(
     function* (server: string, target: ProviderMcpSignInStartInput | McpGatewayServerInput) {
       yield* mcpSessions.clearStartupFailures(
         (entry) =>
@@ -171,6 +180,28 @@ const make = Effect.gen(function* () {
     },
     Effect.ignoreCause({ log: true }),
   );
+  const signedIn = Effect.fn("McpSignIn.signedIn")(function* (
+    target: ProviderMcpSignInStartInput | McpGatewayServerInput,
+    loopbackId?: string,
+  ) {
+    const signedInAt = DateTime.formatIso(yield* DateTime.now);
+    yield* PubSub.publish(changes, {
+      kind: "changed",
+      ...(loopbackId === undefined ? {} : { loopbackId }),
+      ...("threadId" in target
+        ? {
+            thread: {
+              threadId: target.threadId,
+              providerThreadId: target.providerThreadId,
+              server: target.server,
+              signedInAt,
+            },
+          }
+        : {}),
+    });
+    yield* clearFailures(target.server, target);
+    return signedInAt;
+  });
   const gatewayDenial = Option.isNone(settings)
     ? undefined
     : managedCapabilityDenial(settings.value.managedPolicy, "mcpGateway");
@@ -333,10 +364,40 @@ const make = Effect.gen(function* () {
       const key = ownerKey(input);
       const target = yield* gatewayTarget(input);
       if (target !== undefined) {
-        const started = yield* target.oauth.start(target.server).pipe(Effect.result);
+        const attempt = { owner: "t3" } as const;
+        const afterThreadSignIn = Effect.fn("McpSignIn.afterThreadSignIn")(
+          function* (loopbackId: string) {
+            if (owners.get(key) === attempt) owners.delete(key);
+            yield* signedIn(input, loopbackId);
+            yield* connectSignedIn(input);
+          },
+          Effect.ignoreCause({ log: true }),
+        );
+        const started = yield* target.oauth
+          .start(target.server, {
+            resolveServer: gatewayTarget(input).pipe(
+              Effect.orElseSucceed(() => undefined),
+              Effect.flatMap((current) =>
+                current === undefined
+                  ? Effect.fail(
+                      new McpClientOAuth.McpClientOAuthError({
+                        server: input.server,
+                        detail: `Start the sign-in to ${input.server} again.`,
+                      }),
+                    )
+                  : Effect.succeed(current.server),
+              ),
+            ),
+            onCompleted: afterThreadSignIn,
+            onFailed: (id, detail) => {
+              if (owners.get(key) === attempt) owners.delete(key);
+              return onFailed(id, detail);
+            },
+          })
+          .pipe(Effect.result);
         if (started._tag === "Success") {
-          owners.set(key, { owner: "t3" });
-          return { authorizationUrl: started.success.authorizationUrl, signedInAt: null };
+          owners.set(key, attempt);
+          return { ...started.success, signedInAt: null };
         }
         // T3 refused where the server sends its sign-in: nothing else may sign it in either.
         if (started.failure.untrusted === true) {
@@ -353,10 +414,9 @@ const make = Effect.gen(function* () {
         server: input.server,
       });
       owners.set(key, { owner: "agent" });
-      if (authorizationUrl === null) yield* signedIn(input.server, input);
       return {
         authorizationUrl,
-        signedInAt: authorizationUrl === null ? DateTime.formatIso(yield* DateTime.now) : null,
+        signedInAt: authorizationUrl === null ? yield* signedIn(input) : null,
       };
     },
     (effect, input) =>
@@ -432,9 +492,9 @@ const make = Effect.gen(function* () {
           .complete(target.server, input.callbackUrl)
           .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
         forget();
-        yield* signedIn(input.server, input);
+        const signedInAt = yield* signedIn(input);
         yield* connectSignedIn(input);
-        return { signedInAt: DateTime.formatIso(yield* DateTime.now) };
+        return { signedInAt };
       }
       const { providerThread, mcpSignIn } = yield* resolve(input);
       yield* mcpSignIn.complete({
@@ -442,8 +502,7 @@ const make = Effect.gen(function* () {
         server: input.server,
         callbackUrl: input.callbackUrl,
       });
-      yield* signedIn(input.server, input);
-      return { signedInAt: DateTime.formatIso(yield* DateTime.now) };
+      return { signedInAt: yield* signedIn(input) };
     },
     (effect, input) =>
       effect.pipe(
@@ -625,24 +684,12 @@ const make = Effect.gen(function* () {
     return { server, oauth: oauth.value };
   });
 
-  const gatewaySignInStart = Effect.fn("McpSignIn.gatewaySignInStart")(function* (
+  const afterGatewaySignIn = Effect.fn("McpSignIn.afterGatewaySignIn")(function* (
     input: McpGatewayServerInput,
+    client: McpClientOAuth.McpClientOAuth["Service"],
+    loopbackId?: string,
   ) {
-    const { server, oauth: client } = yield* gatewayServer(input);
-    const { authorizationUrl } = yield* client
-      .start(server)
-      .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
-    return { authorizationUrl };
-  });
-
-  const gatewaySignInComplete = Effect.fn("McpSignIn.gatewaySignInComplete")(function* (
-    input: McpGatewaySignInCompleteInput,
-  ) {
-    const { server, oauth: client } = yield* gatewayServer(input);
-    yield* client
-      .complete(server, input.callbackUrl)
-      .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
-    yield* signedIn(input.server, input);
+    const signedInAt = yield* signedIn(input, loopbackId);
     // Live sessions offered the server connect it now, as after a thread's own sign-in. Each is
     // best effort: one that can't still picks the sign-in up when it next opens.
     if (Option.isSome(gateway)) {
@@ -679,7 +726,37 @@ const make = Effect.gen(function* () {
         { discard: true },
       );
     }
-    return { signedInAt: DateTime.formatIso(yield* DateTime.now) };
+    return signedInAt;
+  });
+
+  const gatewaySignInStart = Effect.fn("McpSignIn.gatewaySignInStart")(function* (
+    input: McpGatewayServerInput,
+  ) {
+    const { server, oauth: client } = yield* gatewayServer(input);
+    return yield* client
+      .start(server, {
+        resolveServer: gatewayServer(input).pipe(
+          Effect.map((current) => current.server),
+          Effect.mapError(
+            ({ detail }) =>
+              new McpClientOAuth.McpClientOAuthError({ server: input.server, detail }),
+          ),
+        ),
+        onCompleted: (loopbackId) =>
+          afterGatewaySignIn(input, client, loopbackId).pipe(Effect.ignoreCause),
+        onFailed,
+      })
+      .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
+  });
+
+  const gatewaySignInComplete = Effect.fn("McpSignIn.gatewaySignInComplete")(function* (
+    input: McpGatewaySignInCompleteInput,
+  ) {
+    const { server, oauth: client } = yield* gatewayServer(input);
+    yield* client
+      .complete(server, input.callbackUrl)
+      .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
+    return { signedInAt: yield* afterGatewaySignIn(input, client) };
   });
 
   /** Grants are shared by server name and expanded address, even across checkouts. */
@@ -735,6 +812,7 @@ const make = Effect.gen(function* () {
     yield* oauth.value
       .signOut(server)
       .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
+    yield* PubSub.publish(changes, { kind: "changed" });
     // Open relays end, so each routed agent's next call finds no sign-in and asks for one.
     if (Option.isSome(gateway)) yield* gateway.value.serverChanged(input.server);
   });
@@ -880,6 +958,12 @@ const make = Effect.gen(function* () {
   });
 
   return McpSignIn.of({
+    cancel: Effect.fn("McpSignIn.cancel")((id: string) =>
+      Option.isSome(oauth) ? oauth.value.cancel(id) : Effect.void,
+    ),
+    subscribeChanges: PubSub.subscribe(changes).pipe(
+      Effect.map((subscription) => Stream.fromSubscription(subscription)),
+    ),
     start,
     complete,
     gatewayServers,

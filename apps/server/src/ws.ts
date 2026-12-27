@@ -16,6 +16,7 @@ import {
   AuthAccessStreamError,
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
+  AuthOrchestrationReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   EnvironmentAuthorizationError,
@@ -2298,6 +2299,7 @@ export const runGitStackedActionStream = (
 export const layerServerConfigWsRpc = (options: {
   readonly currentSession: EnvironmentAuth.AuthenticatedSession;
   readonly settingsClient: ServerSettings.SettingsClient;
+  readonly subscribeMcpSignIns?: McpSignIn.McpSignIn["Service"]["subscribeChanges"];
   /** A direct connection can upload files above the usual limit. */
   readonly directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"] | undefined;
 }) =>
@@ -2712,6 +2714,22 @@ export const layerServerConfigWsRpc = (options: {
                 ? Stream.empty
                 : yield* keybindings.subscribeChanges;
               const settingsChanges = yield* serverSettings.subscribeChanges;
+              const signInChanges =
+                input.mcpSignInChanges === true &&
+                (canManageProviders ||
+                  currentSession.scopes.includes(AuthOrchestrationReadScope)) &&
+                options.subscribeMcpSignIns !== undefined
+                  ? yield* options.subscribeMcpSignIns
+                  : Stream.empty;
+              // Gateway readers can refresh status. Only managers see agent servers and sign-in attempts.
+              const signInUpdates = signInChanges.pipe(
+                Stream.filter((change) => canManageProviders || change.kind === "changed"),
+                Stream.map((change) => ({
+                  version: 1 as const,
+                  type: "mcpSignInChanged" as const,
+                  payload: canManageProviders ? change : { kind: "changed" as const },
+                })),
+              );
               const remoteTargets = yield* Effect.forkScoped(remoteOpenTargets.resolveTargets(), {
                 startImmediately: true,
               });
@@ -2865,7 +2883,7 @@ export const layerServerConfigWsRpc = (options: {
                 Stream.merge(
                   providerStatuses,
                   Stream.merge(
-                    settingsUpdates,
+                    Stream.merge(settingsUpdates, signInUpdates),
                     Stream.merge(
                       environmentThemeUpdates,
                       Stream.merge(usageLimitSourceUpdates, hostPressureUpdates),
@@ -3444,11 +3462,16 @@ const layerWsRpc = (
   directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"],
 ) =>
   Layer.mergeAll(
-    layerServerConfigWsRpc({
-      currentSession,
-      settingsClient,
-      directFileAttachments,
-    }),
+    Layer.unwrap(
+      Effect.map(McpSignIn.McpSignIn, (signIn) =>
+        layerServerConfigWsRpc({
+          currentSession,
+          settingsClient,
+          directFileAttachments,
+          subscribeMcpSignIns: signIn.subscribeChanges,
+        }),
+      ),
+    ),
     layerServerLifecycleAndTelemetryWsRpc(currentSession.sessionId),
     layerAuthAccessWsRpc(currentSession.sessionId),
     layerOrchestrationReadWsRpc,
@@ -4267,6 +4290,7 @@ const layerWsRpc = (
           [WS_METHODS.mcpGatewayServers]: (input) => mcpSignIn.gatewayServers(input),
           [WS_METHODS.mcpServerIcons]: () => mcpSignIn.serverIcons,
           [WS_METHODS.mcpGatewaySignInStart]: (input) => mcpSignIn.gatewaySignInStart(input),
+          [WS_METHODS.mcpSignInCancel]: ({ loopbackId }) => mcpSignIn.cancel(loopbackId),
           [WS_METHODS.mcpGatewaySignInComplete]: (input) => mcpSignIn.gatewaySignInComplete(input),
           [WS_METHODS.mcpGatewaySignOut]: (input) => mcpSignIn.gatewaySignOut(input),
           [WS_METHODS.providerUploadFeedback]:

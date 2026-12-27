@@ -1655,6 +1655,28 @@ export const ServerConfigStreamCheckStampsUpdatedEvent = Schema.Struct({
 export type ServerConfigStreamCheckStampsUpdatedEvent =
   typeof ServerConfigStreamCheckStampsUpdatedEvent.Type;
 
+export const McpSignInChange = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("changed"),
+    loopbackId: Schema.optionalKey(TrimmedNonEmptyString),
+    thread: Schema.optionalKey(
+      Schema.Struct({
+        threadId: ThreadId,
+        /** Two agents in one thread can each hold a server of this name. */
+        providerThreadId: Schema.optionalKey(ProviderThreadId),
+        server: TrimmedNonEmptyString,
+        signedInAt: IsoDateTime,
+      }),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("failed"),
+    loopbackId: TrimmedNonEmptyString,
+    detail: TrimmedNonEmptyString,
+  }),
+]);
+export type McpSignInChange = typeof McpSignInChange.Type;
+
 export const ServerConfigStreamEvent = Schema.Union([
   ServerConfigStreamSnapshotEvent,
   ServerConfigStreamCompactSnapshotEvent,
@@ -1669,6 +1691,11 @@ export const ServerConfigStreamEvent = Schema.Union([
   ServerConfigStreamHostPressureUpdatedEvent,
   ServerConfigStreamDiscoveryUpdatedEvent,
   ServerConfigStreamCheckStampsUpdatedEvent,
+  Schema.Struct({
+    version: Schema.Literal(1),
+    type: Schema.Literal("mcpSignInChanged"),
+    payload: McpSignInChange,
+  }),
 ]);
 export type ServerConfigStreamEvent = typeof ServerConfigStreamEvent.Type;
 

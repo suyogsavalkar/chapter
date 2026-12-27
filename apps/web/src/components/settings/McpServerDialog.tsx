@@ -16,6 +16,10 @@ import {
   type McpServerFormMode,
   type McpVariableDraft,
 } from "@t3tools/client-runtime/mcp-server-form";
+import {
+  officialConnectorToDraft,
+  type OfficialConnector,
+} from "@t3tools/client-runtime/official-connectors";
 import { canSetMcpStartup } from "@t3tools/client-runtime/tools-settings";
 import type { AgentMcpServer, McpServerConfig } from "@t3tools/contracts/agentTools";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -47,6 +51,11 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { toastManager } from "../ui/toast";
 import { ArgumentRows } from "./ArgumentRows";
 
+/** `preset` adds a new server too, with its form filled in from an official connector. */
+type McpServerDialogMode =
+  | McpServerFormMode
+  | { readonly kind: "preset"; readonly connector: OfficialConnector };
+
 /** Adding, editing and importing an environment's MCP servers, which every agent there gets. */
 export function useMcpServerDialog(options: {
   readonly environmentId: EnvironmentId;
@@ -54,12 +63,12 @@ export function useMcpServerDialog(options: {
   readonly onAdded?: (name: string, config: McpServerConfig) => void;
 }) {
   const [session, setSession] = useState<{
-    readonly mode: McpServerFormMode;
+    readonly mode: McpServerDialogMode;
     readonly id: number;
   } | null>(null);
   // Never reset, so a save that finishes late can't match a dialog opened after it.
   const sessions = useRef(0);
-  const open = (mode: McpServerFormMode) => setSession({ mode, id: ++sessions.current });
+  const open = (mode: McpServerDialogMode) => setSession({ mode, id: ++sessions.current });
   const dialog = (
     <Dialog
       open={session !== null}
@@ -83,6 +92,7 @@ export function useMcpServerDialog(options: {
   );
   return {
     add: () => open({ kind: "add" }),
+    addPreset: (connector: OfficialConnector) => open({ kind: "preset", connector }),
     edit: (name: string, config: McpServerConfig, projectId?: ProjectId) =>
       open({ kind: "edit", name, config, projectId }),
     importServer: (server: AgentMcpServer, name: string) => open({ kind: "import", name, server }),
@@ -96,7 +106,7 @@ function McpServerForm({
   onAdded,
   onClose,
 }: {
-  readonly mode: McpServerFormMode;
+  readonly mode: McpServerDialogMode;
   readonly environmentId: EnvironmentId;
   readonly onAdded?: (name: string, config: McpServerConfig) => void;
   readonly onClose: () => void;
@@ -107,13 +117,22 @@ function McpServerForm({
   const save = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
   const signOut = useAtomCommand(serverEnvironment.mcpGatewaySignOut, { reportFailure: false });
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
-  const names = new Set(Object.keys(siblingServers(settings, mode)));
-  const [draft, setDraft] = useState(() => initialDraft(mode, settings));
+  const formMode: McpServerFormMode = mode.kind === "preset" ? { kind: "add" } : mode;
+  const names = new Set(Object.keys(siblingServers(settings, formMode)));
+  const [draft, setDraft] = useState(() =>
+    mode.kind === "preset"
+      ? officialConnectorToDraft(mode.connector, siblingServers(settings, formMode))
+      : initialDraft(mode, settings),
+  );
+  const supportsAddIfAbsent = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.addMcpServerIfAbsent === true,
+  );
   const canSetStartup = canSetMcpStartup(useManagedPolicy(environmentId));
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const taken = takenServerNames(mode, names);
+  const taken = takenServerNames(formMode, names);
   // Another client or an agent can remove the server while this is open, and saving would add it
   // back. Once gone it stays gone, so a replacement with the same name is never overwritten.
   const [removed, setRemoved] = useState(false);
@@ -134,18 +153,19 @@ function McpServerForm({
     if (removed || draftProblem(draft, taken) !== undefined) return;
     setSaving(true);
     setFailure(null);
-    const { name, config, result } = await saveServerDraft(mode, draft, {
+    const { name, config, result } = await saveServerDraft(formMode, draft, {
       signOut: (input) => signOut({ environmentId, input }),
       save: (patch) => save({ environmentId, input: { patch } }),
       hasServer: (server) =>
         Object.hasOwn(
           siblingServers(
             appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId)),
-            mode,
+            formMode,
           ),
           server,
         ),
       canSetStartup,
+      supportsAddIfAbsent,
     });
     setSaving(false);
     if (result === null) {
@@ -173,11 +193,15 @@ function McpServerForm({
             ? gt`Add an MCP server`
             : mode.kind === "edit"
               ? gt`Edit ${{ server: mode.name }}`
-              : gt`Add ${{ server: mode.name }} to Chapter`}
+              : mode.kind === "preset"
+                ? gt`Set up ${{ server: mode.connector.name }}`
+                : gt`Add ${{ server: mode.name }} to Chapter`}
         </DialogTitle>
         <DialogDescription>
           {mode.kind === "import" ? (
             <T>Every agent gets it from Chapter. The agent's own config stays as it is.</T>
+          ) : mode.kind === "preset" ? (
+            m(mode.connector.setupHint ?? EVERY_AGENT_NOTE)
           ) : (
             m(mode.kind === "edit" && mode.projectId ? PROJECT_AGENTS_NOTE : EVERY_AGENT_NOTE)
           )}

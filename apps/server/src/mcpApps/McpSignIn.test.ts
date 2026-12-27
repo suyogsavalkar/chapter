@@ -26,6 +26,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
@@ -306,6 +307,7 @@ const withHarness = <A, E>(
   const layerOAuth = Layer.succeed(
     McpClientOAuth.McpClientOAuth,
     McpClientOAuth.McpClientOAuth.of({
+      cancel: () => Effect.void,
       start: (server) => {
         startCount += 1;
         const untrusted = options.untrusted || (options.untrustedAfterFirst && startCount > 1);
@@ -417,7 +419,22 @@ it.effect("signs a gateway server in through T3, then reopens the idle agent thr
         Effect.gen(function* () {
           const started = yield* service.start(input);
           assert.strictEqual(started.authorizationUrl, "https://logs.example/authorize");
-          yield* service.complete({ ...input, callbackUrl });
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const changes = yield* service.subscribeChanges;
+              const { signedInAt } = yield* service.complete({ ...input, callbackUrl });
+              const change = yield* Stream.runHead(changes);
+              assert.deepStrictEqual(Option.getOrThrow(change), {
+                kind: "changed",
+                thread: {
+                  threadId: input.threadId,
+                  providerThreadId,
+                  server: input.server,
+                  signedInAt,
+                },
+              });
+            }),
+          );
           assert.deepStrictEqual(calls.t3Completed, [callbackUrl]);
           assert.deepStrictEqual(calls.native, []);
           assert.strictEqual(calls.released(), 1);
@@ -540,6 +557,10 @@ const withToolsHarness = <A, E, R = never>(
     readonly calls: {
       readonly serverChanged: Array<string>;
       readonly signedOut: Array<ResolvedMcpServer>;
+      /** What each start gave the loopback callback to look its server up again with. */
+      readonly resolveServer: Array<
+        Effect.Effect<ResolvedMcpServer, McpClientOAuth.McpClientOAuthError> | undefined
+      >;
     };
     readonly readNotices: Effect.Effect<ReadonlyArray<string>>;
   }) => Effect.Effect<A, E, R>,
@@ -552,6 +573,9 @@ const withToolsHarness = <A, E, R = never>(
   const calls = {
     serverChanged: [] as Array<string>,
     signedOut: [] as Array<ResolvedMcpServer>,
+    resolveServer: [] as Array<
+      Effect.Effect<ResolvedMcpServer, McpClientOAuth.McpClientOAuthError> | undefined
+    >,
   };
   const layerDb = SqlitePersistence.layerMemory;
   const layerSettings = ServerSettings.ServerSettingsService.layerTest(
@@ -611,6 +635,7 @@ const withToolsHarness = <A, E, R = never>(
   const layerOAuth = Layer.succeed(
     McpClientOAuth.McpClientOAuth,
     McpClientOAuth.McpClientOAuth.of({
+      cancel: () => Effect.void,
       // `old`'s token endpoint is down: its status can't be read, but the grant is kept.
       status: (server) =>
         Effect.succeed(
@@ -622,7 +647,11 @@ const withToolsHarness = <A, E, R = never>(
         ),
       accessToken: () => Effect.undefined,
       holdsToken: (server) => Effect.succeed(signedIn.has(grantOf(server))),
-      start: () => Effect.succeed({ authorizationUrl: "https://logs.example/authorize" }),
+      start: (_server, options) =>
+        Effect.sync(() => {
+          calls.resolveServer.push(options?.resolveServer);
+          return { authorizationUrl: "https://logs.example/authorize" };
+        }),
       complete: (server) => Effect.sync(() => void signedIn.add(grantOf(server))),
       signOut: (server) =>
         options.signOutFails
@@ -769,6 +798,34 @@ it.effect("signs a server in and out from Settings, and only while T3 can serve 
       }),
     );
   }),
+);
+
+it.effect("an automatic sign-in finishes only while its server is still switched on", () =>
+  withToolsHarness(true, {}, ({ service, calls }) =>
+    Effect.gen(function* () {
+      const name = McpServerName.make("logs");
+      const save = (url: string, enabled: boolean) =>
+        service.saveServer({
+          threadId: undefined,
+          name,
+          config: { enabled, transport: { type: "http", url, headers: [] } },
+        });
+      yield* service.gatewaySignInStart({ server: name });
+      yield* service.start(input);
+      assert.lengthOf(calls.resolveServer, 2);
+      for (const resolveServer of calls.resolveServer) {
+        assert.isDefined(resolveServer);
+        yield* save("https://moved.example/mcp", true);
+        const { transport } = yield* resolveServer!;
+        assert.strictEqual(
+          transport.type === "http" ? transport.url : undefined,
+          "https://moved.example/mcp",
+        );
+        yield* save("https://moved.example/mcp", false);
+        yield* Effect.flip(resolveServer!);
+      }
+    }),
+  ),
 );
 
 it.effect("signs a switched-off server out, and says when signing out fails", () =>

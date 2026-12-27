@@ -10,7 +10,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -24,13 +24,14 @@ import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { type McpServerForm, McpServerSheet } from "./McpServerSheet";
+import { OfficialConnectorsSection } from "./OfficialConnectorsSection";
 import { pushSettingsPage } from "./settings-navigation";
 import { useTools, useToolsEnvironment } from "./tools";
 import { UnreadToolsSection } from "./UnreadToolsSection";
 
 /**
- * Settings → Tools: every MCP server once, with its state on each environment. A server's page
- * holds what can be done with it.
+ * Settings → Connectors: the official connectors, then every MCP server once, with its state on each
+ * environment. A server's page holds what can be done with it.
  */
 export function SettingsToolsRouteScreen() {
   const gt = useGT();
@@ -52,9 +53,10 @@ export function SettingsToolsRouteScreen() {
     pushSettingsPage(navigation, "SettingsToolsServer", { serverKey, everywhere });
   const signIn = useAddedServerSignIn(environments, form !== null, open);
   return (
-    <SettingsScreen title={gt`Tools`} menus={[environmentMenu]}>
+    <SettingsScreen title={gt`Connectors`} menus={[environmentMenu]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-6 px-5 pt-4"
@@ -67,7 +69,16 @@ export function SettingsToolsRouteScreen() {
         ) : (
           <>
             <UnreadToolsSection environments={environments} />
+            <OfficialConnectorsSection
+              online={online}
+              addable={addable}
+              addLock={addLock}
+              onOpen={(serverName) => open(serverName)}
+              onForm={setForm}
+              onAdded={signIn.added}
+            />
             <EnvironmentMatrix
+              title={gt`MCP servers`}
               rows={rows}
               environments={online}
               renderIcon={(row) => <McpServerIcon icon={row.icon} command={row.command} />}
@@ -116,7 +127,8 @@ export function SettingsToolsRouteScreen() {
 /**
  * Signs in to a server that was just added at an address, once its environment reports that it
  * offers one. Added to several, its page opens instead, where each environment signs in by itself.
- * A sign-in the user has open, or a screen they moved on to, is never interrupted.
+ * A sign-in the user has open, or a screen they moved on to, is never interrupted, and nothing
+ * opens for environments that aren't shown by the time the save finishes.
  */
 export function useAddedServerSignIn(
   shown: ReadonlyArray<ToolsEnvironment>,
@@ -125,6 +137,11 @@ export function useAddedServerSignIn(
 ) {
   const navigation = useNavigation();
   const focused = useIsFocused();
+  const shownRef = useRef(shown);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a save can finish long after the render it started in, and must see the filter of that moment
+  useLayoutEffect(() => {
+    shownRef.current = shown;
+  }, [shown]);
   const [added, setAdded] = useState<{
     readonly name: string;
     readonly environmentId: EnvironmentId;
@@ -138,11 +155,13 @@ export function useAddedServerSignIn(
   } | null>(null);
   const environment = useToolsEnvironment(added?.environmentId ?? null);
   const report = added === null ? "waiting" : addedServerReport(environment, added.name);
+  const addedVisible =
+    added !== null && shown.some(({ environmentId }) => environmentId === added.environmentId);
   // Kept until the form has left the screen, and until an opening sign-in turns out to be there.
   const settled = !formOpen && (signingIn === null || signingIn.shown);
-  if (added !== null && (report === "none" || (report === "sign-in" && settled))) {
+  if (added !== null && (!addedVisible || report === "none" || (report === "sign-in" && settled))) {
     setAdded(null);
-    if (report === "sign-in" && signingIn === null && focused) {
+    if (addedVisible && report === "sign-in" && signingIn === null && focused) {
       setSigningIn({
         environmentId: added.environmentId,
         target: { gateway: true, server: added.name },
@@ -166,6 +185,8 @@ export function useAddedServerSignIn(
   }, [unshown]);
   return {
     added: (name: string, environmentIds: ReadonlyArray<EnvironmentId>) => {
+      const shownIds = new Set(shownRef.current.map(({ environmentId }) => environmentId));
+      if (!environmentIds.some((id) => shownIds.has(id))) return;
       if (environmentIds.length === 1) {
         setAdded({ name, environmentId: environmentIds[0]! });
         return;
@@ -174,7 +195,7 @@ export function useAddedServerSignIn(
       if (!navigation.isFocused()) return;
       openServer(
         name,
-        environmentIds.some((id) => !shown.some(({ environmentId }) => environmentId === id)),
+        environmentIds.some((id) => !shownIds.has(id)),
       );
     },
     start: (environmentId: EnvironmentId, target: McpSignInTarget) =>

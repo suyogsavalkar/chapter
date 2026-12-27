@@ -86,7 +86,7 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as EnvironmentThreads from "./environmentThreads.ts";
 import * as ThreadCommandQueue from "./threadCommandQueue.ts";
 import * as ThreadShellUpdates from "./threadShellUpdates.ts";
-import { bumpMcpGatewayRevision } from "./mcpGatewayRevision.ts";
+import { bumpMcpGatewayRevision, markMcpSignedIn, mcpSignedInAtom } from "./mcpGatewayRevision.ts";
 
 export type LoadEarlierThreadHistoryInput = {
   readonly threadId: ThreadId;
@@ -235,37 +235,6 @@ export function createThreadEnvironmentAtoms<R, E>(
       }),
   });
 
-  // The environment's time of the last sign-in to a server in a thread, until the app reloads.
-  const mcpSignedInAtFamily = Atom.family((_key: string) =>
-    Atom.make<number | null>(null).pipe(Atom.keepAlive),
-  );
-  const mcpSignInKey = (
-    environmentId: EnvironmentId,
-    input: { readonly threadId: ThreadId; readonly server: string },
-  ) => JSON.stringify([environmentId, input.threadId, input.server]);
-  const markMcpSignedIn = (
-    registry: AtomRegistry.AtomRegistry,
-    environmentId: EnvironmentId,
-    input: { readonly threadId: ThreadId; readonly server: string },
-    signedInAt: string,
-  ) =>
-    registry.update(mcpSignedInAtFamily(mcpSignInKey(environmentId, input)), (current) =>
-      Math.max(current ?? 0, Date.parse(signedInAt)),
-    );
-  const mcpNoticeSignedInFamily = Atom.family((key: string) => {
-    const [signInKey, noticeAt] = JSON.parse(key) as [string, number];
-    // A notice newer than the sign-in means the server needs one again.
-    return Atom.make((get) => {
-      const signedInAt = get(mcpSignedInAtFamily(signInKey));
-      return signedInAt !== null && noticeAt <= signedInAt;
-    });
-  });
-  /** Whether a sign-in notice, by its environment time, came before the server was signed in. */
-  const mcpSignedInAtom = (
-    environmentId: EnvironmentId,
-    input: { readonly threadId: ThreadId; readonly server: string; readonly noticeAt: number },
-  ) =>
-    mcpNoticeSignedInFamily(JSON.stringify([mcpSignInKey(environmentId, input), input.noticeAt]));
   const createProjectAssistant = threadCommand("create-assistant", createAssistant);
   const createOwnFolderAssistant = inThreadOrder(
     createEnvironmentRpcCommand(runtime, {

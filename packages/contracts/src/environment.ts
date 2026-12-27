@@ -130,6 +130,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   agentMcpServerUpdates: Schema.optionalKey(Schema.Boolean),
   /** Settings patches take `setProjectMcpServer`; older servers drop it. */
   projectMcpServerEdits: Schema.optionalKey(Schema.Boolean),
+  /** Settings patches take `addMcpServer`; older servers drop it. */
+  addMcpServerIfAbsent: Schema.optionalKey(Schema.Boolean),
+  /** Settings patches take `setMcpServerEnabled`; older servers drop it. */
+  setMcpServerEnabled: Schema.optionalKey(Schema.Boolean),
   /** Serves `server.checkSecretSource`; hide the secret check where it is absent. */
   secretSourceCheck: Schema.optionalKey(Schema.Boolean),
   projectWorktreeCleanup: Schema.optionalKey(Schema.Boolean),

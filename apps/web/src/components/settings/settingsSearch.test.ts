@@ -53,6 +53,7 @@ describe("settingsNavGroups", () => {
       ["Preferences", false],
       ["Advanced", true],
     ]);
+    expect(groups[0]?.paths).toEqual(["/settings/providers", "/settings/tools"]);
     const paths = groups.flatMap((group) => group.paths);
     const allPaths = Object.keys(SETTINGS_SECTION_LABELS);
     expect(paths.toSorted()).toEqual(allPaths.toSorted());
@@ -100,6 +101,12 @@ describe("searchSettings", () => {
         to: "/settings/threads",
         scope: "environment-defaults",
       });
+    }
+    for (const query of ["connectors", "tools", "mcp", "gmail"]) {
+      expect(
+        searchSettings(query).map((item) => item.to),
+        query,
+      ).toContain("/settings/tools");
     }
   });
 

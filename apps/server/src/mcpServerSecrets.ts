@@ -177,6 +177,45 @@ function mapVariables(
   return { ...settings, mcpServers, projectSettingsOverrides };
 }
 
+/** `saved` holds its real values; a redacted `sent` value stands for the secret saved there. */
+const sameVariable = (saved: McpServerVariable, sent: McpServerVariable) =>
+  saved.name === sent.name &&
+  saved.sensitive === sent.sensitive &&
+  (sent.valueRedacted === true && sent.value.length === 0
+    ? sent.storedAs === undefined && saved.value.length > 0
+    : saved.value === sent.value);
+
+/** Whether a client sending `sent` describes the server `saved`, whose secrets are filled in. */
+export function isSameMcpServer(saved: McpServerConfig, sent: McpServerConfig): boolean {
+  const before = saved.transport;
+  const after = sent.transport;
+  const theirs = variablesOf(sent);
+  const ours = variablesOf(saved);
+  if (
+    saved.enabled !== sent.enabled ||
+    ours.length !== theirs.length ||
+    !ours.every(({ variable }, index) => sameVariable(variable, theirs[index]!.variable))
+  ) {
+    return false;
+  }
+  if (before.type === "stdio" || after.type === "stdio") {
+    return (
+      before.type === "stdio" &&
+      after.type === "stdio" &&
+      before.command === after.command &&
+      before.args.length === after.args.length &&
+      before.args.every((arg, index) => arg === after.args[index])
+    );
+  }
+  return (
+    before.url === after.url &&
+    before.headers.length === after.headers.length &&
+    before.oauth?.clientId === after.oauth?.clientId &&
+    before.oauth?.issuer === after.oauth?.issuer &&
+    before.oauth?.tokenEndpoint === after.oauth?.tokenEndpoint
+  );
+}
+
 /** What a client sees: sensitive values blanked, with a flag that one is stored. */
 export function redactMcpServerSecrets(settings: ServerSettings): ServerSettings {
   return mapVariables(settings, ({ variable }) => {

@@ -20,6 +20,7 @@ import { createModelSelection } from "@t3tools/shared/model";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -1598,6 +1599,120 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
+  it.effect("adds an MCP server only while its name is free, keeping the one that has it", () =>
+    Effect.gen(function* () {
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      const github = (value: string, redacted = false) => ({
+        enabled: true,
+        transport: {
+          type: "http" as const,
+          url: "https://api.githubcopilot.com/mcp/",
+          headers: [],
+          oauth: {
+            clientId: "client-id",
+            clientSecret: {
+              value,
+              sensitive: true,
+              ...(redacted ? { valueRedacted: true } : {}),
+            },
+          },
+        },
+      });
+      const add = (server: ReturnType<typeof github>) =>
+        serverSettings.updateSettings({ addMcpServer: { name: "github", server } });
+      const secretOf = (settings: { mcpServers: Record<string, unknown> }) =>
+        (settings.mcpServers.github as ReturnType<typeof github>).transport.oauth.clientSecret
+          .value;
+
+      const added = yield* add(github("first"));
+      assert.equal(secretOf(added), "first");
+      assert.notProperty(added, "addMcpServer");
+
+      // A retry, with the secret typed or as clients see it, changes nothing.
+      assert.equal(secretOf(yield* add(github("first"))), "first");
+      assert.equal(secretOf(yield* add(github("", true))), "first");
+
+      for (const server of [
+        github("second"),
+        { ...github("first"), enabled: false },
+        {
+          enabled: true,
+          transport: { ...github("first").transport, url: "https://other.example/mcp" },
+        },
+      ]) {
+        const conflict = yield* Effect.flip(
+          serverSettings.updateSettings({
+            addMcpServer: { name: "github", server },
+            defaultRuntimeMode: "approval-required",
+          }),
+        );
+        assert.equal(conflict.operation, "add-mcp-server");
+        assert.equal(
+          conflict.message,
+          'An MCP server named "github" already exists with a different configuration.',
+        );
+      }
+      const kept = yield* serverSettings.getSettings;
+      assert.deepEqual(kept.mcpServers, added.mcpServers);
+      assert.equal(kept.defaultRuntimeMode, added.defaultRuntimeMode);
+
+      // Two clients adding at once: one gets the name, and the other learns it was taken.
+      const race = yield* Effect.forEach(
+        ["one", "two"],
+        (host) =>
+          Effect.exit(
+            serverSettings.updateSettings({
+              addMcpServer: {
+                name: "docs",
+                server: {
+                  enabled: true,
+                  transport: { type: "http", url: `https://${host}.example/mcp`, headers: [] },
+                },
+              },
+            }),
+          ),
+        { concurrency: "unbounded" },
+      );
+      assert.lengthOf(race.filter(Exit.isSuccess), 1);
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
+  it.effect(
+    "toggles one MCP server's enabled flag without overwriting concurrent config edits",
+    () =>
+      Effect.gen(function* () {
+        const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+        yield* serverSettings.updateSettings({
+          mcpServers: {
+            linear: {
+              enabled: false,
+              transport: {
+                type: "http",
+                url: "https://mcp.linear.app/v2",
+                headers: [{ name: "Authorization", value: "Bearer new-secret", sensitive: true }],
+              },
+            },
+          },
+        });
+        const next = yield* serverSettings.updateSettings({
+          setMcpServerEnabled: { name: "linear", enabled: true },
+        });
+        assert.isTrue(next.mcpServers.linear?.enabled);
+        assert.strictEqual(
+          next.mcpServers.linear?.transport.type === "http"
+            ? next.mcpServers.linear.transport.url
+            : undefined,
+          "https://mcp.linear.app/v2",
+        );
+        assert.strictEqual(
+          next.mcpServers.linear?.transport.type === "http"
+            ? next.mcpServers.linear.transport.headers[0]?.value
+            : undefined,
+          "Bearer new-secret",
+        );
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
   it.effect("sets one MCP server in a project's overrides and keeps the rest of the entry", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
@@ -2035,6 +2150,37 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         assert.notInclude(yield* fs.readFileString(config.settingsPath), "defaultRuntimeMode");
       }).pipe(Effect.provide(layerServerSettings(policy))),
     );
+
+    it.effect("refuses to add an MCP server where the policy locks them", () => {
+      const server = (host: string) => ({
+        enabled: true,
+        transport: { type: "http" as const, url: `https://${host}.example/mcp`, headers: [] },
+      });
+      const add = (name: string, host: string) =>
+        Effect.gen(function* () {
+          const service = yield* ServerSettingsModule.ServerSettingsService;
+          return yield* service.updateSettings({ addMcpServer: { name, server: server(host) } });
+        });
+      const locked = (path: string, value: unknown) =>
+        layerServerSettings({ ...policy, settings: { [path]: { value, locked: true } } });
+      return Effect.gen(function* () {
+        const one = yield* Effect.flip(add("docs", "other")).pipe(
+          Effect.provide(locked("mcpServers.docs", server("docs"))),
+        );
+        assert.equal(one.operation, "write-managed-setting");
+        assert.equal(one.managedSetting, "mcpServers.docs");
+        const all = yield* Effect.flip(add("tracker", "tracker")).pipe(
+          Effect.provide(locked("mcpServers", { docs: server("docs") })),
+        );
+        assert.equal(all.managedSetting, "mcpServers");
+        // The locked server itself, or one the lock doesn't cover, is fine.
+        const allowed = yield* add("docs", "docs").pipe(
+          Effect.andThen(add("tracker", "tracker")),
+          Effect.provide(locked("mcpServers.docs", server("docs"))),
+        );
+        assert.deepEqual(Object.keys(allowed.mcpServers).toSorted(), ["docs", "tracker"]);
+      });
+    });
 
     it.effect("lays locks over the user's own and per-project values without persisting them", () =>
       Effect.gen(function* () {

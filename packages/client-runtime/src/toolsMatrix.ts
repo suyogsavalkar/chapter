@@ -80,6 +80,8 @@ export interface ToolsEnvironment extends MatrixEnvironment {
   readonly agentMcpServerUpdates: boolean;
   /** Takes edits to a project's own server. */
   readonly projectMcpServerEdits: boolean;
+  /** Takes a new server only while its name is free. */
+  readonly addMcpServerIfAbsent: boolean;
   /** Changing servers and reading other agents' configs both need the providers permission. */
   readonly canManage: boolean;
   readonly canWriteSettings: boolean;
@@ -138,6 +140,7 @@ export function createToolsEnvironmentsAtom(input: {
         policy: config?.managedPolicy,
         agentMcpServerUpdates: config?.environment.capabilities.agentMcpServerUpdates === true,
         projectMcpServerEdits: config?.environment.capabilities.projectMcpServerEdits === true,
+        addMcpServerIfAbsent: config?.environment.capabilities.addMcpServerIfAbsent === true,
         canManage,
         canWriteSettings:
           session !== null &&
@@ -1142,9 +1145,17 @@ export const sameServerDraft = (left: McpServerDraft, right: McpServerDraft) =>
   left.name.trim() === right.name.trim() &&
   JSON.stringify(draftConfig(left)) === JSON.stringify(draftConfig(right));
 
+/** Only a lost reply or transport failure leaves whether a write landed in doubt. */
+function isUncertainWriteError(error: unknown): boolean {
+  if (error === undefined) return true;
+  if (typeof error !== "object" || error === null || !("_tag" in error)) return false;
+  return error._tag === "ConnectionTransientError" || error._tag === "RpcClientError";
+}
+
 /**
  * Failed environments that turn out to have the server just as it was sent: the connection can drop
  * after a write lands. A draft changed since then hasn't been saved, so it doesn't count.
+ * Explicit server rejections (such as an `add-mcp-server` conflict when secrets differ) never count.
  */
 function landedAnyway(
   mode: McpServerFormMode,
@@ -1154,7 +1165,8 @@ function landedAnyway(
 ): EnvironmentId[] {
   if (mode.kind === "edit" || attempt === null || !sameServerDraft(draft, attempt.draft)) return [];
   const sent = definitionKey(draftConfig(draft).transport);
-  return attempt.outcome.failed.flatMap(({ environment: { environmentId } }) => {
+  return attempt.outcome.failed.flatMap(({ environment: { environmentId }, error, refused }) => {
+    if (refused || !isUncertainWriteError(error)) return [];
     const now = environments.find((entry) => entry.environmentId === environmentId);
     const config = configOf(now?.settings?.mcpServers ?? {}, draft.name.trim());
     return config !== undefined && definitionKey(config.transport) === sent ? [environmentId] : [];
@@ -1249,22 +1261,26 @@ export function saveServerDraftTo(
   /** The environment's settings now, not when the form last rendered. */
   currentSettings: (environmentId: EnvironmentId) => ServerSettings | null,
 ): Promise<EnvironmentWriteOutcome<ToolsEnvironment>> {
-  return writeToEnvironments(environments, async ({ environmentId, policy }) => {
-    const current = (name: string) =>
-      configOf(siblingServers(currentSettings(environmentId), mode), name);
-    const config = mode.kind === "edit" ? current(mode.name) : undefined;
-    if (mode.kind === "edit" && config === undefined) return GONE;
-    const { result } = await saveServerDraft(
-      mode.kind === "edit" && config !== undefined ? { ...mode, config } : mode,
-      draft,
-      {
-        ...commandsFor(environmentId),
-        hasServer: (name) => current(name) !== undefined,
-        canSetStartup: canSetMcpStartup(policy),
-      },
-    );
-    return result ?? GONE;
-  });
+  return writeToEnvironments(
+    environments,
+    async ({ environmentId, policy, addMcpServerIfAbsent }) => {
+      const current = (name: string) =>
+        configOf(siblingServers(currentSettings(environmentId), mode), name);
+      const config = mode.kind === "edit" ? current(mode.name) : undefined;
+      if (mode.kind === "edit" && config === undefined) return GONE;
+      const { result } = await saveServerDraft(
+        mode.kind === "edit" && config !== undefined ? { ...mode, config } : mode,
+        draft,
+        {
+          ...commandsFor(environmentId),
+          hasServer: (name) => current(name) !== undefined,
+          canSetStartup: canSetMcpStartup(policy),
+          supportsAddIfAbsent: addMcpServerIfAbsent,
+        },
+      );
+      return result ?? GONE;
+    },
+  );
 }
 
 export interface ToolAgent {

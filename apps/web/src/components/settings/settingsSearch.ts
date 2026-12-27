@@ -4,6 +4,7 @@ import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/uti
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { languageSearchTerms } from "@t3tools/client-runtime/locales";
+import { OFFICIAL_CONNECTORS } from "@t3tools/client-runtime/official-connectors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
   sourceControlClients,
@@ -117,7 +118,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
-  "/settings/tools": msg("Tools"),
+  "/settings/tools": msg("Connectors"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
@@ -155,12 +156,12 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
     id: "ai-connections",
     heading: msg("AI connections"),
-    paths: ["/settings/providers"],
+    paths: ["/settings/providers", "/settings/tools"],
   },
   {
     id: "apps-and-computers",
     heading: msg("Apps & computers"),
-    paths: ["/settings/tools", "/settings/connections", "/settings/browser", "/settings/devices"],
+    paths: ["/settings/connections", "/settings/browser", "/settings/devices"],
   },
   {
     id: "privacy-and-permissions",
@@ -1388,6 +1389,16 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "scheduled-tasks",
     title: msg("Scheduled tasks"),
     to: "/settings/scheduled-tasks",
+  },
+  {
+    id: "official-connectors",
+    title: msg("Official connectors"),
+    to: "/settings/tools",
+    scope: "environment",
+    searchTerms: [
+      msg("tools mcp apps integrations connect sign in"),
+      ...OFFICIAL_CONNECTORS.map((connector) => connector.name),
+    ],
   },
   {
     id: "mcp-servers",

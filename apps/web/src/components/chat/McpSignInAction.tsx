@@ -44,7 +44,7 @@ export function McpSignInAction({
   const canDismiss = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const dismissedServers = settings?.dismissedMcpSignIns;
-  // A server T3 gives agents is switched in Settings → Tools; the agent's own one is turned off.
+  // A server T3 gives agents is switched in Settings → Connectors; the agent's own one is turned off.
   // Codex config overrides split keys on every dot, so a dotted name cannot be turned off there.
   const ownServer = settings != null && !isT3McpServer(settings, server) && !server.includes(".");
   const turnedOff = settings != null && isAgentMcpServerOff(settings, server);
@@ -123,9 +123,12 @@ export function McpSessionSignIn({
   const complete = useAtomCommand(threadEnvironment.mcpSignInComplete, { reportFailure: false });
   const input = target && { ...target, server };
   const { begin, dialog } = useMcpSignInDialog(
+    environmentId,
     input
       ? {
           server,
+          threadId: input.threadId,
+          providerThreadId: input.providerThreadId,
           start: async () => {
             const result = await start({ environmentId, input });
             return result._tag === "Failure"
@@ -133,7 +136,7 @@ export function McpSessionSignIn({
                   ok: false,
                   message: formatEnvironmentQueryError(result.cause, await getMessages()),
                 }
-              : { ok: true, value: result.value.authorizationUrl };
+              : { ok: true, value: result.value };
           },
           complete: async (callbackUrl) => {
             const result = await complete({ environmentId, input: { ...input, callbackUrl } });
