@@ -13,8 +13,8 @@ import { NativeThemeHost } from "./NativeThemeHost";
 export type { ColorRowProps } from "./ColorRow.types";
 
 /**
- * SwiftUI does not tell when its picker closes, so a color counts once it rests for a while: long
- * enough to save rarely, or short enough for a form that is saved right after.
+ * SwiftUI does not tell when its picker closes, so a pick ends once its color rests for a while:
+ * long enough to save rarely. A form gets every color at once, as its Save button may come next.
  */
 const settleMs = (saves: boolean) => (saves ? 1000 : 150);
 
@@ -60,6 +60,7 @@ export function ColorRow(props: ColorRowProps) {
     const color = next.slice(0, 7).toLowerCase();
     last.current = color;
     setPicked(color);
+    if (props.saves !== true) void props.onPick(color);
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => void save(), settleMs(props.saves === true));
   };

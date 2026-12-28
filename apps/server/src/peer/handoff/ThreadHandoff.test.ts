@@ -1191,6 +1191,51 @@ it.live("moves only this No project folder and resumes once after a lost reply",
   ).pipe(Effect.provide(layerTestHost)),
 );
 
+it.live("a No project move whose folder could not be made there fails, then moves afresh", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-scratch-refused-" });
+      const scratch = path.join(root, "laptop-state", "scratch");
+      const folder = path.join(scratch, "login");
+      yield* fs.makeDirectory(folder, { recursive: true });
+      yield* fs.writeFileString(path.join(folder, "notes.md"), "# findings");
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const boxState = path.join(root, "box-state");
+      const b = yield* serveBox(root, boxState, turns, []);
+      const a = yield* makeLaptop(
+        path.join(root, "laptop"),
+        turns,
+        undefined,
+        // The first import and its resend.
+        yield* Ref.make(2),
+        undefined,
+        [projectAt("project:laptop", scratch)],
+      );
+      yield* seedThread(a, folder);
+      yield* linkTo(a.links, b, "auto");
+      const handoffState = a.orchestrator
+        .getThreadProjection(threadId)
+        .pipe(Effect.map(({ thread }) => thread.handoff?.state));
+      const destination = path.join(boxState, "scratch");
+      yield* fs.makeDirectory(destination, { recursive: true });
+      yield* fs.chmod(destination, 0o555);
+
+      yield* Effect.flip(a.handoff.start({ threadId, environmentId: box.environmentId }));
+      expect(yield* handoffState).toBe("departing");
+      // The box repeats the failure it kept for this upload, which rules the import out.
+      yield* a.handoff.settle(threadId);
+      expect(yield* handoffState).toBe("failed");
+
+      yield* fs.chmod(destination, 0o755);
+      yield* a.handoff.start({ threadId, environmentId: box.environmentId });
+      expect(yield* handoffState).toBe("departed");
+      expect((yield* b.orchestrator.getShellSnapshot()).threads).toHaveLength(1);
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
+);
+
 it.live("a thread outside git does not arrive without its files", () =>
   Effect.scoped(
     Effect.gen(function* () {
