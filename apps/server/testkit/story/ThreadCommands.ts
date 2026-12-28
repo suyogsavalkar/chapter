@@ -12,6 +12,7 @@ import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
   OrchestrationV2Command,
+  OrchestrationV2IdleCompaction,
   OrchestrationV2LinkedSender,
   OrchestrationV2Notification,
   OrchestrationV2RemoteTaskChild,
@@ -114,6 +115,7 @@ interface SendOptions {
   readonly modelSelection?: ModelSelection;
   readonly createdBy?: "user" | "agent";
   readonly creationSource?: "web" | "mcp" | "provider" | "server";
+  readonly idleCompaction?: OrchestrationV2IdleCompaction;
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: OrchestrationV2LinkedSender;
   readonly deliveryIntent?: "auto" | "steer" | "restart";
@@ -150,6 +152,7 @@ const dispatchMessage = (
   ...(options.notification === undefined ? {} : { notification: options.notification }),
   ...(options.explicitQueue === undefined ? {} : { explicitQueue: options.explicitQueue }),
   ...(options.outputSchema === undefined ? {} : { outputSchema: options.outputSchema }),
+  ...(options.idleCompaction === undefined ? {} : { idleCompaction: options.idleCompaction }),
   dispatchMode,
   createdBy: options.createdBy ?? "user",
   creationSource: options.creationSource ?? "web",
