@@ -53,6 +53,7 @@
     "./official-connectors": "./src/officialConnectors.ts",
     "./typed-text": "./src/typedText.ts",
     "./argument-rows": "./src/argumentRows.ts",
+    "./color-picker": "./src/colorPicker.ts",
     "./custom-model-editor": "./src/customModelEditor.ts",
     "./grouped-row-drag": "./src/groupedRowDrag.ts",
     "./model-option-memory": "./src/modelOptionMemory.ts",
