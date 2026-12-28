@@ -132,37 +132,55 @@ describe("Spec: Server Restart Continuation & Recovery", () => {
     },
   );
 
-  it.effect("[#30206] finishes a restarted /compact before draining its queue in order", () => {
-    const thread = Thread.ref("restart-compact");
-    const compaction = [
-      Story.call(Provider.compactThread, { threadId: thread, text: "/compact" }),
-      Story.succeed(Provider.compactThread),
-      Story.emit(Provider.turnRunning(thread)),
-    ];
-    return autoContinueStory(
-      Story.runningTurn(thread, "hello"),
-      Story.emit(Provider.turnCompleted(thread)),
-      Story.when(Thread.send(thread, "/compact")),
-      compaction,
-      Story.when(Thread.queue(thread, "first")),
-      Story.when(Thread.queue(thread, "second")),
-      Story.reconcile("startup"),
-      compaction,
-      Story.advance("1 second"),
-      Story.reconcile("startup"),
-      compaction,
-      Story.projection(thread, (p) => {
-        assert.lengthOf(
-          p.runs.filter((run) => run.status === "queued" && run.queueHeld),
-          2,
-        );
-      }),
-      Story.emit(Provider.turnCompleted(thread)),
-      Story.turnStarts(thread, "first"),
-      Story.emit(Provider.turnCompleted(thread)),
-      Story.turnStarts(thread, "second"),
-    );
-  });
+  it.effect.each([
+    { kind: "manual", options: {} },
+    { kind: "onReturn", options: { idleCompaction: "onReturn" } },
+  ] as const)(
+    "[#30206] finishes a restarted $kind /compact before draining its queue in order",
+    ({ kind, options }) => {
+      const thread = Thread.ref(`restart-compact-${kind}`);
+      const compaction = [
+        Story.call(Provider.compactThread, { threadId: thread, text: "/compact" }),
+        Story.succeed(Provider.compactThread),
+        Story.emit(Provider.turnRunning(thread)),
+      ];
+      return autoContinueStory(
+        Story.runningTurn(thread, "hello"),
+        Story.emit(Provider.turnCompleted(thread)),
+        Story.when(Thread.send(thread, "/compact", options)),
+        compaction,
+        Story.when(Thread.queue(thread, "first")),
+        Story.when(Thread.queue(thread, "second")),
+        Story.reconcile("startup"),
+        compaction,
+        // Only a client send resumes the queue, so this one joins it held and outlives the restart.
+        Story.when(Thread.queue(thread, "already held", { creationSource: "mcp" })),
+        Story.advance("1 second"),
+        Story.reconcile("startup"),
+        compaction,
+        Story.projection(thread, (p) => {
+          assert.lengthOf(
+            p.runs.filter((run) => run.status === "queued" && run.queueHeld),
+            3,
+          );
+        }),
+        Story.emit(Provider.turnCompleted(thread)),
+        Story.turnStarts(thread, "first"),
+        Story.emit(Provider.turnCompleted(thread)),
+        Story.turnStarts(thread, "second"),
+        Story.emit(Provider.turnCompleted(thread)),
+        Story.projection(thread, (p) => {
+          const held = p.runs.filter((run) => run.status === "queued");
+          assert.lengthOf(held, 1);
+          assert.isTrue(held[0]!.queueHeld);
+          assert.equal(
+            p.messages.find((message) => message.id === held[0]!.userMessageId)?.text,
+            "already held",
+          );
+        }),
+      );
+    },
+  );
 
   it.effect("does not continue a run the user already asked to stop before the restart", () => {
     const t1 = Thread.ref("restart-after-stop");
