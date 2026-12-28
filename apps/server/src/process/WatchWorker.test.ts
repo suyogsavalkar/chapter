@@ -24,9 +24,15 @@ it.live("reports a file's creation, update and removal in a folder that can then
     const path = yield* Path.Path;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-watch-worker-" });
     const folder = path.join(root, "folder");
-    const file = path.join(folder, "settings.json");
+    const moved = path.join(root, "moved");
+    const other = path.join(root, "other");
     yield* fs.makeDirectory(folder);
-    const next = (tag: string, change: Effect.Effect<void, PlatformError.PlatformError>) =>
+    yield* fs.makeDirectory(other);
+    const next = (
+      tag: string,
+      folder: string,
+      change: Effect.Effect<void, PlatformError.PlatformError>,
+    ) =>
       Effect.gen(function* () {
         const ready = yield* Deferred.make<void>();
         const seen = yield* fs
@@ -37,14 +43,27 @@ it.live("reports a file's creation, update and removal in a folder that can then
             Effect.forkChild,
           );
         yield* Deferred.await(ready);
+        // On macOS `ready` can come before the native watch listens. libuv finishes closing another
+        // watch only once the ones left are listening.
+        const otherReady = yield* Deferred.make<void>();
+        const otherWatch = yield* fs
+          .watch(other, { onReady: () => Deferred.doneUnsafe(otherReady, Exit.void) })
+          .pipe(Stream.runDrain, Effect.forkChild);
+        yield* Deferred.await(otherReady);
+        yield* Fiber.interrupt(otherWatch);
         yield* change;
         return yield* Fiber.join(seen);
       });
 
-    expect((yield* next("Create", fs.writeFileString(file, "{}")))._tag).toBe("Some");
-    expect((yield* next("Update", fs.writeFileString(file, '{"a":1}')))._tag).toBe("Some");
-    expect((yield* next("Remove", fs.remove(file)))._tag).toBe("Some");
-    yield* fs.remove(folder);
-    expect(yield* fs.exists(folder)).toBe(false);
+    const created = path.join(folder, "settings.json");
+    expect((yield* next("Create", folder, fs.writeFileString(created, "{}")))._tag).toBe("Some");
+    // macOS reports every later change to a path created moments ago as another creation. Moving
+    // the folder gives the file a path without that history.
+    yield* fs.rename(folder, moved);
+    const file = path.join(moved, "settings.json");
+    expect((yield* next("Update", moved, fs.writeFileString(file, '{"a":1}')))._tag).toBe("Some");
+    expect((yield* next("Remove", moved, fs.remove(file)))._tag).toBe("Some");
+    yield* fs.remove(moved);
+    expect(yield* fs.exists(moved)).toBe(false);
   }).pipe(Effect.provide(layer)),
 );
