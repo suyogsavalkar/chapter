@@ -4,28 +4,29 @@ import * as Effect from "effect/Effect";
 
 import { T3_HOME } from "../e2e.config.ts";
 import { SECOND_HOME, startSecondServer } from "./second-server.ts";
+import { claude, saveSignedInClaude, waitForClaude } from "./signed-in-claude.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
-const claude = ProviderInstanceId.make("claudeAgent");
 const codex = ProviderInstanceId.make("codex");
 
-const setProviders = (home: string, origin: string, codexEnabled: boolean) =>
+const setUpHost = (
+  home: string,
+  origin: string,
+  { codexEnabled, reviewGuides }: { codexEnabled: boolean; reviewGuides: boolean },
+) =>
   runPromise(
     Effect.gen(function* () {
       const client = yield* rpcClient(home, origin);
-      for (const [instanceId, driver, enabled] of [
-        [claude, "claudeAgent", true],
-        [codex, "codex", codexEnabled],
-      ] as const) {
-        yield* client["server.updateSettings"]({
-          patch: {},
-          providerInstanceMutation: {
-            operation: "upsert",
-            instanceId,
-            instance: { driver: ProviderDriverKind.make(driver), enabled },
-          },
-        });
-      }
+      yield* saveSignedInClaude(client, home);
+      yield* client["server.updateSettings"]({
+        patch: { reviewGuidesEnabled: reviewGuides },
+        providerInstanceMutation: {
+          operation: "upsert",
+          instanceId: codex,
+          instance: { driver: ProviderDriverKind.make("codex"), enabled: codexEnabled },
+        },
+      });
+      yield* waitForClaude(client);
     }).pipe(Effect.scoped),
   );
 
@@ -43,16 +44,19 @@ const usableProviders = (home: string, origin: string) =>
     }).pipe(Effect.scoped),
   );
 
-const reviewGuideProvider = (home: string, origin: string) =>
+const reviewGuideSettings = (home: string, origin: string) =>
   runPromise(
     Effect.gen(function* () {
       const client = yield* rpcClient(home, origin);
       const settings = yield* client["server.getSettings"]({});
-      return settings.reviewGuideModelSelection?.instanceId ?? null;
+      return {
+        enabled: settings.reviewGuidesEnabled,
+        provider: settings.reviewGuideModelSelection?.instanceId ?? null,
+      };
     }).pipe(Effect.scoped),
   );
 
-// Needs the real `claude` and `codex` CLIs installed.
+// Needs the real `codex` CLI installed.
 test(
   "The review guide model switch saves a model every selected environment has",
   WEB,
@@ -62,8 +66,10 @@ test(
     const server = startSecondServer(origin);
     try {
       const { host, token } = await server.ready;
-      await setProviders(T3_HOME, origin, true);
-      await setProviders(SECOND_HOME, host, false);
+      await setUpHost(T3_HOME, origin, { codexEnabled: true, reviewGuides: true });
+      await setUpHost(SECOND_HOME, host, { codexEnabled: false, reviewGuides: false });
+      const savedOnBoth = () =>
+        Promise.all([reviewGuideSettings(T3_HOME, origin), reviewGuideSettings(SECOND_HOME, host)]);
       await expect
         .poll(() => usableProviders(T3_HOME, origin), { timeout: 60_000 })
         .toEqual([claude, codex]);
@@ -81,21 +87,28 @@ test(
 
       await t3.open("/settings/source-control");
       const guides = screen.getByRole("switch", "Review guides", { exact: true });
-      await guides.waitFor({ timeout: 60_000 });
+      // Mixed only while both hosts are connected, since each saved a different value.
+      await expect(guides).toHaveAttribute("aria-checked", "mixed", { timeout: 60_000 });
       await guides.tap();
       await expect(guides).toBeChecked();
+      await expect.poll(savedOnBoth, { timeout: 15_000 }).toEqual([
+        { enabled: true, provider: null },
+        { enabled: true, provider: null },
+      ]);
       const modelSwitch = screen.getByRole("switch", "Use a separate review guide model");
       await expect(modelSwitch).toBeEnabled();
       await app.screenshot("before-switch");
       await modelSwitch.tap();
       await expect
-        .poll(() => reviewGuideProvider(T3_HOME, origin), { timeout: 15_000 })
+        .poll(async () => (await reviewGuideSettings(T3_HOME, origin)).provider, {
+          timeout: 15_000,
+        })
         .not.toBe(null);
       await app.screenshot("after-switch");
-      expect([
-        await reviewGuideProvider(T3_HOME, origin),
-        await reviewGuideProvider(SECOND_HOME, host),
-      ]).toEqual([claude, claude]);
+      await expect.poll(savedOnBoth, { timeout: 15_000 }).toEqual([
+        { enabled: true, provider: claude },
+        { enabled: true, provider: claude },
+      ]);
       await expect(modelSwitch).toBeChecked();
     } finally {
       await server.stop();
