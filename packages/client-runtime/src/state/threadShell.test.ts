@@ -26,6 +26,7 @@ import { applyShellStreamEvent } from "./shellReducer.ts";
 import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import { filterVisibleThreadListThreads } from "./threadList.ts";
+import { filterSearchableThreads } from "./threadSearch.ts";
 import { resolveThreadListRowStatus, resolveThreadListStatus } from "./threadStatus.ts";
 import {
   childThreadInputsTitle,
@@ -203,6 +204,76 @@ describe("v2 thread shell lists", () => {
       expectListed(["thread-left-behind"]);
     } finally {
       dispose();
+      registry.dispose();
+    }
+  });
+
+  it("lets a move's claim hide its source only if the source or the user there backs it", () => {
+    const { registry, threads, snapshotAtom, shellStateAtom } = makeHarness([
+      environmentId,
+      remoteEnvironmentId,
+    ]);
+    const source: OrchestrationV2ThreadShell = { ...v2ThreadShell, id: ThreadId.make("source") };
+    const claim = (
+      access: "full-access" | "approval-required",
+      adopted?: true,
+    ): OrchestrationV2ThreadShell => ({
+      ...v2ThreadShell,
+      id: ThreadId.make("claims"),
+      movedFrom: { environmentId, threadId: source.id },
+      linkOrigin: { sessionId: "link", label: "Link", access, ...(adopted ? { adopted } : {}) },
+    });
+    const show = (
+      status: "live" | "cached",
+      from: OrchestrationV2ThreadShell,
+      claimed: OrchestrationV2ThreadShell,
+    ) => {
+      registry.set(shellStateAtom(environmentId), { status, removedAt: new Map() });
+      registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [from] });
+      registry.set(snapshotAtom(remoteEnvironmentId), { ...v2ShellSnapshot, threads: [claimed] });
+    };
+    const expectListed = (listed: ReadonlyArray<string>) => {
+      expect(registry.get(threads.navigationThreadShellsAtom).map(({ id }) => id)).toEqual(listed);
+      expect(
+        filterSearchableThreads(registry.get(threads.quietThreadShellsAtom)).map(({ id }) => id),
+      ).toEqual(listed);
+    };
+    const handoff = {
+      handoffId: "handoff-1",
+      environmentId: remoteEnvironmentId,
+      label: "There",
+    };
+    const departed = {
+      ...source,
+      handoff: { ...handoff, state: "departed" as const, threadId: ThreadId.make("claims") },
+    };
+    const departing = { ...source, handoff: { ...handoff, state: "departing" as const } };
+    const dispose = [
+      registry.mount(threads.navigationThreadShellsAtom),
+      registry.mount(threads.quietThreadShellsAtom),
+    ];
+    try {
+      // Only stale rows of the source: a limited link's word is not enough until its user adopts.
+      show("cached", source, claim("approval-required"));
+      expectListed(["source", "claims"]);
+      show("cached", source, claim("approval-required", true));
+      expectListed(["claims"]);
+      show("cached", source, claim("full-access"));
+      expectListed(["claims"]);
+
+      // The live source knows of no such move, and that outlasts its connection.
+      show("live", source, claim("full-access"));
+      expectListed(["source", "claims"]);
+      show("cached", source, claim("full-access"));
+      expectListed(["source", "claims"]);
+
+      // Its own handoff backs even a limited link's move.
+      for (const moved of [departing, departed]) {
+        show("live", moved, claim("approval-required"));
+        expectListed(["claims"]);
+      }
+    } finally {
+      for (const unmount of dispose) unmount();
       registry.dispose();
     }
   });
@@ -1355,6 +1426,17 @@ describe("filterVisibleThreadListThreads", () => {
       thread(there, "thread-continues"),
     ]);
     expect(visible.map((entry) => entry.id)).toEqual(["thread-continues"]);
+
+    // The source went offline before this client heard of the move, so only the continuation tells.
+    const stale = thread(here, "thread-stale");
+    const continued = {
+      ...thread(there, "thread-continued"),
+      movedFrom: { environmentId: here, threadId: stale.id },
+    };
+    const ids = (environmentId?: EnvironmentId) =>
+      filterVisibleThreadListThreads([stale, continued], { environmentId }).map(({ id }) => id);
+    expect(ids()).toEqual(["thread-continued"]);
+    expect(ids(here)).toEqual(["thread-stale"]);
 
     // Without the destination's live list, an archived continuation is indistinguishable from an
     // offline one, so the copy left behind stays; display shell lists drop it when the destination

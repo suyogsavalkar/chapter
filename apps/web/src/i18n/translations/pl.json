@@ -1040,6 +1040,7 @@
   "f1b60a28c714227b": "Ta przeglądarka nie może dekodować strumienia Android (WebCodecs niedostępne).",
   "65dacd78e64ee408": "Ta przeglądarka nie może dekodować strumienia tego urządzenia (WebCodecs niedostępne).",
   "16f4cb59e0dd9ab1": "Twoje DNS lub zapora sieciowa może blokować Chapter Connect. Spróbuj innej sieci, na przykład innego Wi-Fi lub danych komórkowych.",
+  "aca82ca68e27aecb": "Chapter Connect może teraz działać wolno albo Twoja sieć może go blokować. Spróbuj ponownie za kilka minut lub użyj innej sieci.",
   "6fe2a1d2cdd2b639": "Może być przeciążony, uśpiony lub poza siecią.",
   "94bf1f38fc8b649e": [["host"], " nie potwierdził wiadomości w ciągu 60 sekund."],
   "3223677bdf8eb4a9": "This computer runs an older version of Chapter that can't save covers. Update Chapter there, then try again.",
@@ -11188,7 +11189,7 @@
   "9576ed9e37ba8a78": "Wyczyść wyszukiwanie ustawień",
   "df39fd80b3b9e7e7": "Wyniki wyszukiwania ustawień",
   "be82bbfef472ab44": "Nie znaleziono ustawień",
-  "7d79f3ae32610465": [{ "i": 1, "v": "v" }, " z ", { "i": 2, "v": "v" }, " włączonych"],
+  "951641cc8515a07a": [["enabled"], " z ", ["total"], " włączonych"],
   "f9f538bd9cc68303": "Wybierz, co i gdzie pokazują karty wątków na pasku bocznym.",
   "333f3ccf5decfe2b": "Przywróć domyślny układ wierszy wątków na pasku bocznym",
   "5493cf82a84deb83": ["Usunięto: ", ["item"], "."],
@@ -11546,8 +11547,18 @@
   "6b24800eb19dce6d": "Rotowane logi",
   "d2ec244eb75fd586": "Artefakty przeglądarki",
   "13e7faef464f6529": [["omitted", "plural", { "few": [["environment"], ": jeszcze ", ["count"], " wyniki."], "many": [["environment"], ": jeszcze ", ["count"], " wyników."], "one": [["environment"], ": jeszcze ", ["count"], " wynik."], "other": [["environment"], ": jeszcze ", ["count"], " wyników."] }]],
-  "6281b40ab653c771": [["removed"], " usunięte, ", ["kept"], " zachowane, ", ["failed"], " nieudane"],
-  "4892f236ea587340": [["removed"], " usunięte, ", ["kept"], " zachowane"],
+  "99c7db649ad351d3": [
+    ["removed", "plural", { "few": [["removed"], " usunięte"], "many": [["removed"], " usuniętych"], "one": [["removed"], " usunięty"], "other": [["removed"], " usuniętych"] }],
+    ", ",
+    ["kept", "plural", { "few": [["kept"], " zachowane"], "many": [["kept"], " zachowanych"], "one": [["kept"], " zachowany"], "other": [["kept"], " zachowanych"] }],
+    ", ",
+    ["failed", "plural", { "few": [["failed"], " nieudane"], "many": [["failed"], " nieudanych"], "one": [["failed"], " nieudany"], "other": [["failed"], " nieudanych"] }]
+  ],
+  "4005eb60365acc88": [
+    ["removed", "plural", { "few": [["removed"], " usunięte"], "many": [["removed"], " usuniętych"], "one": [["removed"], " usunięty"], "other": [["removed"], " usuniętych"] }],
+    ", ",
+    ["kept", "plural", { "few": [["kept"], " zachowane"], "many": [["kept"], " zachowanych"], "one": [["kept"], " zachowany"], "other": [["kept"], " zachowanych"] }]
+  ],
   "a34c210fdd0ac8e8": [
     [
       "count",

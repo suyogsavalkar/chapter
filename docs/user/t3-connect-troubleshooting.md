@@ -49,7 +49,9 @@ The host's Chapter Connect address failed DNS, TLS, connection, or timed out.
 
 ## This device can't reach Chapter Connect
 
-The issue is on the client device's network:
+If the app says **Chapter Connect did not answer in time**, Chapter Connect itself may be slow. Wait a few minutes while Chapter retries.
+
+If it keeps failing, or the app says **This device can't reach Chapter Connect**, check the client device's network:
 
 1. Check for captive portals or dead Wi-Fi.
 2. Temporarily disable VPNs, firewalls, ad blockers, or DNS filters (on iPhone, test turning off Wi-Fi **Connectivity Assist**).

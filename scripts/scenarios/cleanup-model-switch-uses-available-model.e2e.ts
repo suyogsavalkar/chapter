@@ -1,37 +1,11 @@
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { writeFakeCli } from "@t3tools/provider-testing/fakeCli";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
-import * as Path from "effect/Path";
-import * as Schedule from "effect/Schedule";
 
 import { T3_HOME } from "../e2e.config.ts";
-import { ScenarioError } from "./shell.ts";
 import { SECOND_HOME, startSecondServer } from "./second-server.ts";
+import { claude, saveSignedInClaude, waitForClaude } from "./signed-in-claude.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
-
-const claude = ProviderInstanceId.make("claudeAgent");
-
-/** Answers Claude's status check as a signed-in CLI, so no run needs an account. It runs no model. */
-const signedInClaude = `
-import { createInterface } from "node:readline";
-
-if (process.argv.includes("--version")) {
-  console.log("2.1.358 (Claude Code)");
-  process.exit(0);
-}
-for await (const line of createInterface({ input: process.stdin })) {
-  const { type, request_id, request } = JSON.parse(line);
-  if (type !== "control_request") continue;
-  const response = request.subtype === "initialize" ? {
-    commands: [], agents: [], models: [], output_style: "default",
-    available_output_styles: ["default"], account: { tokenSource: "scenario" },
-  } : request.subtype === "get_settings" ? { effective: {}, sources: [] } : undefined;
-  console.log(JSON.stringify({ type: "control_response", response: response === undefined
-    ? { subtype: "error", request_id, error: "Not supported by this scenario" }
-    : { subtype: "success", request_id, response } }));
-}
-`;
 
 /**
  * A machine with Claude and no Codex. Codex stays enabled, as by default: once it is turned off,
@@ -40,25 +14,8 @@ for await (const line of createInterface({ input: process.stdin })) {
 const useClaudeWithoutCodex = (home: string, origin: string) =>
   runPromise(
     Effect.gen(function* () {
-      const path = yield* Path.Path;
       const client = yield* rpcClient(home, origin);
-      const binaryPath = writeFakeCli({
-        directory: path.join(home, "bin"),
-        name: "claude-signed-in",
-        source: signedInClaude,
-      });
-      yield* client["server.updateSettings"]({
-        patch: {},
-        providerInstanceMutation: {
-          operation: "upsert",
-          instanceId: claude,
-          instance: {
-            driver: ProviderDriverKind.make("claudeAgent"),
-            enabled: true,
-            config: { binaryPath, homePath: path.join(home, "claude-config") },
-          },
-        },
-      });
+      yield* saveSignedInClaude(client, home);
       yield* client["server.updateSettings"]({
         patch: {},
         providerInstanceMutation: {
@@ -71,19 +28,7 @@ const useClaudeWithoutCodex = (home: string, origin: string) =>
           },
         },
       });
-      // The saved instance starts and checks its CLI in the background.
-      yield* client["server.refreshProviders"]({ instanceId: claude }).pipe(
-        Effect.filterOrFail(
-          ({ providers }) =>
-            providers.some(({ instanceId, status }) => instanceId === claude && status === "ready"),
-          () => new ScenarioError({ message: "Claude is not ready yet." }),
-        ),
-        Effect.retry({
-          schedule: Schedule.spaced("250 millis"),
-          times: 40,
-          while: (error) => error._tag === "ScenarioError",
-        }),
-      );
+      yield* waitForClaude(client);
     }).pipe(Effect.scoped),
   );
 
