@@ -2788,7 +2788,7 @@ describe("CursorAdapter", () => {
             );
           },
         });
-        yield* thread.startTurn("What is 17 + 25?");
+        yield* startLiveTurn(thread, "What is 17 + 25?");
 
         const context = yield* Deferred.await(backend.requestContext);
         assert.equal(context.includes("Project fixture."), !captain);
@@ -2840,7 +2840,7 @@ describe("CursorAdapter", () => {
               })),
             ),
       });
-      yield* thread.startTurn("What is 17 + 25?");
+      yield* startLiveTurn(thread, "What is 17 + 25?");
 
       const context = yield* Deferred.await(backend.requestContext);
       assert.isTrue(context.includes("## Chapter orchestration"));
@@ -2904,7 +2904,7 @@ describe("CursorAdapter", () => {
               })),
             ),
       });
-      yield* thread.startTurn("$review $deploy Ship it.");
+      yield* startLiveTurn(thread, "$review $deploy Ship it.");
 
       const context = (yield* Deferred.await(backend.requestContext)).toString();
       // The SDK sends a skill twice: as a rule and as an agent skill.
@@ -4309,6 +4309,13 @@ const liveAgentOptions = (
   const { sandboxOptions: _, ...local } = options.local ?? {};
   return { ...options, local };
 };
+
+// The live tests share one backend, and the SDK sends a run again after its connection closes. A
+// run left going would reach the backend during a later test.
+const startLiveTurn = (
+  thread: Effect.Success<ReturnType<typeof openCursorHarness>>["thread"],
+  message: string,
+) => Effect.acquireRelease(thread.startTurn(message), (turn) => Effect.ignore(turn.interrupt()));
 
 const liveCursorEnv = Effect.fn("CursorTest.liveEnv")(function* (prefix: string) {
   const fileSystem = yield* FileSystem.FileSystem;
