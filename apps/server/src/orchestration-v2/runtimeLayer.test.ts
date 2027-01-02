@@ -5724,9 +5724,9 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent steps", (it) => {
   );
 
   it.effect.each([
-    { name: "hidden", savedDefault: "hidden" },
-    { name: "missing", savedDefault: undefined },
-  ])("starts a step without a model on a visible one when the default is $name", (scenario) =>
+    { name: "hidden", savedDefault: "hidden", expected: "starts on a visible one" },
+    { name: "missing", savedDefault: undefined, expected: "asks for one" },
+  ])("a step without a model $expected when the default is $name", (scenario) =>
     Effect.gen(function* () {
       const projects = yield* ProjectService.ProjectService;
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -5756,7 +5756,7 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent steps", (it) => {
         slashCommands: [],
         skills: [],
       };
-      const turn = yield* Effect.gen(function* () {
+      const started = yield* Effect.gen(function* () {
         const agents = yield* WorkflowAgents;
         return yield* agents.start({
           key: `workflow-${scenario.name}-default/step/0`,
@@ -5795,7 +5795,17 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent steps", (it) => {
             ),
           ),
         ),
+        Effect.result,
       );
+      if (scenario.savedDefault === undefined) {
+        assert.isTrue(Result.isFailure(started));
+        assert.include(
+          Result.isFailure(started) ? started.failure.message : "",
+          "has no default model. Give the agent step a `model`.",
+        );
+        return;
+      }
+      const turn = yield* Effect.fromResult(started);
       const { thread } = yield* orchestrator.getThreadProjection(ThreadId.make(turn.threadId));
       assert.deepEqual(thread.modelSelection, { instanceId, model: "shown" });
     }),

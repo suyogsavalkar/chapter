@@ -15,7 +15,7 @@ import {
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
-import { firstListedModel, replaceHiddenModel } from "@t3tools/shared/listedModels";
+import { replaceHiddenModel } from "@t3tools/shared/listedModels";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
@@ -238,9 +238,11 @@ const make = Effect.gen(function* () {
       const modelSelection: ModelSelection | undefined =
         input.model === undefined
           ? (resolveNewThreadModelSelection({
-              defaultSelection:
-                replaceHiddenModel(models, projectId, defaults.defaultModelSelection) ??
-                firstListedModel(models, projectId, null),
+              defaultSelection: replaceHiddenModel(
+                models,
+                projectId,
+                defaults.defaultModelSelection,
+              ),
               fallbackSelection: replaceHiddenModel(
                 models,
                 projectId,

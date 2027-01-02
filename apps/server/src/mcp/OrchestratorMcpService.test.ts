@@ -4486,6 +4486,37 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       }),
     );
 
+    it.effect("asks an outside client for a default model instead of picking a listed one", () =>
+      Effect.gen(function* () {
+        const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(
+            service(
+              masterRepository,
+              yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]),
+              inputs,
+              {
+                project: null,
+                providers: [
+                  providerSnapshot({
+                    instanceId: ProviderInstanceId.make("codex"),
+                    driver: ProviderDriverKind.make("codex"),
+                    model: "gpt-5.4",
+                  }),
+                ],
+              },
+            ),
+          ),
+        );
+        const refused = yield* mcp
+          .scheduleTask(client, { projectId, prompt: "Check the build", schedule })
+          .pipe(Effect.flip);
+        assert.equal(refused.code, "invalid_request");
+        assert.include(refused.message, "has no default model");
+        assert.deepEqual(yield* Ref.get(inputs), []);
+      }),
+    );
+
     it.effect("passes over a hidden environment default", () =>
       Effect.gen(function* () {
         const instanceId = ProviderInstanceId.make("claudeAgent");
