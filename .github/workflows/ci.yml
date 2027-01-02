@@ -33,6 +33,7 @@ jobs:
       test_web: ${{ steps.detect.outputs.test_web }}
       test_server: ${{ steps.detect.outputs.test_server }}
       rust: ${{ steps.detect.outputs.rust }}
+      ghostty: ${{ steps.detect.outputs.ghostty }}
     steps:
       # Only the package manifests the script reads to build the dependency graph.
       # Depth 2 brings the base commit the change is diffed against.
@@ -52,6 +53,55 @@ jobs:
       - name: Detect affected jobs
         id: detect
         uses: ./.github/actions/ci-changes
+
+  # Always runs, and only reads: a fork archive ships only when the fork's own CI built it.
+  fork_archives:
+    name: Fork archives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            /.github/scripts/fork-archives.cjs
+            /apps/*/deps/
+            /packages/audio-cpp/src/runtime.ts
+          sparse-checkout-cone-mode: false
+
+      - name: Require archives to come from the fork's CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/fork-archives.cjs
+
+  # Rebuilds the vendored terminal libraries from the pinned Ghostty revision, only when they change:
+  # nobody can review a binary, so the committed ones must be what the source gives.
+  ghostty:
+    name: Ghostty binaries (${{ matrix.target }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.ghostty != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Each compile takes minutes, so none waits for another.
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [web-ios, arm64-v8a, armeabi-v7a, x86, x86_64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /.github/scripts/ghostty-binaries.sh
+            /native/libghostty-vt/
+            /packages/terminal-ghostty/src/vendor/
+            /apps/web/scripts/
+            /apps/mobile/modules/t3-terminal/
+          sparse-checkout-cone-mode: false
+
+      - name: Rebuild and compare
+        run: bash .github/scripts/ghostty-binaries.sh "${{ matrix.target }}"
 
   # Lint and the desktop build each get a runner so they run side by side.
   # Lint always runs: it formats every file, docs included, and type checks
@@ -78,7 +128,8 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           git init -q .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          fetch() { git fetch --no-tags --depth=1 origin "$GITHUB_SHA"; }
+          # A hung HTTPS fetch otherwise consumes the whole job without reaching the retries.
+          fetch() { timeout -k 5 45 git fetch --no-tags --depth=1 origin "$GITHUB_SHA"; }
           fetch || { sleep 5 && fetch; } || { sleep 10 && fetch; }
           git sparse-checkout set --no-cone --stdin <<< "$SPARSE_PATTERNS"
           git -c checkout.workers=0 checkout --detach FETCH_HEAD
@@ -154,6 +205,15 @@ jobs:
             fi
           done
           exit "$failed"
+
+      # Runs even when a check above failed, so one run reports both.
+      - name: Require GitHub to credit every co-author
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/co-author-credit.mjs
 
   build:
     permissions:
@@ -353,11 +413,21 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    name: Test
+    name: ${{ matrix.suite == 'mobile' && 'Test Mobile' || 'Test' }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Mobile's compiler and React transforms compete with the desktop build.
+    # Split only when both packages are selected.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: >-
+          ${{ fromJSON((needs.changes.outputs.test_packages == '' ||
+            (contains(needs.changes.outputs.test_packages, '@t3tools/desktop') &&
+             contains(format(' {0} ', needs.changes.outputs.test_packages), ' @t3tools/mobile ')))
+            && '["packages","mobile"]' || '["packages"]') }}
     steps:
       - name: Checkout
         env:
@@ -368,16 +438,15 @@ jobs:
         run: *shallow_checkout
 
       - uses: ./.github/actions/setup-apt-mirrors
-        if: >-
-          needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+        if: &test_desktop >-
+          matrix.suite == 'packages' &&
+          (needs.changes.outputs.test_packages == '' ||
+          contains(needs.changes.outputs.test_packages, '@t3tools/desktop'))
 
       # The desktop tests compile the browser secret helper. The install runs in
       # the background while Vite+ installs; the step before the tests waits for it.
       - name: Start installing browser secret helper build libraries
-        if: >-
-          needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+        if: *test_desktop
         run: |
           # Fetch only the indexes these main and universe packages need. The full set is ~42 MB,
           # which a slow mirror can stretch past the wait below.
@@ -405,24 +474,18 @@ jobs:
       # electron's install.js (run by ensure:electron) reads this cache before it
       # downloads from GitHub. The key changes only with the Electron version.
       - name: Restore Electron download
-        if: >-
-          needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+        if: *test_desktop
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/electron
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
 
       - name: Ensure Electron runtime is installed
-        if: >-
-          needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+        if: *test_desktop
         run: vp run --filter @t3tools/desktop ensure:electron
 
       - name: Finish installing browser secret helper build libraries
-        if: >-
-          needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+        if: *test_desktop
         timeout-minutes: 5
         run: |
           # Give up before the step timeout so a stuck install still prints its log.
@@ -431,11 +494,16 @@ jobs:
           test -s "$RUNNER_TEMP/apt-status" || { echo "::error::apt did not finish in 280s"; exit 1; }
           exit "$(cat "$RUNNER_TEMP/apt-status")"
 
+      # Main saves mobile separately. On a single runner prefer its compiler
+      # results; restoring both archives would overwrite the same Vite+ database.
       - name: Restore fork test results
         uses: ./.github/actions/fork-test-results
         with:
           mode: restore
-          suite: packages
+          suite: >-
+            ${{ strategy.job-total == 1 &&
+              contains(format(' {0} ', needs.changes.outputs.test_packages), ' @t3tools/mobile ')
+              && 'mobile' || matrix.suite }}
 
       # `changes` lists the affected packages, or nothing when all of them are.
       - name: Test
@@ -448,6 +516,11 @@ jobs:
             filters=()
             for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done
           fi
+          if [[ "${{ matrix.suite }}" == mobile ]]; then
+            filters=(--filter @t3tools/mobile)
+          elif [[ "${{ strategy.job-total }}" == 2 ]]; then
+            filters+=(--filter '!@t3tools/mobile')
+          fi
           # The runner's trace writer can crash on surrogate pairs in test output.
           vp run --parallel --concurrency-limit 4 "${filters[@]}" test 2>&1 | python3 -u -c '
           import sys
@@ -459,7 +532,7 @@ jobs:
         uses: ./.github/actions/fork-test-results
         with:
           mode: save
-          suite: packages
+          suite: ${{ matrix.suite }}
 
   # The web suite is the largest outside the server. In the shared Test job it
   # started last and ran alone for about 40s after everything else finished.
@@ -734,7 +807,7 @@ jobs:
   check:
     name: Check
     if: ${{ always() }}
-    needs: [changes, lint, build, test, test_web, test_server, rust]
+    needs: [changes, fork_archives, ghostty, lint, build, test, test_web, test_server, rust]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

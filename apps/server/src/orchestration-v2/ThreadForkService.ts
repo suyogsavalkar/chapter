@@ -110,6 +110,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         workflowRun: _workflowRun,
         handoff: _handoff,
         movedFrom: _movedFrom,
+        settleOnMerge: _settleOnMerge,
         movedSubagentBranches: _movedSubagentBranches,
         // The source's rewind is not the fork's to wait on.
         rollbackRequestId: _rollbackRequestId,
@@ -118,12 +119,17 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         // The source stays the assistant; its forks and side chats are standard threads.
         threadRole: _threadRole,
         assistantCover: _assistantCover,
+        // The threads a captain runs stay with it, and a fork starts by talking normally.
+        captain,
+        takenOver: _takenOver,
+        linkedThreads: _linkedThreads,
         ...inherited
       } = input.sourceProjection.thread;
       const contextThreadId = input.sideChat ? null : sideChatContextThreadId(sourceLineage);
       const targetThread: OrchestrationV2AppThread = {
         ...inherited,
         ...(input.group === undefined ? {} : { group: input.group }),
+        ...(captain ? { captainEndedAt: DateTime.formatIso(input.createdAt) } : {}),
         // PR context follows the conversation; watches and review ownership stay with the source.
         pullRequests: input.sourceProjection.thread.pullRequests?.map(
           ({ watch: _watch, endedWatch: _endedWatch, reviewTarget: _reviewTarget, ...link }) =>
@@ -133,10 +139,11 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         creationSource: input.creationSource,
         id: input.targetThreadId,
         title: input.title ?? `${input.sourceProjection.thread.title} fork`,
-        // The source's title job and rename stay with the source thread.
+        // The source's title job and rename stay with the source thread. An agent's title is a
+        // chosen name; the one a client sends is a stand-in ("X fork") the first message replaces.
         titleRegeneration: null,
         lastTitleRegeneration: null,
-        titleRenamed: false,
+        titleRenamed: input.createdBy === "agent" && input.title !== undefined,
         activeProviderThreadId: null,
         lineage: {
           parentThreadId: input.sourceProjection.thread.id,

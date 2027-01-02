@@ -32,6 +32,7 @@ interface ProviderModelSelectInput {
   readonly providerStatuses: ReadonlyArray<ServerProvider>;
   readonly lockedProvider: ReturnType<typeof deriveLockedProvider>;
   readonly supportsProviderSwitchingViaHandoff: boolean;
+  readonly providerSwitchAwaitsWorktree?: boolean | undefined;
   /** False for a draft, which has no server thread to save the pick on. */
   readonly savesToThread: boolean;
   /** Absent where the picker is outside the composer and keeps its own focus. */
@@ -73,6 +74,7 @@ export function useProviderModelSelect(input: ProviderModelSelectInput) {
         }
       : null,
     messages,
+    input.providerSwitchAwaitsWorktree ? providerStatuses : [],
   );
 
   const onProviderModelSelect = (
@@ -165,6 +167,7 @@ export function useProviderModelSelect(input: ProviderModelSelectInput) {
       createModelSelection(instanceId, resolvedModel, pickOptions),
       entry?.driver,
       entry?.models.find((candidate) => candidate.slug === resolvedModel)?.capabilities,
+      shownSelection,
     );
     const modelChangeBlockReason = getStartedThreadModelChangeBlockReason(
       {

@@ -2,7 +2,7 @@ import { APP_HOME_DIRNAME, APP_HOME_ENV } from "@t3tools/shared/appIdentity";
 
 import { MARKER } from "../app/DesktopCliShim.ts";
 import { DESKTOP_APP_NAME, DESKTOP_CLI_COMMAND } from "../app/desktopIdentity.ts";
-import { WSL_RUNTIME_CURRENT_LINK } from "./DesktopWslEnvironment.ts";
+import { EXPAND_T3_HOME_LINE, WSL_RUNTIME_CURRENT_LINK } from "./DesktopWslEnvironment.ts";
 
 export type WslCliCommandAction = "state" | "install" | "uninstall";
 
@@ -25,6 +25,7 @@ const LAUNCHER = [
   `# ${MARKER}`,
   // Lets the CLI name this launcher, not the versioned runtime, in the commands it suggests.
   'export T3CODE_CLI_PATH="$0"',
+  EXPAND_T3_HOME_LINE,
   // Exec the resolved folder: pruning keeps a runtime only while a process names its real path.
   `runtime_dir=$(cd -P "\${${APP_HOME_ENV}:-$HOME/${APP_HOME_DIRNAME}}/wsl-runtime/${WSL_RUNTIME_CURRENT_LINK}" 2>/dev/null && pwd -P)`,
   'runtime="$runtime_dir/t3"',

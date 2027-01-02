@@ -106,7 +106,11 @@ export function SettingsListScreen(props: {
               ? {
                   value: settingsQuery ?? "",
                   onChangeText: (query) =>
-                    workspace.dispatch({ type: "query", tab: "settings", query }),
+                    workspace.dispatch({
+                      type: "query",
+                      tab: "settings",
+                      query,
+                    }),
                   placeholder: gt`Search settings`,
                 }
               : undefined
@@ -287,6 +291,7 @@ function useSettingsGroups(accountRow: SettingsListRow | null): SettingsListSect
       gt`Source control & issues`,
     ),
     SettingsWorktrees: serverPage("SettingsWorktrees", "square.on.square", gt`Worktrees`),
+    SettingsDiffs: page("SettingsDiffs", "file.diff", gt`Diffs`),
     SettingsThreads: serverPage("SettingsThreads", "text.bubble", gt`Threads`),
     SettingsScheduledTasks: page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
     SettingsEnvironmentMaintenance: page(

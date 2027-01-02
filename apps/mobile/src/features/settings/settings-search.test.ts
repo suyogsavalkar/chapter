@@ -20,7 +20,14 @@ const SECTIONS = [
       { id: "SettingsVoice", label: "Voice" },
     ],
   },
-  { title: "Code", rows: [{ id: "SettingsProjectOverview", label: "Projects" }] },
+  { title: "Preferences", rows: [{ id: "SettingsOrganization", label: "General" }] },
+  {
+    title: "Code",
+    rows: [
+      { id: "SettingsProjectOverview", label: "Projects" },
+      { id: "SettingsWorktrees", label: "Worktrees" },
+    ],
+  },
   {
     title: "Server settings",
     rows: [
@@ -57,6 +64,7 @@ describe("filterSettingsSections", () => {
     { query: "gmail", expected: [["Server settings", ["Connectors"]]] },
     { query: "stripe", expected: [["Server settings", ["Connectors"]]] },
     { query: "read aloud", expected: [["Interface", ["Voice"]]] },
+    { query: "unarchive project", expected: [["Code", ["Projects"]]] },
     { query: "automatic updates", expected: [["Server settings", ["Provider accounts"]]] },
     { query: "status checks", expected: [["Server settings", ["Provider accounts"]]] },
     { query: "compact idle threads", expected: [["Server settings", ["Provider accounts"]]] },
@@ -66,6 +74,8 @@ describe("filterSettingsSections", () => {
         ["Server settings", ["Provider accounts", "Connectors", "Source control & issues"]],
       ],
     },
+    { query: "boring sidebar", expected: [["Preferences", ["General"]]] },
+    { query: "fast worktree checkout", expected: [["Code", ["Worktrees"]]] },
   ])("$query", ({ query, expected }) => {
     expect(visible(query)).toEqual(expected);
   });

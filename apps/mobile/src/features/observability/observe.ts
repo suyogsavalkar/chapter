@@ -1,7 +1,8 @@
 import Constants from "expo-constants";
 import { Observe } from "expo-observe";
 
-// Importing expo-observe installs its global JS error handler; reports leave only for this endpoint.
+// `index.ts` imports expo-observe, which installs its global JS error handler; reports leave only
+// for this endpoint.
 const crashReportsUrl: unknown = Constants.expoConfig?.extra?.observability?.crashReportsUrl;
 const appVariant: unknown = Constants.expoConfig?.extra?.appVariant;
 

@@ -19,6 +19,7 @@ export type TurnFoldReplyEntry =
       readonly text: string;
       readonly phase?: AssistantMessagePhase;
       readonly delivery?: AssistantMessageDelivery;
+      readonly hasAttachments?: boolean;
     }
   | { readonly kind: "steer" }
   /** A settled subagent wake run folded into this turn starts here. */

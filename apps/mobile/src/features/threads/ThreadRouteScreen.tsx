@@ -1481,6 +1481,7 @@ function ThreadRouteContent(
           branch: null,
           worktreePath: null,
           startFromOrigin: false,
+          ...(selectedThread.captain ? { captain: true } : {}),
         },
         m,
       ),
@@ -1638,7 +1639,9 @@ function ThreadRouteContent(
   if (hasSubagents && !props.inspectorPresentation) {
     activityItems.push({
       id: "thread-agents",
-      title: gt({ context: "work an agent handed off" })`Tasks`,
+      title: selectedThread?.captain
+        ? gt`Threads`
+        : gt({ context: "work an agent handed off" })`Tasks`,
       icon: "person.2",
       onPress: handleOpenAgentsInspector,
     });
@@ -1772,7 +1775,6 @@ function ThreadRouteContent(
         feedbackSubmissions={composer.feedbackSubmissions}
         onDismissFeedback={composer.dismissFeedback}
         pendingCreationMessage={selectedThreadCreation?.message ?? null}
-        pendingHandoff={composer.pendingHandoff}
         activityRun={composer.selectedThreadActivityRun}
         activeWorkStartedAt={
           creationState?.kind === "preparing" ||

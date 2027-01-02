@@ -23,6 +23,8 @@ $repo = "suyogsavalkar/chapter"
 $baseUrl = if ($env:T3CODE_RELEASE_BASE_URL) { $env:T3CODE_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
 $chapterHome = if ($env:CHAPTER_HOME) { $env:CHAPTER_HOME } else { Join-Path $HOME ".chapter" }
 $binDir = if ($env:T3CODE_INSTALL_BIN_DIR) { $env:T3CODE_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
+# Expands `~` and makes the path absolute: .NET calls and chapter.cmd take it literally, cmdlets do not.
+$chapterHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($chapterHome)
 # Absolute, so PATH never gets a folder that changes with the working directory.
 $binDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($binDir)
 

@@ -37,6 +37,7 @@ it("puts every row in exactly one of the six groups", () => {
     "SettingsAccess",
     "SettingsAppearance",
     "SettingsArchive",
+    "SettingsDiffs",
     "SettingsEnvironmentMaintenance",
     "SettingsEnvironmentSourceControl",
     "SettingsEnvironments",
