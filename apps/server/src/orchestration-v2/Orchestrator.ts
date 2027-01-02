@@ -13273,6 +13273,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
 
+      // The authority for Chapter's rule that a local task stays in its parent's project.
+      if (
+        command.projectId !== undefined &&
+        command.projectId !== parentProjection.thread.projectId
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "A delegated task runs in its parent thread's project.",
+        });
+      }
+
       const now = command.createdAt ?? (yield* DateTime.now);
       const taskNodeId = idAllocator.derive.delegatedTaskNode({
         commandId: command.commandId,

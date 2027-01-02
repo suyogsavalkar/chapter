@@ -4425,7 +4425,7 @@ export const OrchestrationV2Command = Schema.Union([
     ...OrchestrationV2CreationFields,
     commandId: CommandId,
     parentThreadId: ThreadId,
-    /** Set when the task runs in another project than its parent. */
+    /** Must be the parent's own project when set: a local task never leaves it. */
     projectId: Schema.optional(ProjectId),
     parentRunId: RunId,
     parentNodeId: NodeId,

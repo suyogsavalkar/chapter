@@ -176,6 +176,7 @@ export const Thread = {
       readonly branch?: string;
       readonly worktreePath?: string;
       readonly captain?: boolean;
+      readonly threadRole?: "assistant";
       readonly importedNativeThread?: Extract<
         OrchestrationV2Command,
         { type: "thread.create" }
@@ -198,6 +199,7 @@ export const Thread = {
         branch: options.branch ?? null,
         worktreePath: options.worktreePath ?? null,
         ...(options.captain === undefined ? {} : { captain: options.captain }),
+        ...(options.threadRole === undefined ? {} : { threadRole: options.threadRole }),
         ...(options.importedNativeThread === undefined
           ? {}
           : { importedNativeThread: options.importedNativeThread }),
@@ -994,6 +996,19 @@ export const Thread = {
         commandId: ctx.nextCommandId("captain"),
         threadId: tid,
         captain,
+      }),
+  }),
+
+  makeAssistant: (threadId: ThreadId): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: "thread.metadata.update (assistant)",
+    threadId,
+    build: (ctx, tid) =>
+      Effect.succeed({
+        type: "thread.metadata.update",
+        commandId: ctx.nextCommandId("make-assistant"),
+        threadId: tid,
+        threadRole: "assistant",
       }),
   }),
 

@@ -623,14 +623,13 @@ const launchesThread = McpToolAccess.startsThreads(
           ? resolveNewThreadModelSelection({
               defaultSelection:
                 models.settings.defaultModelSelection === null && ownsFolder
-                  ? // A name is all an assistant needs, so only a provider that is ready counts.
+                  ? // A name is all an assistant needs; other launches ask for a model.
                     replaceHiddenModel(
                       { ...models, providers: automaticModelProviders({ ...models, projectId }) },
                       projectId,
                       resolveAutomaticModelSelection({ ...models, projectId }),
                     )
-                  : (replaceHiddenModel(models, projectId, models.settings.defaultModelSelection) ??
-                    firstListedModel(models, projectId, null)),
+                  : replaceHiddenModel(models, projectId, models.settings.defaultModelSelection),
               // A shown fallback stands as saved; nobody chose what replaces a hidden one.
               fallbackSelection:
                 savedFallback &&

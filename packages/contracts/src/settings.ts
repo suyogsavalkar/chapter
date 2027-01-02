@@ -1586,10 +1586,10 @@ export const ServerSettings = Schema.Struct({
   /** Holds an OS sleep inhibitor while any run is active; closing a laptop lid still sleeps it. */
   keepAwakeWhileAgentsWork: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /**
-   * While someone uses this environment from a computer, a finished turn waits up to two minutes to
-   * be read before phones alert. Approvals, questions and failures never wait.
+   * When on, a finished turn waits up to two minutes to be read before phones alert, while someone
+   * uses this environment from a computer. Approvals, questions and failures never wait.
    */
-  holdPhoneAlertsAtComputer: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  holdPhoneAlertsAtComputer: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** New Chapter Connect device keys wait for approval from someone already trusted here. */
   requireConnectDeviceApproval: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),

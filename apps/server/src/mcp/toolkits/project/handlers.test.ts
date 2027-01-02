@@ -1703,7 +1703,7 @@ it.effect("a client's launch passes over a hidden environment default", () =>
   ),
 );
 
-it.effect("a client's launch without a saved default starts on the provider's default model", () =>
+it.effect("a client's launch without a saved default asks for a model", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const launched: ThreadLaunch.ThreadLaunchInput[] = [];
@@ -1734,8 +1734,12 @@ it.effect("a client's launch without a saved default starts on the provider's de
           },
         ],
       });
-      yield* call("t3_thread_launch", { projectId, title: "No saved default" });
-      expect(launched[0]?.modelSelection).toEqual({ instanceId, model: "claude-sonnet" });
+      const refused = yield* call("t3_thread_launch", { projectId, title: "No saved default" });
+      expect(refused.at(-1)?.result).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("Pass modelSelection: the project has no default model."),
+      });
+      expect(launched).toEqual([]);
     }),
   ),
 );

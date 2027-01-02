@@ -1047,16 +1047,13 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
     }),
   );
 
-  it.effect("a task in another project starts clean there and goes with its parent's project", () =>
+  it.effect("a delegated task stays in its parent's project", () =>
     Effect.gen(function* () {
       const projects = yield* ProjectService.ProjectService;
       const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const eventSink = yield* EventSink.EventSinkV2;
-      const executor = yield* ThreadCommandExecutor.ThreadCommandExecutor;
-      const [home, away, third, closing] = ["home", "away", "third", "closing"].map((name) =>
-        ProjectId.make(`cross-${name}`),
-      ) as [ProjectId, ProjectId, ProjectId, ProjectId];
-      for (const projectId of [home, away, third, closing])
+      const home = ProjectId.make("cross-home");
+      const away = ProjectId.make("cross-away");
+      for (const projectId of [home, away])
         yield* projects.create({
           commandId: CommandId.make(projectId),
           projectId,
@@ -1064,44 +1061,19 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           workspaceRoot: `/work/${projectId}`,
         });
       const parentId = ThreadId.make("cross-parent");
-      const bystanderId = ThreadId.make("cross-bystander");
-      for (const [threadId, projectId] of [
-        [parentId, home],
-        [bystanderId, away],
-      ] as const)
-        yield* orchestrator.dispatch({
-          type: "thread.create",
-          commandId: CommandId.make(threadId),
-          threadId,
-          projectId,
-          title: threadId,
-          modelSelection,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          branch: "feature/parent",
-          worktreePath: "/work/parent-worktree",
-          createdBy: "user",
-          creationSource: "web",
-        });
-      const parent = (yield* orchestrator.getThreadProjection(parentId)).thread;
-      yield* eventSink.write({
-        events: [
-          {
-            id: EventId.make("cross-parent-pr"),
-            type: "thread.metadata-updated",
-            threadId: parentId,
-            occurredAt: yield* DateTime.now,
-            payload: {
-              ...parent,
-              branchPullRequest: {
-                projectId: home,
-                repository: "acme/app",
-                number: 1,
-                url: "https://github.com/acme/app/pull/1",
-              },
-            },
-          },
-        ],
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make(parentId),
+        threadId: parentId,
+        projectId: home,
+        title: parentId,
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
       });
       yield* orchestrator.dispatch({
         type: "message.dispatch",
@@ -1114,16 +1086,12 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
         createdBy: "user",
         creationSource: "web",
       });
-      const delegate = Effect.fnUntraced(function* (
-        parentThreadId: ThreadId,
-        projectId: ProjectId,
-        key: string,
-      ) {
-        const run = (yield* orchestrator.getThreadProjection(parentThreadId)).runs[0]!;
-        const { storedEvents } = yield* orchestrator.dispatch({
+      const run = (yield* orchestrator.getThreadProjection(parentId)).runs[0]!;
+      const delegate = (projectId: ProjectId) =>
+        orchestrator.dispatch({
           type: "delegated_task.request",
-          commandId: CommandId.make(key),
-          parentThreadId,
+          commandId: CommandId.make(`cross-delegate:${projectId}`),
+          parentThreadId: parentId,
           projectId,
           parentRunId: run.id,
           parentNodeId: run.rootNodeId!,
@@ -1134,70 +1102,18 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           createdBy: "agent",
           creationSource: "mcp",
         });
-        const created = storedEvents.find(({ event }) => event.type === "thread.created")!.event;
-        return (yield* orchestrator.getThreadProjection(created.threadId)).thread;
-      });
 
-      yield* Effect.flip(delegate(parentId, ProjectId.make("cross-missing"), "cross-missing"));
-      const child = yield* delegate(parentId, away, "cross-child");
-      assert.deepInclude(child, {
-        projectId: away,
-        branch: null,
-        worktreePath: null,
-        branchPullRequest: null,
-      });
-      assert.equal(child.lineage.parentThreadId, parentId);
-      assert.isTrue(child.lineage.ownProject);
-      const grandchild = yield* delegate(child.id, third, "cross-grandchild");
-      const deletedAt = (threadId: ThreadId) =>
-        Effect.map(orchestrator.getThreadProjection(threadId), ({ thread }) => thread.deletedAt);
+      const refused = yield* Effect.flip(delegate(away));
+      assert.include(
+        String("cause" in refused && refused.cause),
+        "runs in its parent thread's project",
+      );
+      assert.deepEqual((yield* orchestrator.getThreadProjection(parentId)).subagents, []);
 
-      // Removing the destination waits for a child that was admitted but not yet committed.
-      const admitted = yield* Deferred.make<void>();
-      const release = yield* Deferred.make<void>();
-      const removalQueued = yield* Deferred.make<void>();
-      const { commitCommand } = eventSink;
-      const { withProjectLock } = executor;
-      const commitSpy = vi
-        .spyOn(eventSink, "commitCommand")
-        .mockImplementation((input) =>
-          input.commandId === "cross-late"
-            ? Deferred.succeed(admitted, undefined).pipe(
-                Effect.andThen(Deferred.await(release)),
-                Effect.andThen(commitCommand(input)),
-              )
-            : commitCommand(input),
-        );
-      const late = yield* Effect.gen(function* () {
-        const delegating = yield* delegate(parentId, closing, "cross-late").pipe(
-          Effect.forkChild({ startImmediately: true }),
-        );
-        yield* Deferred.await(admitted);
-        const observe: typeof withProjectLock = (key, effect) =>
-          Effect.andThen(Deferred.succeed(removalQueued, undefined), withProjectLock(key, effect));
-        yield* Effect.acquireRelease(
-          Effect.sync(() => vi.spyOn(executor, "withProjectLock").mockImplementation(observe)),
-          (spy) => Effect.sync(() => spy.mockRestore()),
-        );
-        const removing = yield* projects
-          .delete({ commandId: CommandId.make("cross-close"), projectId: closing, force: true })
-          .pipe(Effect.forkChild({ startImmediately: true }));
-        yield* Effect.raceFirst(Deferred.await(removalQueued), Fiber.await(removing));
-        yield* Deferred.succeed(release, undefined);
-        const late = yield* Fiber.join(delegating);
-        yield* Fiber.join(removing);
-        return late;
-      }).pipe(Effect.scoped, Effect.ensuring(Effect.sync(() => commitSpy.mockRestore())));
-      assert.isNotNull(yield* deletedAt(late.id));
-
-      yield* projects.delete({
-        commandId: CommandId.make("cross-remove"),
-        projectId: home,
-        force: true,
-      });
-      assert.isNotNull(yield* deletedAt(child.id));
-      assert.isNotNull(yield* deletedAt(grandchild.id));
-      assert.isNull(yield* deletedAt(bystanderId));
+      const { storedEvents } = yield* delegate(home);
+      const created = storedEvents.find(({ event }) => event.type === "thread.created")!.event;
+      const child = (yield* orchestrator.getThreadProjection(created.threadId)).thread;
+      assert.equal(child.projectId, home);
     }),
   );
 

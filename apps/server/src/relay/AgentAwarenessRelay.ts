@@ -1522,7 +1522,7 @@ export const make = Effect.gen(function* () {
     clientLeases: Effect.map(background.snapshot, (snapshot) => snapshot.leases),
     holdPhoneAlerts: settings.getSettings.pipe(
       Effect.map((current) => current.holdPhoneAlertsAtComputer),
-      Effect.orElseSucceed(() => true),
+      Effect.orElseSucceed(() => false),
     ),
   });
 });

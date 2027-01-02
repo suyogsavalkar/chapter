@@ -90,6 +90,20 @@ describe("Spec: Captains", () => {
     ),
   );
 
+  it.effect("never makes one thread both an assistant and a captain", () => {
+    const assistant = Thread.ref("assistant");
+    return story(
+      Story.when(Thread.create(Thread.ref("both"), { captain: true, threadRole: "assistant" })),
+      Story.rejected("OrchestratorDispatchError", /An assistant cannot be a captain/),
+      Story.when(Thread.create(captain, { captain: true })),
+      Story.when(Thread.makeAssistant(captain)),
+      Story.rejected("OrchestratorDispatchError", /is a captain/),
+      Story.when(Thread.create(assistant, { threadRole: "assistant" })),
+      Story.when(Thread.captain(assistant, true)),
+      Story.rejected("OrchestratorDispatchError", /An assistant, subagent, side chat/),
+    );
+  });
+
   it.effect(
     "delivers user messages and worker reports as soon as the captain's turn starts",
     () => {
