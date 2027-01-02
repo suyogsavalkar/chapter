@@ -40,11 +40,20 @@ With `origin` on the mirror, use `src` instead of `gh`. PRs into `main` still me
 
 - `vp run dev` (server + web), `vp run dev:desktop` (Electron), `vp run dev:server`, `vp run dev:web`. See [apps/mobile/README.md](../../apps/mobile/README.md) for mobile.
 - To hot reload a trusted worktree in the desktop app you already have open, run `vp run dev:web` in that worktree and paste its **Local** URL into **View → Use Custom Frontend…**. This starts only Vite. The checkout needs the desktop frontend plugin in its Vite config and a compatible desktop bridge and server API. Leave Chapter Connect settings unset to inherit the desktop build’s public configuration. See [custom frontends](../user/custom-frontends.md) for LAN and Tailscale setup, verification and recovery.
-- Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/t3code-dev`, `--browser`).
-- **State and ports:** Linked worktrees default to `<worktree>/.chapter/userdata` (outranking `CHAPTER_HOME`) and seed on first start from a read-only snapshot of `~/.chapter/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `T3CODE_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.chapter/dev`. Never point a dev server at `~/.chapter/userdata`. Read actual ports from `[dev-runner]` output (`T3CODE_PORT_OFFSET` / `T3CODE_DEV_INSTANCE` override).
+- Pass flags after the task name. Use `vp run dev --help` for options and `vp run dev --dry-run` to check the selected ports and base directory without starting a server. Read actual ports from the running server's `[dev-runner]` output (`T3CODE_PORT_OFFSET` / `T3CODE_DEV_INSTANCE` override).
 - **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without process telemetry.
 - **Sharing:** `vp run dev --share` exposes the web port over Tailscale and prints a pairing URL. Add `--built` to serve `apps/web/dist` via `vp build --watch` (no HMR, faster over slow links). Never set `VITE_HTTP_URL` or `VITE_WS_URL` in dev—Vite proxies `/api` and `/ws` single-origin.
 - **Startup profiling:** `vp run profile:startup` captures the first 20 s of Node processes under `.t3/startup-profiles/<timestamp>`.
+
+### Dev state
+
+Never serve from `~/.chapter/userdata`. The [dev runner](../../scripts/dev-runner.ts) selects the home.
+The [server](../../apps/server/src/config.ts) chooses the state directory inside it.
+An isolated `--home-dir <home>` overrides both defaults and uses `<home>/userdata`. Only the linked worktree’s own `.chapter` home seeds automatically.
+
+- **Linked worktree** — the default `<worktree>/.chapter/userdata` takes precedence over `CHAPTER_HOME`. First start seeds an empty worktree from a read-only snapshot of the live database if it is at most 500 MiB. Use `--no-seed` or `T3CODE_DEV_SEED=0` to skip.
+- **Plain clone or main checkout** — the default is `~/.chapter/dev`. Passing `~/.chapter/dev` as the home would add an extra directory.
+- **Manual refresh** — follow [Dev servers and test data](../../AGENTS.md#dev-servers-and-test-data). The [migration](../../apps/server/scripts/migrate-dev-db.ts) replaces the destination and needs room for the full snapshot before pruning. Its `--base-dir` and the runner's `--home-dir` must name the same isolated home.
 
 ### Measure history reads locally
 
@@ -79,7 +88,7 @@ Restart `vp run dev --share` and open its printed pairing URL once per browser p
 - `vp run check:changed` — CI's fast checks for your branch (format, lint, knip, i18n catalogs, lint and type check of the affected packages, nearby tests, and React Compiler coverage).
 - Focused iteration: `vp test run <files>`, `vp run check <paths>`, `vp run knip:check`, `vp run lint:mobile`.
 - `apps/web` uses real Chromium (`*.browser.test.{ts,tsx}`) for DOM/React tests (no jsdom) and Node for `*.test.ts`.
-- `vp run check` is the one static check: format, lint, type errors and the Effect rules in Oxlint's type-aware pass. Pass paths to check part of the workspace. Whole-workspace runs take turns on a machine, so a second one waits. It runs `effect-tsgo vp check`, the Effect build of Oxlint; stock `vp lint` and `vp check` reject the config's `effecttsgo` plugin. On Windows, open the workspace through WSL for VS Code's `.vscode/tsdk/tsgo`.
+- `vp run check` is the one static check: format, lint, type errors and the Effect rules in Oxlint's type-aware pass, plus `astro check` for `apps/marketing`. Pass paths to check part of the workspace. It runs `effect-tsgo vp check`, the Effect build of Oxlint; stock `vp lint` and `vp check` reject the config's `effecttsgo` plugin. On Windows, open the workspace through WSL for VS Code's `.vscode/tsdk/tsgo`.
 
 ## Desktop artifacts
 

@@ -66,6 +66,7 @@ describe("mobile preferences state", () => {
             persisted = { ...persisted, ...patch };
             return persisted;
           }),
+        saveNoticed: () => Effect.void,
         update: (transform) =>
           Effect.sync(() => {
             persisted = { ...persisted, ...transform(persisted) };

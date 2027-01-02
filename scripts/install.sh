@@ -22,6 +22,8 @@ set -eu
 repo="suyogsavalkar/chapter"
 base_url="${T3CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
 chapter_home="${CHAPTER_HOME:-$HOME/.chapter}"
+# A quoted value or a service file leaves `~` for us to expand, as the server does.
+case "$chapter_home" in "~" | "~/"*) chapter_home="$HOME${chapter_home#"~"}" ;; esac
 case "$chapter_home" in
   /*) ;;
   *)

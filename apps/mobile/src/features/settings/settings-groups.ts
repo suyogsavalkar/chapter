@@ -56,6 +56,7 @@ export const SETTINGS_GROUPS = [
       "SettingsProjectOverview",
       "SettingsEnvironmentSourceControl",
       "SettingsWorktrees",
+      "SettingsDiffs",
       "SettingsThreads",
       "SettingsScheduledTasks",
       "SettingsEnvironmentMaintenance",

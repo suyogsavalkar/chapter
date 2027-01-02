@@ -467,8 +467,11 @@ const formatNodePtyProbeFailureReason = (exitCode: number): string | null =>
 
 // Capture login-shell PATH because the server launches provider CLIs by name.
 const RESOLVED_PATH_LINE = `printf 'resolvedPath:%s\\n' "$PATH"`;
+// A profile can export a quoted `~`, which no shell expands.
+export const EXPAND_T3_HOME_LINE = `case "\${CHAPTER_HOME:-}" in "~" | "~/"*) CHAPTER_HOME="$HOME\${CHAPTER_HOME#"~"}" ;; esac`;
 // wsl.exe --exec skips the profile, so the server only sees a profile-exported CHAPTER_HOME if passed on.
-const T3_HOME_LINE = `printf 't3Home:%s\\n' "\${${APP_HOME_ENV}:-}"`;
+const T3_HOME_LINE = `${EXPAND_T3_HOME_LINE}
+printf 't3Home:%s\\n' "\${${APP_HOME_ENV}:-}"`;
 
 const NODE_PTY_PROBE_SCRIPT = (
   linuxServerDir: string,

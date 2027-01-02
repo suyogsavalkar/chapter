@@ -15,6 +15,7 @@ import type { M } from "gt-i18n";
 
 export function subagentGroupSummary(
   members: ReadonlyArray<{ readonly status: OrchestrationV2TurnItemStatus }>,
+  count: number,
   resolve: M = mSource,
 ) {
   const active = members.some(
@@ -24,19 +25,19 @@ export function subagentGroupSummary(
     label: active
       ? resolve(
           msg`${plural(
-            { count: members.length },
+            { count },
             {
-              one: part`Kicked off ${{ count: members.length }} task`,
-              other: part`Kicked off ${{ count: members.length }} tasks`,
+              one: part`Kicked off ${{ count }} task`,
+              other: part`Kicked off ${{ count }} tasks`,
             },
           )}`,
         )
       : resolve(
           msg`${plural(
-            { count: members.length },
+            { count },
             {
-              one: part`Ran ${{ count: members.length }} task`,
-              other: part`Ran ${{ count: members.length }} tasks`,
+              one: part`Ran ${{ count }} task`,
+              other: part`Ran ${{ count }} tasks`,
             },
           )}`,
         ),

@@ -20,6 +20,7 @@ function Picker({
   keybindings?: ResolvedKeybindingsConfig;
   effortColumn?: ReactNode;
   footer?: ReactNode;
+  onToggleModel?: (instance: ProviderInstanceId, model: string) => void;
 }) {
   const [model, setModel] = useState("original");
   return (
@@ -65,14 +66,19 @@ function Picker({
   );
 }
 
-it("keeps composition keys out of model selection and dismissal", async () => {
+it("keeps composition, modified and repeated keys out of model selection and dismissal", async () => {
   await using screen = await render(<Picker />);
   await page.getByRole("button", { name: "Fallback model: Original model" }).click();
   const search = page.getByPlaceholder("Search models...");
   await search.fill("Target");
   await expect.element(page.getByRole("option", { name: /Target model/ })).toBeVisible();
 
-  for (const nativeEvent of [{ isComposing: true }, { keyCode: 229 }]) {
+  for (const nativeEvent of [
+    { isComposing: true },
+    { keyCode: 229 },
+    { ctrlKey: true },
+    { repeat: true },
+  ]) {
     for (const key of ["Enter", "Escape"]) {
       const event = new KeyboardEvent("keydown", {
         key,
@@ -115,6 +121,17 @@ it("keeps the permissions footer when the effort column is left out", async () =
     .element(screen.getByRole("status", { name: "Selected model" }))
     .toHaveTextContent("target");
   await expect.element(page.getByPlaceholder("Search models...")).not.toBeInTheDocument();
+});
+
+it("toggles the highlighted model with Shift+Enter", async () => {
+  const onToggleModel = vi.fn();
+  await using _screen = await render(<Picker onToggleModel={onToggleModel} />);
+  await page.getByRole("button", { name: "Fallback model: Original model" }).click();
+  const search = page.getByPlaceholder("Search models...");
+  await search.fill("Target");
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  expect(onToggleModel).toHaveBeenCalledExactlyOnceWith(instanceId, "target");
+  await expect.element(search).toBeVisible();
 });
 
 it("locks background scroll on the owning pop-out window instead of the main window", async () => {

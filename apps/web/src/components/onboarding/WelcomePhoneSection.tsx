@@ -3,8 +3,8 @@ import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Link } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon, SmartphoneIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
-import { useEffect, useEffectEvent, useState } from "react";
-import { useCloudLinkState } from "../../cloud/cloudLinkState";
+import { useState } from "react";
+import { useCloudLinkState, useCloudLinkStatePoll } from "../../cloud/cloudLinkState";
 import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { RowIcon } from "./WelcomeAgentSetup";
@@ -47,13 +47,8 @@ function PhoneConnectLink({ environmentId }: { readonly environmentId: Environme
   const loadFailed = useClerkLoadFailed();
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
   const linkState = useCloudLinkState(environmentId);
-  const refreshLinkState = useEffectEvent(linkState.refresh);
   // The server rechecks the tunnel every 30 s; read its latest result while this panel is open.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- 30 s interval that refreshes the cloud link reachability while mounted
-  useEffect(() => {
-    const interval = window.setInterval(() => refreshLinkState(), 30_000);
-    return () => window.clearInterval(interval);
-  }, []);
+  useCloudLinkStatePoll(linkState.refresh, 30_000);
   const link = linkState.data;
   // The phone reaches this computer through its tunnel; older servers leave that flag out.
   const shared =
